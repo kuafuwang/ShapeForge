@@ -99,6 +99,11 @@ def test_reader_sidebars_have_independent_accessible_toggles():
     assert "min(1600px" not in css
     assert "sf-doc-reader-sidebars" in js
     assert "sidebarState[side] = !sidebarState[side]" in js
+    assert "sf-doc-reader-font-size" in js
+    assert "Math.max(12" in js and "Math.min(24" in js
+    assert 'id="decrease-font"' in html and 'id="increase-font"' in html
+    assert 'id="reset-font"' in html
+    assert "--reader-font-size" in css
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

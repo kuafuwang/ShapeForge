@@ -226,6 +226,41 @@
   }
   applySidebarState();
 
+  const fontSizeOutput = document.querySelector('#font-size-value');
+  let readerFontSize = 15;
+  try {
+    const saved = Number(localStorage.getItem('sf-doc-reader-font-size'));
+    if (Number.isFinite(saved) && saved >= 12 && saved <= 24) readerFontSize = saved;
+  } catch (_error) {
+    // Storage is optional.
+  }
+
+  function applyFontSize() {
+    document.documentElement.style.setProperty('--reader-font-size', `${readerFontSize}px`);
+    fontSizeOutput.value = `${readerFontSize}px`;
+    document.querySelector('#decrease-font').disabled = readerFontSize <= 12;
+    document.querySelector('#increase-font').disabled = readerFontSize >= 24;
+    try {
+      localStorage.setItem('sf-doc-reader-font-size', String(readerFontSize));
+    } catch (_error) {
+      // Storage is optional.
+    }
+  }
+
+  document.querySelector('#decrease-font').addEventListener('click', () => {
+    readerFontSize = Math.max(12, readerFontSize - 1);
+    applyFontSize();
+  });
+  document.querySelector('#increase-font').addEventListener('click', () => {
+    readerFontSize = Math.min(24, readerFontSize + 1);
+    applyFontSize();
+  });
+  document.querySelector('#reset-font').addEventListener('click', () => {
+    readerFontSize = 15;
+    applyFontSize();
+  });
+  applyFontSize();
+
   let searchTimer = null;
   document.querySelector('#within-doc').addEventListener('input', (event) => {
     clearTimeout(searchTimer);
