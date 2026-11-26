@@ -1,3 +1,5 @@
+[English](backend-gpu-regression-20261023.en.md) | [简体中文](backend-gpu-regression-20261023.md)
+
 # Backend GPU 回归（2026-10-23）
 
 ## 这篇讲什么

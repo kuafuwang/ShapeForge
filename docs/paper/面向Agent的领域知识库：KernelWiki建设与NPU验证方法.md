@@ -1,3 +1,5 @@
+[English](面向Agent的领域知识库：KernelWiki建设与NPU验证方法.en.md) | [简体中文](面向Agent的领域知识库：KernelWiki建设与NPU验证方法.md)
+
 # 面向 Agent 的领域知识库：KernelWiki 建设与 NPU 验证方法
 
 日期：2026-10-27

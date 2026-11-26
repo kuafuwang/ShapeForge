@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # 真实浏览器 E2E：Edge 布局、点击、焦点与自动重连（2026-11-25）
 
 ## 结论

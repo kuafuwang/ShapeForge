@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # v2 remote 扩展交付形态：真实 VM→Mac 验收（2026-11-25）
 
 ## 范围与结论

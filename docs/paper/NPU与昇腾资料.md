@@ -1,3 +1,5 @@
+[English](NPU与昇腾资料.en.md) | [简体中文](NPU与昇腾资料.md)
+
 # NPU / 昇腾算子生成资料
 
 本文是公众号论文下载任务的补充检索记录，回答两个问题：AscendCraft 的 DSL 工程是否公开，以及当前资料里是否只有 GPU 工作。结论是：**AscendCraft 未找到官方实现，但 NPU/昇腾相关工作远不止一篇；CANNBot-CAKE、AscendKernelGen、AKG 等有真实工程可读。**

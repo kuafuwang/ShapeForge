@@ -1,3 +1,5 @@
+[English](cursor-agent-http2-ping-timeout-20261122.en.md) | [简体中文](cursor-agent-http2-ping-timeout-20261122.md)
+
 # Cursor Agent `[unavailable] PING timed out` 排查（2026-11-22）
 
 ## 现象

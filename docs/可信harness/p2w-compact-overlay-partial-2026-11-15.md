@@ -1,3 +1,5 @@
+[English](p2w-compact-overlay-partial-2026-11-15.en.md) | [简体中文](p2w-compact-overlay-partial-2026-11-15.md)
+
 # P2-W 紧凑 overlay 实弹 run 的 partial 证据
 
 这份记录只登记盘上已经存在、但此前没有进入实验索引的真实执行。**本次没有启动新搜索、GPU 或付费调用。** P2-V 文档描述的是当时仅做 render-only 的阶段，保持原字节；这里记录的是其后单独批准的 P2-W，不能把冻结计划里的 `executed=false` 当成当前执行状态，也不能把它改写成已完成实验。

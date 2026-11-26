@@ -1,3 +1,5 @@
+[English](shape-portfolio研究.en.md) | [简体中文](shape-portfolio研究.md)
+
 # 学习 KDA/CAKE2 的 Shape Portfolio：域规划、精确 Dispatch 与未见分片验证
 
 状态：**研究笔记。实现状态以 `docs/架构/shape-portfolio实施计划.md` 为准（P0–P4 已有验收记录）。** 本文不修改历史 R0–R6 计划，也不改变已完成的 A1–A6、Track、

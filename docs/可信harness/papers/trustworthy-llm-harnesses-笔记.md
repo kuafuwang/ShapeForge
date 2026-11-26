@@ -1,3 +1,5 @@
+[English](trustworthy-llm-harnesses-笔记.en.md) | [简体中文](trustworthy-llm-harnesses-笔记.md)
+
 # 《Trustworthy LLM Harnesses》笔记：来源、摘要与获取状态
 
 检索与整理日期：2026-10-25。**这份笔记只依据出版方/聚合器的元数据与完整摘要，没有读过全文。**

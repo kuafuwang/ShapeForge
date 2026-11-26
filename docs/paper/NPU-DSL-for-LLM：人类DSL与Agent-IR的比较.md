@@ -1,3 +1,5 @@
+[English](NPU-DSL-for-LLM：人类DSL与Agent-IR的比较.en.md) | [简体中文](NPU-DSL-for-LLM：人类DSL与Agent-IR的比较.md)
+
 # NPU DSL for LLM：人类 DSL 与 Agent IR 的比较
 
 日期：2026-10-27

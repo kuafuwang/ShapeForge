@@ -1,3 +1,5 @@
+[English](performance-attribution-2026-11-25.en.md) | [简体中文](performance-attribution-2026-11-25.md)
+
 # per-launch 与 shape-portfolio 性能归因（2026-11-25）
 
 ## 结论先行

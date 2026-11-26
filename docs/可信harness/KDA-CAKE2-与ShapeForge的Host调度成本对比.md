@@ -1,3 +1,5 @@
+[English](KDA-CAKE2-与ShapeForge的Host调度成本对比.en.md) | [简体中文](KDA-CAKE2-与ShapeForge的Host调度成本对比.md)
+
 # Host 调度、输入准备和 Kernel 启动成本：KDA、昇腾 CAKE2 与 ShapeForge 的对比
 
 > **这份说明写给不一定做内核开发的人。**先不讲 Metal、CUDA 或 C99 的细节，只回答一个问题：

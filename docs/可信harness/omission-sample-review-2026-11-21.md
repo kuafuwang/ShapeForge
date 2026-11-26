@@ -1,3 +1,5 @@
+[English](omission-sample-review-2026-11-21.en.md) | [简体中文](omission-sample-review-2026-11-21.md)
+
 # 被省略 NOTES 的样本复核（2026-11-21）
 
 这是对 [内容级重复度审计](omission-content-audit-2026-11-21.json) 的人工样本复核。选取方式固定：字面共享比例最高 2 份、最低 2 份、中位数附近 2 份，不因内容是否支持预设结论而换样本。

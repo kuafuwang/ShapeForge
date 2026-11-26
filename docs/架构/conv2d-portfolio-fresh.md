@@ -1,3 +1,5 @@
+[English](conv2d-portfolio-fresh.en.md) | [简体中文](conv2d-portfolio-fresh.md)
+
 # conv2d small+paper：portfolio-level fresh confirmation
 
 P2-K 确认的是 P2-J 提交的**同一棵** small+paper 候选树，而不是把两个独立单核报告拼成 portfolio 结论。P2-I 与 P2-J 的历史 manifest 均保持逐字节不变。

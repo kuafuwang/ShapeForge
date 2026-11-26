@@ -1,3 +1,5 @@
+[English](conv2d-small-mma-headroom.en.md) | [简体中文](conv2d-small-mma-headroom.md)
+
 # conv2d small：单阶段 F(4×4) MMA 与 headroom 决策
 
 本文记录 P2-J 的 small 专用变体。P2-I 的候选树、文档和 71 文件 manifest 保持不变；新候选树是 `tests/support/golden/metal/conv2d_small_mma/`，包含 small 与 paper 两个精确 guard 的 MMA variant，以及独立 general fallback。

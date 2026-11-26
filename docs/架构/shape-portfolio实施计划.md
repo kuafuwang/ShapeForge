@@ -1,3 +1,5 @@
+[English](shape-portfolio实施计划.en.md) | [简体中文](shape-portfolio实施计划.md)
+
 # Shape Portfolio 实施与验收计划
 
 ## 状态总览

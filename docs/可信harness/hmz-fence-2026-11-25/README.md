@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # hmz OS 围栏与逃逸补验（2026-11-25）
 
 ## 结论与边界

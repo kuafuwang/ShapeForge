@@ -1,3 +1,5 @@
+[English](gemm-splitk-headroom.en.md) | [简体中文](gemm-splitk-headroom.md)
+
 # GEMM Split-K：不实施的可行性结论
 
 P2-L 只回答 Split-K 是否值得实现，不新增 candidate，也不把 probe 当成性能发布。结论依据是实测提交下限、现有 P3 candidate、输出并行度和 scratch 流量。

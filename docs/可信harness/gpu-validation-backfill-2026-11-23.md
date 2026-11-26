@@ -1,3 +1,5 @@
+[English](gpu-validation-backfill-2026-11-23.en.md) | [简体中文](gpu-validation-backfill-2026-11-23.md)
+
 # GPU 验证补验：native guard、计时、recheck、AB 与 scratch
 
 本次获得用户明确 GPU 授权，串行执行预定 Metal 补验；**没有付费模型、搜索或 NPU 设备调用**。脚本模型与既有候选的模型成本为 $0。结论只覆盖下列真实 Metal 机制，不是 speedup 发布，也不是全部 299 个 GPU 节点的全量结果。

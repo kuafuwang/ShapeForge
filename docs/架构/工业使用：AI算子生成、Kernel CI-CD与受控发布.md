@@ -1,3 +1,5 @@
+[English](工业使用：AI算子生成、Kernel CI-CD与受控发布.en.md) | [简体中文](工业使用：AI算子生成、Kernel CI-CD与受控发布.md)
+
 # 工业使用：AI 算子生成、Kernel CI/CD 与受控发布
 
 日期：2026-10-28

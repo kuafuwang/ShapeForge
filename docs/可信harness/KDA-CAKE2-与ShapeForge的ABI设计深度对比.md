@@ -1,3 +1,5 @@
+[English](KDA-CAKE2-与ShapeForge的ABI设计深度对比.en.md) | [简体中文](KDA-CAKE2-与ShapeForge的ABI设计深度对比.md)
+
 # ABI 到底固定了什么：KDA、昇腾 CAKE2 与 ShapeForge 的设计深度对比
 
 > **这份文档写给不一定做内核开发的技术实习生。**

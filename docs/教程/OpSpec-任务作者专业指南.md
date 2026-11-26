@@ -1,3 +1,5 @@
+[English](OpSpec-任务作者专业指南.en.md) | [简体中文](OpSpec-任务作者专业指南.md)
+
 # OpSpec 任务作者专业指南
 
 这篇写给要在 `tasks/<op>/` 新增一道 OpSpec v2 任务的专业贡献者。目标不是“让 loader 能读”，而是让这道题的语义、oracle、基线、容差和负例都能被独立复核。

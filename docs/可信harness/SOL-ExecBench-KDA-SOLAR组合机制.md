@@ -1,3 +1,5 @@
+[English](SOL-ExecBench-KDA-SOLAR组合机制.en.md) | [简体中文](SOL-ExecBench-KDA-SOLAR组合机制.md)
+
 # SOL-ExecBench、KDA 与 SOLAR 如何组合
 
 > 性质：外部论文与公开源码的只读调研，不是 ShapeForge 已完成的集成，也不是新的性能证据。

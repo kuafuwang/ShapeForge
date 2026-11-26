@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # 真实 v2 Metal + 生产加固容器联合验收：平台阻塞（2026-11-25）
 
 ## 结论

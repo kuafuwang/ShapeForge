@@ -1,3 +1,5 @@
+[English](多DSL-Track实施计划.en.md) | [简体中文](多DSL-Track实施计划.md)
+
 # 多 DSL、平等 Track 与轻量批量探索实施计划
 
 状态：**本轮按 MSL + TileLang、`kernel_pipeline` 范围的多 DSL Track 实施已完成。**

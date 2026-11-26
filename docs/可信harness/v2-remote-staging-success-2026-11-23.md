@@ -1,3 +1,5 @@
+[English](v2-remote-staging-success-2026-11-23.en.md) | [简体中文](v2-remote-staging-success-2026-11-23.md)
+
 # v2 remote staging：Submit→fresh result→replay→cancel→cleanup 已跑通
 
 本文记录最终代码的真实 VM→Mac staging 结果。前一份 [阻塞记录](real-ssh-remote-staging-2026-11-23.md) 保留为历史，不回写。**本次使用 live OpSpec v2，不使用 specimen；模型成本 $0，没有搜索或付费调用。**

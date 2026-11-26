@@ -1,3 +1,5 @@
+[English](中间结果复用与Scratch Workspace.en.md) | [简体中文](中间结果复用与Scratch Workspace.md)
+
 # 中间结果复用与 Scratch Workspace
 
 候选可以在一次启动里写出一块设备缓冲，供后面的 stage 再读。这块缓冲叫 scratch。它不是 OpSpec 里的 workspace 张量，也不进入参考输入。harness 负责容量、生命周期、计时边界和身份；算法、切分和要不要用 scratch 仍由候选自己决定。

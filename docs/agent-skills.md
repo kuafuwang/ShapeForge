@@ -1,3 +1,5 @@
+[English](agent-skills.en.md) | [简体中文](agent-skills.md)
+
 # Agent skills
 
 ## 这篇讲什么

@@ -1,3 +1,5 @@
+[English](deepseek-harness-web可观测.en.md) | [简体中文](deepseek-harness-web可观测.md)
+
 # DeepSeek Harness 的 Web 可观测
 
 ## 这篇讲什么

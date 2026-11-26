@@ -1,3 +1,5 @@
+[English](opencode编排与异常.en.md) | [简体中文](opencode编排与异常.md)
+
 # OpenCode 2.0.32：一轮怎么编排，交互异常怎么收
 
 ## 这篇讲什么

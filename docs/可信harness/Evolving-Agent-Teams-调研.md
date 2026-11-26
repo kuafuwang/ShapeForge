@@ -1,3 +1,5 @@
+[English](Evolving-Agent-Teams-调研.en.md) | [简体中文](Evolving-Agent-Teams-调研.md)
+
 # Evolving Agent Teams（EAT）调研：动态团队、持久经验与可信边界
 
 状态：2026-10-30 只读调研备忘。本文依据**公众号 PDF、arXiv 原文、EAT 工程源码**，不把公众号转述当论文结论；没有运行模型、GPU/NPU 或 `taic`，没有安装依赖、执行任务或评测。本文是资料调研，**不改变当前 plan 的优先级、授权或代码**。

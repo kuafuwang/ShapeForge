@@ -1,3 +1,5 @@
+[English](security.en.md) | [简体中文](security.md)
+
 # 模型写核与 P2 的安全边界
 
 ## 这篇讲什么

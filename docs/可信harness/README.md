@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # 可信 harness：当前决定与 plan 索引
 
 ## 给第一次读的人

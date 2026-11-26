@@ -1,3 +1,5 @@
+[English](bundle-scratch-worker-geometry.en.md) | [简体中文](bundle-scratch-worker-geometry.md)
+
 # bundle + Host Program + scratch 的 worker 几何身份
 
 P2-R 只修一件事：`msl-bundle` 带 Host Program、并且几何里有非空 scratch 时，worker 重建的 `ResolvedGeometry` 必须和控制机冻结的文档一致。不做 Plan 3，不把 SEQ 的 `handoff_states` 搬进 scratch，不改 OpSpec workspace 协议。

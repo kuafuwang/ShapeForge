@@ -1,3 +1,5 @@
+[English](softmax-ledger-sweep-runs-2026-11-10.en.md) | [简体中文](softmax-ledger-sweep-runs-2026-11-10.md)
+
 # softmax ledger / sweep 开关的真实 run 证据
 
 这份记录纠正“这些机制只有 CPU 测试”的过宽说法。两场真实 run 已存在于 `runs/apple-m4-max/`；**本次只读登记，没有新 GPU、付费模型或搜索。** 它们证明相应配置在真实模型与 Metal 搜索中启用并完成了 run，不证明长期收益，也不证明每个开关都实际改变了行为。

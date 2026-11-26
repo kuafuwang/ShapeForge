@@ -1,3 +1,5 @@
+[English](real-ssh-remote-staging-2026-11-23.en.md) | [简体中文](real-ssh-remote-staging-2026-11-23.md)
+
 # 真实 SSH 与远程 Metal staging：通过项和阻塞项
 
 本次在用户授权后检查真实远程执行层。模型成本 $0，没有搜索或付费调用。**真实 SSH workspace 和远程 mTLS capabilities 成功；远程 Metal quick 求值没有成功。** 不把 Docker/fake backend、模拟 NPU 或 capabilities 握手写成设备正确性证据。

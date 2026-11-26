@@ -1,3 +1,5 @@
+[English](varlen支持计划.en.md) | [简体中文](varlen支持计划.md)
+
 # varlen 与输入驱动 Host Program：GPU / NPU 跨后端实施计划
 
 下面三节是给第一次读的人看的总表、用语和内存图。其后的状态段与第 0–10 节是原施工记录，文字保持原样。

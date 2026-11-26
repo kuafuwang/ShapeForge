@@ -1,3 +1,5 @@
+[English](harness-scorecard-H0-2026-11-21.en.md) | [简体中文](harness-scorecard-H0-2026-11-21.md)
+
 # Harness 收益计分卡 H0：数据盘点与口径冻结
 
 日期：2026-11-21。计划：[Harness 收益计分卡实施计划](harness收益计分卡-plan.md)。

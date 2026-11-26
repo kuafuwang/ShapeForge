@@ -1,3 +1,5 @@
+[English](KDA 怎么做.en.md) | [简体中文](KDA 怎么做.md)
+
 状态：早期设计备忘，针对当时的多 Track 计划草稿（草稿本身已不在工作区，这里引用的 §4.1 / §4.3 / §5.2 在今天没有对应文件）。文中出现的 `opspec-to-msl`、`triton-spec-to-msl`、`host_device_bundle` 都不是当前 Track；现行注册表见 [backends/metal/tracks.json](../backends/metal/tracks.json)（`msl-single`、`msl-bundle`，以及 `tilelang-pipeline` 的 `/1`、`/2`、`/3`，其中只有 `/1` 是 `interface_only`）。第 1 节提出的派生标量、按阶段绑定和按 shape 切换特化今天都已实现，见该节里的现状注。
 
 对照 **KDA（NVIDIA Kernel Design Agents）** 和 **CAKE2（华为 CANNBot-CAKE）** 的真实实现，它们之所以能做到“完全不限制候选内核能力”，核心秘诀在于：**系统只锁“算子对外调用边界（Call Boundary）”，绝不伸手去管“候选内部怎么拆核函数、怎么定义 Tiling 结构体、怎么根据 Shape 分支调度”。**

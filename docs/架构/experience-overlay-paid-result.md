@@ -1,3 +1,5 @@
+[English](experience-overlay-paid-result.en.md) | [简体中文](experience-overlay-paid-result.md)
+
 # 经验叠加层实弹配对的结果
 
 P2-U 记录已经跑完的经验叠加层配对。题目是 `gemm_silu`、fp16、small，两对，冻结协议。主指标是完整配对上 `treatment.confirmed_speedup - control.confirmed_speedup` 的中位数。δ = 0.01，`allowed_regression=0`。两对差是 -0.10295850321802247 和 -0.19655229305915878，中位差是 -0.14975539813859062，`excluded_pairs=[]`。`experiment_complete=true`，`complete_pairs=2`，`verdict=no_gain`，`adopt_overlay=false`，`publication_allowed=false`。

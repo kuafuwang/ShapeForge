@@ -1,3 +1,5 @@
+[English](Agent-新手第一课.en.md) | [简体中文](Agent-新手第一课.md)
+
 # Agent 新手第一课
 
 这篇写给第一次用编程 agent 参与 ShapeForge 的人。读完这一篇，你应该能回答三件事：我现在动的是候选还是 harness；哪些文件不能碰；怎样留下一个别人能复核的最小改动。

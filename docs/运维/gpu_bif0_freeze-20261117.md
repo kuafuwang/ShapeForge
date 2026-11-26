@@ -1,3 +1,5 @@
+[English](gpu_bif0_freeze-20261117.en.md) | [简体中文](gpu_bif0_freeze-20261117.md)
+
 # GPU BIF0 页错误反复 reset GPU，最终冻结整机
 
 日期：2026-11-17

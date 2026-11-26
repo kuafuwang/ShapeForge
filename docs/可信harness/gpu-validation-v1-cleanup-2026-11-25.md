@@ -1,3 +1,5 @@
+[English](gpu-validation-v1-cleanup-2026-11-25.en.md) | [简体中文](gpu-validation-v1-cleanup-2026-11-25.md)
+
 # v1 清理后的真实 Metal 验证（2026-11-25）
 
 ## 范围与授权

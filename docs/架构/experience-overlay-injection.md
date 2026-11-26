@@ -1,3 +1,5 @@
+[English](experience-overlay-injection.en.md) | [简体中文](experience-overlay-injection.md)
+
 # 经验叠加层的 treatment 注入
 
 P2-T 把 P2-S 冻结的经验叠加层接进实验组（加上要验证的改动的一侧）的真实会话。默认搜索和对照组（不加这项改动的一侧）看不到这份文字。本阶段不启动 `taic run`、`taic resume` 或 `taic track-explore --config`，也不跑 GPU benchmark。实弹搜索未授权、未执行。Plan 3 和 Plan 4 都没有完成。`publication_allowed=false`。NPU 仍是 simulation-only。

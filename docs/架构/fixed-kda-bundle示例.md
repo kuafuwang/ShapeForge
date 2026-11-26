@@ -1,3 +1,5 @@
+[English](fixed-kda-bundle示例.en.md) | [简体中文](fixed-kda-bundle示例.md)
+
 # 固定长度 KDA 标准任务与复杂 msl-bundle 示例
 
 ## 三阶段 bundle 怎么执行

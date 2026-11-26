@@ -1,3 +1,5 @@
+[English](varlen-v5-rlar任务包.en.md) | [简体中文](varlen-v5-rlar任务包.md)
+
 # V5 rlar 任务包：runtime total/count、capacity 与 continuous batching
 
 状态：这是当时的实施输入，不是完成证据。下面的「不授权」只约束写这份任务包的那一轮。V5 的 CPU/协议与真实 Metal、V6 六档和 P2-F 后来都已落地，现状以 `docs/架构/varlen支持计划.md` 文首为准。

@@ -1,3 +1,5 @@
+[English](native-host-program-ABI.en.md) | [简体中文](native-host-program-ABI.md)
+
 # ShapeForge Native Host Program ABI（独立设计）
 
 状态：**native64 ABI 已接入生产构建/执行路径，CPU/协议与真实 Metal correctness/timing 均已验收；

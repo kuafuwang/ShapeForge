@@ -1,3 +1,5 @@
+[English](compact-experience-overlay.en.md) | [简体中文](compact-experience-overlay.md)
+
 # 按任务检索的紧凑经验 overlay
 
 P2-V 是 P2-U `verdict=no_gain` 之后的下一版经验文本。它只为 `gemm_silu` / `fp16` / `small` / `apple-m4-max` 准备一份短叠加层，并沿用 P2-T 已经验证的 treatment 注入。本阶段不安装为默认经验，不启动 `taic run`、`taic resume` 或 `taic track-explore --config`，也不跑 GPU benchmark。这是一次新的未批准实验。实弹搜索未授权、未执行。Plan 4 未开始。`adopt_compact_overlay=false`。`publication_allowed=false`。NPU 仍是 simulation-only。

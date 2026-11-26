@@ -1,3 +1,5 @@
+[English](ForgeKernel-调研.en.md) | [简体中文](ForgeKernel-调研.md)
+
 # ForgeKernel 调研：架构先行、测量认证与决策记忆
 
 状态：2026-10-29 只读调研备忘。**不改变 plan-01～plan-09 的授权、优先级或配置**，也不是论文复现。

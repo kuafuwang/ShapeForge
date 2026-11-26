@@ -1,3 +1,5 @@
+[English](scratch-prompt-epoch.en.md) | [简体中文](scratch-prompt-epoch.md)
+
 # ScratchSpec 提示面 epoch（P2-M）
 
 P2-M 把已在 P2-I 实现的 ScratchSpec 合同送进写核代理实际可见的提示面。此前 `system_prompt_v2` 仍把 bundle geometry 写成“只有三个 key”，`msl_reference` 还说 contract 没有 scratch，这两个描述都已过时。

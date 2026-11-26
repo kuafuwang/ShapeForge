@@ -1,3 +1,5 @@
+[English](deepseek-harness编排与异常.en.md) | [简体中文](deepseek-harness编排与异常.md)
+
 # DeepSeek Harness：一轮怎么编排，交互异常怎么收
 
 ## 这篇讲什么

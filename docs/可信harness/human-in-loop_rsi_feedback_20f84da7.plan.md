@@ -1,3 +1,5 @@
+[English](human-in-loop_rsi_feedback_20f84da7.plan.en.md) | [简体中文](human-in-loop_rsi_feedback_20f84da7.plan.md)
+
 ---
 name: Human-in-loop RSI feedback
 overview: 主线仍是正确且快的算子，反馈通道只服务这条主线。将代理反馈分流为两类：一类是「给系统的改进建议」（提示词/skill/工具/规则，只进看板供人类按条复核后带外修改仓库）；另一类是「给本任务下一棒队友的短期避坑提示」（每场开场时从本运行 feedback.jsonl 现算，未验证前提按首次出现计 2 场寿命、加警示头传给下一轮，严禁跨运行或跨 task）。

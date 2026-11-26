@@ -1,3 +1,5 @@
+[English](gemm-silu-scratch-headroom.en.md) | [简体中文](gemm-silu-scratch-headroom.md)
+
 # gemm_silu：REG 融合 vs 全局 Scratch 的停止结论
 
 P2-O 只回答一个问题：`C = silu(A @ B)` 的乘加与激活中间结果，应该留在寄存器/片段上，还是写成一块全局 fp32 scratch、屏障之后由第二个 kernel 读回并激活？本阶段用真实 Metal 测量了完整成本，结论是 **保留 REG**。GLOBAL 两阶段没有可补偿的计算节省，且在 small 上连两阶段启动下限都过不了，在 paper 上仅 stage-2 的必需流量就超过整个融合代价一个数量级以上。因此没有实现 GLOBAL 候选，也没有为了使用 `ScratchSpec` 写一个已知更慢的核。

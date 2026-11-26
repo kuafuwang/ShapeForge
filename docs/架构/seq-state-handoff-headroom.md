@@ -1,3 +1,5 @@
+[English](seq-state-handoff-headroom.en.md) | [简体中文](seq-state-handoff-headroom.md)
+
 # 因果状态跨 stage 传递（SEQ）的代价与边界
 
 这份文档回答 Plan 2C 的问题：**什么时候有因果顺序的状态必须跨 stage 传递，现有协议是否安全，这笔 handoff 写读加调度成本是否真的值得付。** 结论先行：现有 SEQ 协议安全，回写与状态的检查点足够；在允许的同步模型下（串行 encoder + buffer barrier）切链**不会增加并发**，所以它的成本是纯支出，`handoff_states` 继续留在 OpSpec workspace，**本阶段不新增 ScratchSpec**，也不改任何 ABI。

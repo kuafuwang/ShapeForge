@@ -1,3 +1,5 @@
+[English](gpu_bif0_freeze-timeline-20261126.en.md) | [简体中文](gpu_bif0_freeze-timeline-20261126.md)
+
 # gpu_bif0_freeze 的时间线复核：三个时钟锚点
 
 日期：2026-11-26

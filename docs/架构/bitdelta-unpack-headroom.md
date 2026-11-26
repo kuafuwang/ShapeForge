@@ -1,3 +1,5 @@
+[English](bitdelta-unpack-headroom.en.md) | [简体中文](bitdelta-unpack-headroom.md)
+
 # bitdelta_gemm：REG 现场解包 vs SHARED 展开复用的临界点
 
 P2-P（Plan 2B）只回答一个问题：`bitdelta_gemm` 的 packed sign word 应该在**每个输出 tile 里现场解包**（REG，on-chip，无全局中间结果），还是**先展开成全局权重矩阵、屏障之后由 GEMM 读**（SHARED：producer → barrier → consumer）？本阶段在真实 Metal 上把每条合法形态的完整成本都测了，结论是 **保留 REG**，不实现 SHARED 候选。

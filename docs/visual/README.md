@@ -1,3 +1,5 @@
+[English](README.en.md) | [简体中文](README.md)
+
 # ShapeForge 文档可视化
 
 这是一个离线文档阅读器，参考 `tx82_planner/docs/doc_visual` 的分类首页、阅读页和 Mermaid 展示，但数据由本仓库当前 Markdown 生成。

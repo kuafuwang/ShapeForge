@@ -1,3 +1,5 @@
+[English](KDA-CAKE2-与ShapeForge的多Track交付对比.en.md) | [简体中文](KDA-CAKE2-与ShapeForge的多Track交付对比.md)
+
 # 一道算子可以怎样交付：KDA、昇腾 CAKE2 与 ShapeForge 的多 Track 对比
 
 > **文首「当前事实」按 registry 更新。正文仍是计划完成态预览，占位符不是已选技术。**
