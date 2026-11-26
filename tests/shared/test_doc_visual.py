@@ -95,6 +95,8 @@ def test_reader_sidebars_have_independent_accessible_toggles():
     assert ".reader-layout.hide-left" in css
     assert ".reader-layout.hide-right" in css
     assert ".markdown-body { grid-column: 2; }" in css
+    assert ".reader-page { width: auto;" in css
+    assert "min(1600px" not in css
     assert "sf-doc-reader-sidebars" in js
     assert "sidebarState[side] = !sidebarState[side]" in js
 
