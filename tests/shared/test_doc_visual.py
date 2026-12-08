@@ -54,6 +54,17 @@ def test_manifest_covers_the_tutorials_and_mermaid():
     assert any(heading["title"] == "最小改动怎么落地" for heading in tutorial["headings"])
 
 
+def test_kda_source_reading_is_a_dedicated_topic():
+    """KDA 源码阅读只进入独立专题，不与 ShapeForge 项目入口混排。"""
+    data = payload()
+    topic = [doc for doc in data["docs"] if doc["category"] == "kda"]
+    assert len(topic) == 8
+    assert all(doc["path"].startswith("docs/源码阅读/KDA/") for doc in topic)
+    assert "docs/源码阅读/KDA/README.md" in {doc["path"] for doc in topic}
+    assert data["manifest"]["categories"]["kda"] == 8
+    assert "['kda', 'KDA 专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
+
+
 def test_offline_assets_and_licenses_exist():
     for relative in (
         "index.html",

@@ -2,6 +2,8 @@
 
 # 新人说明：现在的 KDA 怎样跑，本工程怎样公布加速比
 
+> 想按源码逐模块学习 KDA 工作流、KDA² 前向/反向内核和评测，见 [KDA 源码学习导读](源码阅读/KDA/README.md)。
+
 这篇写给刚打开本仓库的新人。
 
 **先对齐名词：** KDA 指 Kernel Design Agents，用编程代理写显卡内核的那条线。2026 年 9 月以后公开的跑法，是 Humanize 上的轮流，加上已经放出的内核。`NVlabs/kda` 的 `main` 现在多了导出工具，但仍不是这一章的 KDA² 实现；KDA² 在 `260927-kda-for-kda` 分支。**本文不把 `main` 当成现在的流程。** CAKE（第 2 章）是给代理写的中间表示，编译器仓库没有公开。CANNBot-CAKE / CAKE2 是另一套东西：昇腾上的多 DSL 生成、演化、路由与交付 harness，不是 KDA 的 CUDA 内核，也不是本仓库的一条 Track。

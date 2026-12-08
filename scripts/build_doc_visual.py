@@ -27,6 +27,8 @@ HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
 def category_for(relative: str) -> str:
+    if relative.startswith("docs/源码阅读/KDA/"):
+        return "kda"
     if relative.startswith("docs/教程/"):
         return "tutorials"
     if relative.startswith("docs/架构/"):

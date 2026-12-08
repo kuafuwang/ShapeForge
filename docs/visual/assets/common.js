@@ -4,6 +4,7 @@
   const payload = window.SF_DOC_VISUAL || { manifest: {}, docs: [] };
   const categories = [
     ['overview', '项目入口'],
+    ['kda', 'KDA 专题'],
     ['tutorials', '新手与专业教程'],
     ['architecture', '架构与协议'],
     ['harness', '可信 harness'],
