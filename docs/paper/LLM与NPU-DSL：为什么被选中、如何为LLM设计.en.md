@@ -13,6 +13,19 @@
 - `[本地工程/文档]`: used to confirm engineering content, the shape of an interface, or open-source status. It does not mean this document ran it.
 - "A suggestion of this document," "a teaching example," and "a scoring threshold" are methodology or a classroom exercise. They are not passed off as a paper conclusion. Where something cannot be verified, the text says "unverified" or "not extrapolable."
 
+### Frequent abbreviations explained first
+
+| Notation | One-sentence meaning |
+| --- | --- |
+| LLM | Large language model; here it generates or modifies candidates and does not own final acceptance |
+| NPU / GPU | Neural processing unit / graphics processing unit; legality and performance conclusions do not transfer directly between devices |
+| RMSNorm | Root-mean-square normalization, the mathematical operator used as the running example; its teaching parameters are not a real chip contract |
+| API / ABI | Source-level call interface / binary or host–device calling convention; a correct name does not prove layout, binding, and launch are correct |
+| dtype / shape | Data element type / tensor dimensions; both belong to the contract and correctness scope |
+| Tail / mask | The remainder of a non-divisible shape / selective suppression of invalid elements; neither may be omitted |
+| Fallback | An explicitly used general implementation when a specialized path is unavailable, validated and booked separately |
+| Typed Sketch | A sketch that writes key schedule decisions as typed fields; a teaching construction here, not a current repository interface |
+
 ---
 
 ## 0. What you will be able to do after reading: a learning map
@@ -71,22 +84,22 @@ One more sentence: **"friendly" is not "make the model comfortable forever."** F
 
 ```mermaid
 flowchart LR
-    A["任务与冻结合同<br/>shape dtype target 容差 权限 预算"] --> B["LLM 提出候选"]
-    K["按 target 和类别检索的<br/>版本化文档与样例"] --> B
-    B --> C["Typed DSL 或 IR"]
-    C --> D{"结构与资源检查"}
-    D -- "拒绝" --> E["定位到字段或阶段的诊断"]
+    A["Task and frozen contract<br/>shape dtype target tolerance permissions budget"] --> B["The LLM proposes a candidate"]
+    K["Versioned documents and samples<br/>retrieved by target and category"] --> B
+    B --> C["Typed DSL or IR"]
+    C --> D{"Structural and resource checks"}
+    D -- "Reject" --> E["Diagnostics located at a field or stage"]
     E --> B
-    D -- "通过" --> F["Lowering 与编译"]
-    F --> G{"外部数值 Oracle"}
-    G -- "失败或不可判" --> E
-    G -- "通过" --> H["真实执行路径审计<br/>禁止静默 fallback"]
-    H --> I["性能测量与合适基线"]
-    I --> J["绑定 kernel 和 target 的确认复测"]
-    J --> K2["证据账本<br/>结果 成本 版本 失败"]
+    D -- "Pass" --> F["Lowering and compilation"]
+    F --> G{"External numeric oracle"}
+    G -- "Failure or undecidable" --> E
+    G -- "Pass" --> H["Real execution-path audit<br/>no silent fallback"]
+    H --> I["Performance measurement with a suitable baseline"]
+    I --> J["Confirmation remeasurement bound to kernel and target"]
+    J --> K2["Evidence ledger<br/>results costs versions failures"]
     K2 --> B
-    J --> L{"发布 Owner 审核"}
-    L -- "接受 拒绝或弃权" --> M["受控发布"]
+    J --> L{"Publication-owner review"}
+    L -- "Accept reject or abstain" --> M["Controlled publication"]
 ```
 
 The diagram has three disciplines:
@@ -578,33 +591,33 @@ kernel = compile(rmsnorm_source, target=target, capabilities=target.capabilities
 ```mermaid
 sequenceDiagram
     autonumber
-    participant O as 任务与验证 Owner
+    participant O as Task and verification owner
     participant H as Harness
     participant M as LLM
-    participant C as 检查器与编译器
-    participant G as 外部数值 Oracle
-    participant P as 性能与路径审计
-    participant R as 发布 Owner
+    participant C as Checker and compiler
+    participant G as External numeric oracle
+    participant P as Performance and path audit
+    participant R as Publication owner
 
-    O->>H: 冻结合同、权限、预算、基线和 shape 域
-    H->>M: 提供当前 target 的检索材料与工具入口
-    M->>H: 提交 Typed Sketch
-    H->>C: 请求 schema、资源、target 检查
-    alt 静态检查失败或不可判
-        C-->>H: 返回局部诊断与证据状态
-        H-->>M: 在剩余预算内请求局部修复
-    else 静态检查通过
-        C->>C: Lowering、编译并保留 trace
-        H->>G: 在受控输入上比较候选与参考
-        alt 数值失败或路径不明
-            G-->>H: 返回最小失败与不可判项
-            H-->>M: 按失败类别路由修复
-        else 数值通过
-            H->>P: 审计真实路径并在绑定 target 计时
-            P-->>H: 返回延迟、基线、噪声、fallback 与成本证据
-            H->>H: 用同一 kernel 和 target 做确认复测
-            H->>R: 提交证据包与适用域
-            R-->>H: 接受、拒绝或弃权；不自动扩大范围
+    O->>H: Freeze the contract, permissions, budget, baseline, and shape domain
+    H->>M: Supply retrieval material and tool entries for the current target
+    M->>H: Submit a Typed Sketch
+    H->>C: Request schema, resource, and target checks
+    alt Static checks fail or are undecidable
+        C-->>H: Return localized diagnostics and evidence status
+        H-->>M: Request a local repair within the remaining budget
+    else Static checks pass
+        C->>C: Lower and compile while preserving a trace
+        H->>G: Compare candidate and reference on controlled inputs
+        alt Numerics fail or the path is unclear
+            G-->>H: Return the minimal failure and undecidable items
+            H-->>M: Route repair by failure class
+        else Numerics pass
+            H->>P: Audit the real path and time on the bound target
+            P-->>H: Return latency, baseline, noise, fallback, and cost evidence
+            H->>H: Confirm again with the same kernel and target
+            H->>R: Submit the evidence package and applicable domain
+            R-->>H: Accept, reject, or abstain, and never expand scope automatically
         end
     end
 ```
@@ -977,21 +990,21 @@ Bonus items are used only to rank routes that have already passed the gates. **A
 
 ```mermaid
 flowchart TD
-    A["先收集失败与成本证据<br/>不要先写新语法"] --> B{"现有 DSL 加文档<br/>compiler 或 harness 能修吗"}
-    B -- "能" --> C["优先修改现有路线<br/>不要新造 DSL"]
-    B -- "不能" --> D{"根因是否是表示缺少<br/>语义或性能承诺"}
-    D -- "否" --> E["补知识 验证 诊断<br/>或后端能力"]
-    D -- "是" --> F["设计最小 Typed Sketch<br/>保留最低必要控制"]
-    C --> G{"G1 到 G5 硬门全过"}
+    A["Collect failure and cost evidence first<br/>do not start with new syntax"] --> B{"Can the existing DSL plus documentation<br/>compiler or harness fix it?"}
+    B -- "Yes" --> C["Prefer changing the existing route<br/>do not invent a DSL"]
+    B -- "No" --> D{"Is the root cause a representation missing<br/>semantic or performance commitments?"}
+    D -- "No" --> E["Add knowledge, validation, diagnostics<br/>or backend capability"]
+    D -- "Yes" --> F["Design a minimal Typed Sketch<br/>keep minimum necessary controls"]
+    C --> G{"All hard gates G1 through G5 pass"}
     E --> G
     F --> G
-    G -- "否" --> H["仅研究或人工辅助<br/>不可自动接受发布"]
-    G -- "是" --> I{"R1 到 R10 是否有 0 分"}
-    I -- "有" --> J["先补必需项<br/>加分项不能补偿"]
-    I -- "没有" --> K["同模型 同题 同预算<br/>与现有路线配对比较"]
-    K --> L{"正确性 性能 诊断<br/>或成本有净收益吗"}
-    L -- "否或不可判" --> M["保留旧路线并记录证据"]
-    L -- "是" --> N["小范围版本化采用<br/>人审并保留回滚"]
+    G -- "No" --> H["Research or human assistance only<br/>no automatic acceptance or publication"]
+    G -- "Yes" --> I{"Does any item R1 through R10 score 0?"}
+    I -- "Yes" --> J["Fill required items first<br/>bonus points cannot compensate"]
+    I -- "No" --> K["Same model task and budget<br/>paired comparison with the existing route"]
+    K --> L{"Is there a net gain in correctness<br/>performance diagnosis or cost?"}
+    L -- "No or undecidable" --> M["Keep the old route and record evidence"]
+    L -- "Yes" --> N["Versioned limited adoption<br/>human review and rollback retained"]
 ```
 
 This tree deliberately puts "do not build a DSL" near the front. A new representation must prove that what it solves is **a representation gap that the existing documentation, harness, or compiler cannot solve**, not the team's taste in languages.

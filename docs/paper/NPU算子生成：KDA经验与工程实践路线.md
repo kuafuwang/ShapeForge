@@ -8,6 +8,19 @@
 >
 > **证据口径**：`[论文]` 是原作者声称，`[代码]` 是指定本地快照中的文件事实，`[推断]` 是本文建议，`[未知]` 是尚未验证。所有性能数字都不是本仓库复现。
 
+## 先统一高频术语
+
+| 术语 | 一句话意思 |
+| --- | --- |
+| KDA | Kernel Design Agents，GPU 算子研发工作流；不代表所有 GPU 任务的普遍收益 |
+| AscendC / CANN | 昇腾设备编程接口 / 昇腾软件栈；本文引用的是指定论文与本地快照 |
+| DSL | 领域专用语言；是否值得新增，要看现有表示反复暴露的缺口 |
+| Typed Sketch | 带类型字段的最小调度草图，是必要时再引入的设计，不是本文已交付实现 |
+| profiling | 性能剖析，用计数器或轨迹定位瓶颈，不只是读一个总耗时 |
+| zero-shot / pass@k | 不看任务样例直接生成 / k 次采样至少一次成功的指标；必须保留原论文口径 |
+| baseline | 性能比较分母； eager、厂商库和已有 AscendC 不是同一分母 |
+| harness | 组织生成、权限、验证、预算和证据的工程环境 |
+
 ## 0. 一页结论
 
 | 问题 | 结论 |
@@ -63,7 +76,7 @@ KDA 的失格案例同样是重要证据：`hacking_example/README.md` 记录的
 
 ## 3. 早期 NPU 的主要瓶颈
 
-| 瓶颈 | 具体表现 | 为什么 token max 不能直接解决 |
+| 瓶颈 | 具体表现 | 为什么单纯增加 token 预算不能直接解决 |
 | --- | --- | --- |
 | 目标知识不足 | AscendC 公开代码、样例和高质量经验较少 | 生成更多未知 API 只会增加幻觉和修复成本。 |
 | 编程面更宽 | host tiling + device kernel；GM/L1/UB/L0、MTE、TQue/TBuf、DataCopyPad、Cube/Vector、对齐和同步同时出现 | 单次生成要决定的细节太多，必须靠表示、schema、样例和 lowering 降熵。 |
@@ -93,7 +106,7 @@ KDA 的失格案例同样是重要证据：`hacking_example/README.md` 记录的
 | [AscendOptimizer](../可信harness/papers/2603.23566_ascendoptimizer.pdf) | Optimization Rewind、实测经验、host tiling 搜索 | 101 算子 GM 1.21×、每算子 230 次硬件评测；传导式调优且代码未公开。 |
 | [AgenticCANN](2607.26661_agenticcann-automated-ascend-c-operator-generation-via-knowledge-augment.pdf) | 知识分层、阶段化 Agent、生产 shape | Pangu RMSNorm 个案最高 6.65×；不是全 54 算子统一结果，官方代码未找到。 |
 
-**[推断] 后续提升说明 NPU 的差距不是硬件定律。知识、表示、编译反馈、验证和搜索条件补齐后，结果自然会改善。**
+**[推断] 后续提升说明 NPU 的差距不是硬件定律。知识、表示、编译反馈、验证和搜索条件补齐后，各自论文口径下出现了改善，但这并不证明某一个因素的独立因果。**
 
 ## 5. 做 NPU 时，哪些工程最有实践参考价值
 

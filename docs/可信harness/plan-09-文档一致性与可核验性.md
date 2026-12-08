@@ -4,6 +4,24 @@
 
 状态：设计计划，尚未实施；核对日期：2026-10-26。本轮只改 `docs/可信harness/` 下的 Markdown，未改代码、配置、PDF 或测试；未运行 `taic`、模型或 GPU。下文的新文件、命令和检查均为规划，不能写成「已通过」。
 
+> **2026-11-26 导读**：仓库现已有 `tests/shared/test_docs_integrity.py` 与 `tests/shared/test_doc_visual.py`，覆盖入口文档、站内链接/锚点和离线阅读器。本文“没有统一检查”的说法及 `taic/doc_audit.py` 等路径仍保留为 2026-10-26 的设计快照；它们不代表今天只有零检查，也不表示规划中的完整 doc↔code 检查已经实现。
+
+## 流程速览
+
+静态检查能发现断链、失踪路径和常量漂移，但不能证明一句行为描述或效果结论为真。先给声明分层，再选检查方法。
+
+```mermaid
+flowchart TD
+  D["一条文档声明"] --> C{"属于哪一层？"}
+  C -->|"链接或路径"| L["检查相对目标与 anchor"]
+  C -->|"常量或代码符号"| S["用 AST / TOML 只读核对"]
+  C -->|"行为或效果"| B["行为测试、证据与人审<br/>静态扫描不能代替"]
+  L --> R["报告 error / warning / unverified"]
+  S --> R
+  B --> R
+  R --> N["不自动改写历史快照"]
+```
+
 ## 当前决定
 
 - **本批只做**：相对链接、README 与 `plan-NN` 集合对账、(a)–(d) 文档修正，以及 `MAX_OVERLAY`、`TASK_MAX_BYTES`、评测 `PROTOCOL_VERSION`、当前委员会 provider/model 和各 flow `_permission` 与 `docs/security.md` 的窄核对。

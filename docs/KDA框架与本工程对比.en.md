@@ -8,6 +8,20 @@ This article is for someone who has just opened this repository.
 
 One sentence of division of labor: **the KDA side is "two already-logged-in coding agents take turns editing the same workspace, and grading is outside the flow." This project's side is "one `hmz` session per round, kernel writing goes only through `pi`, and both grading and publication are inside the orchestrator."** That sentence talks only about how the agents take turns. Who owns scheduling, where the clock starts, how state is handed off, and which multiples must not be cited are in the next section.
 
+## What to read here, and what the abbreviations mean
+
+Read the three-way architecture table in the next section first, then read agent rotation, the confirmation gate, and source versions as needed. This article does not combine the three systems' speedups into one leaderboard.
+
+| Abbreviation or term | Meaning in this article |
+| --- | --- |
+| KDA | NVIDIA Kernel Design Agents, the line of work that uses coding agents to write GPU kernels |
+| KDA² | The 2026-09-27 blog and subsequently released kernels: KDA optimizing Kimi Delta Attention. It does not mean any arbitrary branch of `NVlabs/kda` |
+| CAKE | An agent-facing kernel intermediate representation. This article explicitly distinguishes it from CAKE2 below |
+| CAKE2 | Ascend CANNBot-CAKE's multi-DSL generation, evolution, routing, and delivery harness |
+| Agent harness | The context, tools, sessions, permissions, execution, and feedback system around a model. In this project, the orchestrator and evaluator own grading and confirmation |
+
+> Snapshot note: KDA², Humanize, CAKE2, and historical performance figures are read at the dates and pinned commits in the text; project facts were checked against code on 2026-11-26. The branch README's three-decimal values and the blog's rounded values are attributed separately below. Do not treat different display precision as two new sets of results.
+
 ## Side-by-side architecture: KDA, CAKE2, and ShapeForge
 
 This section puts the three architectures side by side: who splits the work, where the clock starts, how intermediate state is handed off, and whether a multiple can be treated as a ShapeForge result. Chapters 2 and 3 still talk only about how coding agents take turns editing code. The three sets of multiples cannot be added: the chip, the comparison object, and the timing boundary all differ.

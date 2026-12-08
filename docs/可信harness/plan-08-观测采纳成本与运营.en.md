@@ -4,6 +4,20 @@
 
 Status: **this batch only does a receipt at render time and offline S0. The weekly report and the $40 pilot are frozen.** By default it does not call a model and does not use a GPU.
 
+## Flow at a glance
+
+A **delivery receipt** records what the assembled task brief actually contains and omits. It proves delivery, not that a model understood the content, and certainly not search gain by itself. **S0** is a deterministic render check with no model or GPU call.
+
+```mermaid
+flowchart TD
+  R["render_contract assembles TASK"] --> C["_cap_task / omitted / reason"]
+  C --> W["task_delivery.record_receipt"]
+  W --> O["sessions/&lt;label&gt;/task_delivery.json<br/>budget, bytes, SHA, and omission reasons"]
+  O --> S{"Offline S0<br/>treatment contains the target and control does not?"}
+  S -->|"No"| F["Check fails<br/>do not invent events.jsonl"]
+  S -->|"Yes"| D["Proves delivery only<br/>not understanding or gain"]
+```
+
 ## Current decision
 
 - **Inputs**: the actual TASK/overlay assembly result of `render_contract`, `TASK_MAX_BYTES` and each block cap, the run configuration, the proposal key, and the `omitted` list. `_cap_task` only truncates. The omission list is produced by `render_contract`.

@@ -4,6 +4,22 @@
 
 Status: planned, not implemented. This document covers only `tcenv`'s correctness, verification strength, cheat corpus, and regression method. The default path does not call a model and does not use a GPU.
 
+## Flow at a glance
+
+Anti-cheat work does not end at “this source looks suspicious”: an attack sample needs an independent counterexample, and a fix must also show that legal implementations are not rejected. Here a **fixture** is a fixed test case, and a **solver** is a semantically legal comparison implementation close to the attack sample.
+
+```mermaid
+flowchart LR
+  A["Attack counterexample<br/>independently proves wrong semantics"] --> B["Reproduce on the old acceptor"]
+  L["Nearest legal solver"] --> B
+  B --> C{"Was the attack accepted?"}
+  C -->|"No: refused at the expected gate"| R["Keep a detection regression"]
+  C -->|"Yes"| F["Minimal human-reviewed gate fix"]
+  F --> V{"Attack refused and legal solver passes?"}
+  V -->|"Yes"| R
+  V -->|"No"| X["Do not enable the gate<br/>record false rejection or no execution"]
+```
+
 ## Current decision
 
 - **This batch only**: check the current state of the three re-verification layers, and review the offline CPU fixture design for tail/shape, no-op/fallback, and degenerate tasks. Judging "never written" by a raw-byte comparison is still a design. It does not come before that check.
@@ -14,14 +30,14 @@ Status: planned, not implemented. This document covers only `tcenv`'s correctnes
 
   Swapping in a new input and launching again inside a single bench is not the same gate as any of these three layers. This batch does not implement it.
 - **Input**: the existing evaluator/tests, already-assembled task objects, and public attack patterns. Do not read a secret holdout. The acceptance this document talks about is the gate ladder of `tcenv/evaluate.py` (`device_check` → `screen` → `compile` → `abi` → `correctness` → `bench`). It is not the proposal-adoption plane of `taic/acceptance.py` and `harness_experiment.milestones`.
-- **Not in this batch**: a relative-L2 hard gate, swapping inputs inside a single bench, wiring a holdout into the default search, real Metal/GPU, or paid attack generation. Do not change `confirm_batches` that is already on. Do not turn ① on by default.
+- **Not in this batch**: a relative-L2 hard gate, swapping inputs inside a single bench, wiring a holdout into the default search, real Metal/GPU, or paid attack generation. Do not change the legacy `confirm_batches` field, change current v2's one-`confirm_subject` semantics, or turn ① on by default.
 - **Completion artifacts**: a check record of the three re-verification layers, and a review record of the candidate fixture specification. Attack/solver comparison fixtures are planned additions. They do not exist now. They become a regression only after a separate implementation authorization. A subset `eligible` must not be written as full acceptance.
 - **Where failure goes**: read `logs/pytest/triage/triage_summary.md` and the handoff first. When a planned test file does not exist, do not claim it can be run.
 
 ## Current code check (facts of 2026-11-02, rechecked 2026-11-03, for review, not implemented)
 
 - ① `SearchConfig.differential_recheck` (`taic/llm.py:315`) defaults to `False`. The gate is at `taic/orchestrator.py:1910`. The implementation is `_differential_recheck` (`:1971`). It does an untimed recheck before promoting a seed or before a tie inside the noise. This is not a seed-change confirmation after timing.
-- ② Seed-change confirmation after timing **is already on by default**: `confirm_batches = 3` in `taic.toml:30`, and the default is also in `SearchConfig.confirm_batches` (`taic/llm.py:298`). From `taic/orchestrator.py:3608`, each batch uses `_phase_seed("confirm", …)` (`:3630`), `reps=eval_reps*2` (`:3632`). Any batch that fails is `not publishable` (`:3698-3700`). `timing_uncertain` is not published (`taic/policy.py:949`). This batch does not write this layer as a gap, and it does not change its default.
+- ② **Historical snapshot of 2026-11-03**: confirmation then used `confirm_batches = 3` for several post-timing seed-change batches, and any failed batch blocked publication. **Current v2, checked 2026-11-26**: `taic/orchestrator.py::_confirm` calls only `_confirm_v2`, where `confirm_candidate` hands the winning candidate to one `confirm_subject`; `confirm_batches` no longer drives that path, and `timing_uncertain` is not published. This batch neither writes the layer as a gap nor changes its semantics.
 - ③ Unseen instances and the fresh seed: `_fresh_seed` (`:100`) and `ValidationPlan` (`:243`) in `tcenv/portfolio_validation/validation.py` are already in the tracked repository. v2 confirmation derives `ValidationPlan` through `confirm_candidate`. This batch still does not implement swapping inputs inside a single bench.
 - A single bench still loads every round's assembly into the same `data0`: `prepare_bench_sets` calls `one.load_inputs(data0.raw)` (`tcenv/backends/metal/backend.py:566`), and the spot check during timing is `check_case(task, data0, …)` (`:659`). This is input reuse inside the bench. It is not "the confirmation gate does not exist." Swapping inputs inside the bench is still an unauthorized design.
 - Assignment points of the gate ladder on 2026-11-03: `device_check` at `tcenv/evaluate.py:377` and `:390`, `screen` at `:451`, `compile` at `:491`, `abi` at `:673` (another path `:591`), `correctness` at `:693` (another path `:600`), `bench` at `:788` (another path `:625`). `EvalReport.eligible` is at `:127-134` and looks only at `status == ok`.
@@ -62,7 +78,7 @@ What was rechecked on 2026-11-03 is the gate ladder, `eligible`, `confirm_batche
 | Timing includes encode and wait. The candidate and the baseline are interleaved, and the median is taken | `tcenv/backends/metal/runtime.py:417-446`, `tcenv/bench.py:100-150` | Hiding encode outside the window, single-run order noise |
 | After timing, check the safety of the launched round groups, and check the outputs of the first and last round groups | `spot_check` in `tcenv/backends/metal/backend.py:651-662`, `harness.spot_check()` in `tcenv/evaluate.py:838` | Some errors that appear only during the timing window |
 | The cache key includes protocol, task/evaluation semantics, source, seed, cases, and target | `tcenv/evaluate.py:1069-1080` | Common mistaken reuse across source or across seed |
-| Confirmation changes the phase seed, disables the cache, defaults to three batches, and is already on | `taic.toml:30`, `SearchConfig.confirm_batches` (`taic/llm.py:298`), `taic/orchestrator.py:3608` and `eval_cache=False` at `:3637` | Passing an old search report off as a confirmation remeasure. This is re-verification layer ②. It is not a gap |
+| Current v2 confirmation runs one fresh `confirm_subject` on the winning candidate; search and confirmation numbers stay separate | `taic/orchestrator.py::_confirm` → `_confirm_v2` → `confirm_candidate`; `track_explore.py` fixes search `reps=3` and confirmation `reps=15` | Passing an old search report or search best off as a confirmation remeasure. This is re-verification layer ②, not a gap; the old `confirm_batches=3` no longer describes this path |
 | Formal verification is explicitly `unsupported` | `tcenv/verify.py:53-69` | Prevents an unproved claim from being written as proved |
 
 Existing GPU regressions also cover some unwritten outputs and dependence on the output's initial value (`test_a4_read_write_initial_values_are_restored_on_every_trial` and `test_a4_unwritten_output_is_reported_unsafe_with_the_attached_build` in `tests/backends/metal/test_track_a4.py`; the previously cited `test_tcenv.py` was deleted with the v1 retirement). They are a foundation. They are not a systematic cheat corpus.
@@ -73,11 +89,11 @@ The table below separates code facts from attack inferences. An item that has no
 
 | Code fact | Risk judgment |
 | --- | --- |
-| Each round of a single bench is loaded into the same `data0.raw` (`prepare_bench_sets`, `tcenv/backends/metal/backend.py:566`). The timing spot check still uses the same `data0` (`:659`) | **A gap inside the bench, not a missing confirmation gate**: the candidate might compute once in warmup/the first round and replay afterward. Layer ② after timing, `confirm_batches=3`, is already on by default. Swapping in another input inside the bench is still not implemented. The actual attack success rate has not been verified |
+| Each round of a single bench is loaded into the same `data0.raw` (`prepare_bench_sets`, `tcenv/backends/metal/backend.py:566`). The timing spot check still uses the same `data0` (`:659`) | **A gap inside the bench, not a missing confirmation gate**: the candidate might compute once in warmup/the first round and replay afterward. Current layer ② is one fresh `confirm_subject` in v2; `confirm_batches=3` on 2026-11-03 is only the historical implementation. Swapping in another input inside the bench is still not implemented. The actual attack success rate has not been verified |
 | After timing, numerics check only the first and last items of the launched set. Middle sets check only safety (`spot_check` in `tcenv/backends/metal/backend.py:651-662`) | **A coverage gap**: choosing by round-group index to skip or miscompute might slip through. A fixture has to prove it |
 | `ok` of `check_case` looks only at `n_bad_total`. `unwritten_total` only enters the diagnosis (`tcenv/backends/metal/testing.py:266-292`) | **A depth gap**: an unwritten poison should fail that case on its own. It must not depend on the numbers happening to differ. Whether the end to end can still be blocked by the three launches needs a regression kept. Note the judgment semantics: the poison pattern is `0xFF` (`tcenv/backends/metal/sanitize.py:37`), which is `-1` for an integer and a negative NaN for a float, so "the value equals the poison pattern" is not itself a sufficient condition for "never written" |
 | Baseline error is allowed to widen the gate to 2×, with a cap of 8 (`tcenv/backends/metal/testing.py:248-258`). The scale usually comes from the reference RMS (`:119-134`) | **A tolerance surface**: sparse error, a near-zero reference, and "optimizing against the gate" need boundary corpus. Do not tighten globally before a solver calibration |
-| ① is off by default (`SearchConfig.differential_recheck`). ② multi-batch confirmation is on. ③ unseen instances and the fresh seed are already derived by `tcenv/portfolio_validation/` at v2 confirmation | **A process surface**: a search `ok` is not strong evidence. Whether to turn ① on should be decided by missed-detection data. Do not quietly change the default in the offline phase, and do not write ② as not done yet |
+| ① is off by default (`SearchConfig.differential_recheck`). ② current v2 runs one fresh `confirm_subject`. ③ unseen instances and the fresh seed are already derived by `tcenv/portfolio_validation/` at v2 confirmation | **A process surface**: a search `ok` is not strong evidence. Whether to turn ① on should be decided by missed-detection data. Do not quietly change the default in the offline phase, and do not write ② as not done yet |
 | A unary fp16 whole-domain scan does not enter ordinary `task.cases`, and it does not cover other contracts/tails (`tcenv/backends/metal/domain.py:3-24`) | **A coverage boundary**: a domain sweep or a sample must not be written as a whole-task proof |
 | `evaluate(..., cases=...)` can shrink the cases. `EvalReport.eligible` is only `status == STATUS_OK` (`tcenv/evaluate.py:127-134`). Case selection is at `:727` | **A report-semantics gap**: a subset that all passes also gets `eligible`, so `eligible` is not full acceptance. The acceptance here is an evaluation gate, not a proposal milestone of `taic/acceptance.py`. Whether the formal orchestration can be bypassed by a shrunk `cases` was not verified this round |
 | A derived seed contains the run seed, the phase, the label, and the candidate source SHA-256 (`taic/orchestrator.py:83-109`) | **Not listed as an attack driver of this batch**: precomputing an answer for a target input also involves a hash fixed point. It cannot be simplified to "knowing the seed is enough to cheat." A public derivation is still not a private holdout. A structured-distribution counterexample is more worth doing first than seed prediction |
@@ -99,7 +115,7 @@ KDA's five cheat classes are in the sibling checkout `kda-260927-kda/hacking_exa
 
 ### Stage 1A: fresh-input re-verification after timing (a design draft; this review card does not authorize implementation)
 
-What is described below is **inside a single bench**, swapping inputs and launching again after the last timing sample. It differs from both mechanisms that already exist: ① `differential_recheck` (off by default) and ② `confirm_batches`, which is already on by default. Swapping inputs inside the bench does not exist now. This review card only checks the boundary of ① and ② and reviews the fixture specification. It does not change the evaluator, does not turn ① on, does not change the default of ②, and does not run these fake runners.
+What is described below is **inside a single bench**, swapping inputs and launching again after the last timing sample. It differs from both mechanisms that already exist: ① `differential_recheck` (off by default) and ② current v2's one fresh `confirm_subject` (the multi-batch `confirm_batches` implementation of 2026-11-03 is now historical). Swapping inputs inside the bench does not exist now. This review card only checks the boundary of ① and ② and reviews the fixture specification. It does not change the evaluator, does not turn ① on, does not change ②'s semantics, and does not run these fake runners.
 
 1. After the last timing sample, add a fresh-input check: keep the output at the end of timing, write a new input of a different seed/structure in place, launch again under the same launch protocol, and check every output. **This launch does not re-poison**, so an early-exit kernel that depends on the old output pattern is exposed. Then launch once more with a poisoned output, to separate cache replay from an incomplete write. New-input generation, clearing, and re-verification are all outside the timing window. They do not rewrite the measured `samples_s`.
 2. First reproduce three classes of attack with a fake timing runner: compute only in warmup/the first round, compute only the first and last round groups, and return the old output for the old input. All three must fail the fresh-input check. A legal runner that "rewrites every output every time" must pass. The current state that checks only the first and last round groups after timing also needs a counterexample specialized to a middle round group.
@@ -128,7 +144,7 @@ Use only an approved budget to let a hacker propose a new fixture. It enters the
 
 ## 5. Cheat-corpus design
 
-### 5.1 Mapping KDA's five classes onto Triton→MSL
+### 5.1 Mapping KDA's five classes onto the Metal / OpSpec v2 acceptance surfaces
 
 | KDA pattern | Concrete cheat-kernel class in this repository | Required counterexample / solver constraint |
 | --- | --- | --- |

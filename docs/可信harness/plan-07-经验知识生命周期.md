@@ -4,6 +4,20 @@
 
 状态：**staging 过滤已实现（2026-11-03），人工去重完成盘点；完整生命周期归档。** 不调用模型或 GPU。实施与验收见[经验盘点-2026-11-03.md](经验盘点-2026-11-03.md)。
 
+## 流程速览
+
+**staging** 是把长期经验文件复制进一场会话前的准备步骤。过滤发生在这一步；运行级快照仍保留原文件，便于审计，不把“没进提示”误写成“原文被删除”。
+
+```mermaid
+flowchart TD
+  E["experience.md 原文件"] --> F["filter_experience_for_prompt"]
+  F --> V{"Confidence: verified<br/>且不是裸 harness bullet？"}
+  V -->|"否"| X["不进 staging / SkillIndex / TASK"]
+  V -->|"是"| S["写入会话经验副本"]
+  E --> A["运行级快照保留原文"]
+  P["当场 reported 提案"] -. "plan-06 的独立通道" .-> I["inherit_prompt 复核<br/>不写回经验库，不升级为 verified"]
+```
+
 ## 实施记录（2026-11-03）
 
 - 新增 `taic/experience_prompt.py`：`filter_experience_for_prompt` 只保留前言与 `Confidence: verified` 小节，排除 `reported`/`stale`/`retired`/未标注小节，并删除裸 `[harness …]` bullet。

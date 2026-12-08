@@ -82,11 +82,13 @@ kernel void relu_like_kernel(
 ```mermaid
 flowchart TD
   A["读 TASK.md 与冻结材料"] --> B["写朴素正确版"]
-  B --> C["quick：编译和正确性"]
+  B --> C["quick：编译、ABI、安全、正确性"]
   C -->|失败| D["先修正确性，不谈性能"]
-  C -->|通过| E["原子写入交卷文件"]
+  C -->|通过| R["读取 quick EvalReport<br/>status、stage、正确性"]
+  R --> E["原子写入交卷文件"]
   E --> F["timed：正确性和计时"]
-  F --> G{"是否值得优化?"}
+  F --> T["读取 timed EvalReport<br/>计时、cv、cache_hit"]
+  T --> G{"是否值得优化?"}
   G -->|否| H["保留正确版，写清边界"]
   G -->|是| I["一次只改一个变量"]
   I --> J["ab：同一窗口比较两个 SHA 明确不同的版本"]
@@ -95,12 +97,16 @@ flowchart TD
 
 ### quick 与 timed 不是一回事
 
-| 命令 | 能证明什么 | 不能证明什么 |
-| --- | --- | --- |
-| `--quick` | 编译和当前输入上的正确性 | 它更快，或它在 fresh 输入上也对 |
-| `--timed` | 正确性和这一次自测窗口里的计时 | 搜索或发布一定接受它 |
-| `tcenv ab` | 两个或多个版本在同一 GPU 窗口里谁更快 | 它不是发布证据 |
-| fresh confirmation | 换输入后同一候选能否被绑定复测 | 它不是无条件生产授权 |
+具体命令和绝对路径要照抄本场 `TASK.md`。下面的通用形式只用来对照命令与证据等级；`OP`、`KERNEL`、`A.metal`、`B.metal` 都是占位符。
+
+| 检查 | 典型命令 | 能证明什么 | 不能证明什么 |
+| --- | --- | --- | --- |
+| `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | 当前输入上的编译、ABI、安全和正确性；不含 benchmark 计时 | 它更快，或它在 fresh 输入上也对 |
+| `--timed` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --timed` | 正确性和这一次自测窗口里的计时 | 搜索或发布一定接受它 |
+| `ab` | `uv run python -m tcenv.cli ab A.metal B.metal --task OP --dtype fp16 --size small` | 正确版本在同一个 Metal 交错窗口里按逐轮配对比谁更快 | 它不是发布证据；窗口可能回退 wall clock，必须检查 `timed_by` |
+| fresh confirmation | 搜索的 `confirm_subject` 路径，不是写核会话里的快捷命令 | 同一优胜候选先按搜索种子 `reps=3` 复核，再按 fresh 种子 `reps=15` 复测 | 它不是无条件生产授权 |
+
+前三条命令都在真实 Metal GPU 上执行，需要授权。`ab` 报告写 `timed_by=gpu_timestamp` 时才与 GPU 派生字段比较；wall-clock 回退是另一种测量边界。`eval-v2 --json` 把 schema-4 EvalReport 以 JSON 打到 stdout；`TASK.md` 要求 `report.json` 时，使用它印出的绝对路径，例如 `... --json > /absolute/path/report.json`。先读 `status` 和 `stage`，再解释其余字段。
 
 ### 交卷文件要原子替换
 
@@ -126,6 +132,12 @@ mv submission.tmp submission.metal
 | baseline | 同任务登记的现有实现，用于比较；不是参考实现 |
 | fallback | 候选没覆盖某个输入时使用的独立通用实现 |
 | fresh | 搜索没见过的输入或种子，用来复查结论 |
+| ABI | 候选必须实现的缓冲区、参数和启动几何接口 |
+| EvalReport | 一次评测的 schema-4 JSON 判决；`status`、`stage`、正确性、计时和身份各有用途 |
+| SHA | 用来命名精确候选字节的内容哈希；改空白也会改 SHA，但不构成有意义的优化 |
+| cv | 变异系数（coefficient of variation）：多次计时的离散程度，不是正确性得分 |
+| 围墙（guard band） | 缓冲区两侧带已知图案的额外字节；图案变了说明发生越界写 |
+| 消融（ablation） | 只删除或改变一个机制，其余保持不动，再测量它是否真的有帮助 |
 
 ## 第一次失败怎么查
 
@@ -158,7 +170,7 @@ mv submission.tmp submission.metal
 
 - 这一版改了什么；
 - 源码文件名或 SHA；
-- quick/timed 的数字和 cv；
+- 若跑了 `--timed`，写中位数和 cv；若只跑 `--quick`，写状态与正确性，不编造计时字段；
 - 为什么保留或放弃。
 
 `FEEDBACK.md` 只写对后续有用的命题。实测的命题写文件名、数字和单位；未测的命题明确写未验证。硬件能力、register 压力或某条指令是否存在，没有 probe 就不要写成事实。

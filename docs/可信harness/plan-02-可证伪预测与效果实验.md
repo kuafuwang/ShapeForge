@@ -4,6 +4,22 @@
 
 状态：**本批的成本账本、repetitions 与配对身份已实现（2026-11-03），离线测试通过；未跑真实实验，效果未验证。** 其余设计归档。默认不调用模型、不使用 GPU。提高 TASK 预算只登记为可证伪候选，本批不实现。
 
+## 流程速览
+
+**配对实验**是让对照组和实验组在同一批预先冻结的种子上比较；`repetitions` 是同一对种子的重复测量，不会增加独立样本对数。
+
+```mermaid
+flowchart TD
+  A["冻结改动、配置与<br/>pair_index + seed + repetition"] --> B["对照组与实验组"]
+  B --> C["分别收集<br/>transcript.jsonl / ledger.json"]
+  C --> D{"账本对账与配对身份完整？"}
+  D -->|"否"| X["ExperimentError 或 inconclusive<br/>不补 0，不按数组位置配对"]
+  D -->|"是"| E["先在 pair 内收拢 repetitions<br/>再计算配对效果"]
+  E --> F["具名人复核效果<br/>不等于内核发布"]
+```
+
+当前完成的是这条链的账本与身份规则及离线测试，不是图中的真实效果结论。
+
 ## 审核补修（2026-11-03）
 
 独立审核发现的两处对账漏洞已修复：`ledger.json` 缺失或为空 `requests` 时，不再把无凭据差额记成非会话 review 成本；`transcript.jsonl` 没有任何计费会话时，即使 `spent=0` 也抛 `ExperimentError`。新增两项回归，保留“transcript 总额大于 ledger”和“ledger 多出会话”原有错误顺序。历史 resume 产生的 `unaccounted` 仍按 fail-closed 处理，没有为兼容旧账放宽。

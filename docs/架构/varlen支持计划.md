@@ -2,7 +2,7 @@
 
 # varlen 与输入驱动 Host Program：GPU / NPU 跨后端实施计划
 
-下面三节是给第一次读的人看的总表、用语和内存图。其后的状态段与第 0–10 节是原施工记录，文字保持原样。
+下面三节是给第一次读的人看的总表、用语和内存图。其后的状态段与第 0–10 节保留施工记录；与现行代码冲突的过时口径会明确修正，历史测量数字不改写。
 
 ## V0–V6 演进与当前状态总表
 
@@ -10,7 +10,7 @@
 
 | 阶段 | 它解决的问题 | 当前状态 | 读数时的边界 |
 | --- | --- | --- | --- |
-| V0 | 把合同纠偏：v1 不接受 `seq_lens`，固定档身份保持不变，非法 varlen ABI 给出类型化拒绝 | 已完成（CPU）。受影响的 P2 证据后来在 P2-F 重录 | 兼容基线。这一阶段还没有「同一总长度、任意合法分段」 |
+| V0 | 把合同纠偏：当时的 v1 不接受 `seq_lens`，固定档身份保持不变，非法 varlen ABI 给出类型化拒绝 | 已完成（CPU）。受影响的 P2 证据后来在 P2-F 重录 | 兼容基线。这一阶段还没有「同一总长度、任意合法分段」 |
 | V1 | **L1**：本档 `total_tokens` 与 `num_seqs` 固定，`cu_seqlens` 的合法切分可以变。语义实例、workload profile、本次输入三层身份分开 | 已完成（CPU + 真实 Metal，GPU 11/11） | permuted / skewed / fresh 等是 Evaluation Case，由 `evaluation_input_digest` 重放，不新开域点 |
 | V2 | **Dyn-0**：grid 与 stage 列表在构建期固定；多余 threadgroup 读运行时 count 后退出。两类 device fixture 见下表 | 已完成。CPU + 真实 Metal。结论是机制正确 | 空 threadgroup 仍会发射。这一阶段不声称达到 KDA 性能，也不依赖 Wasm |
 | V3 | 候选用受限 C99，按本次输入生成 work list，再交给 device | 机制验收已完成。**现行执行器是 native64** | 第 8 节 V3 正文记录的是当时的 Wasm（`wasm-ld` + `wasmtime`）。那段保留作历史，现行构建不走那条工具链 |
@@ -32,6 +32,10 @@ SEQ 的因果状态要不要跨 stage 交接、这笔成本值多少，由 P2-Q 
 | L1，任意合法分段 | 档位用 `seq_lens` 声明一套 canonical 分段，从而固定 `total_tokens` 与 `num_seqs`。缓冲区按这两个常量分配。正确性还会喂同一总长度、同一段数下的其他合法 `cu_seqlens`。种类字段是 `variable_length_kind=l1` |
 | L2，capacity / continuous batching | 档位声明最大容量 `capacity`，外加若干 `workload_profiles`。缓冲区按容量分配。每次调用可以只用其中一段，用量记为 resolved。比较和误差只覆盖用到的前缀；前缀以外的存储字节必须仍是声明的 `padding_poison_byte`。`capacity` 与 `seq_lens` 不能出现在同一档。种类字段是 `variable_length_kind=l2` |
 | `variable_length_kind` | 取值 `fixed` / `l1` / `l2`。L2 故意没有 canonical 分段，所以不能靠「`cu_seqlens` 是不是空」来判断这是不是变长 |
+| canonical | 档位声明的权威分布，例如 `seq_lens = [8, 8]`。它用于语义身份、调度和 benchmark 规划，不等于本次评测实际喂给候选的边界 |
+| resolved | L2 某次调用实际使用的 total/count，由实际 `cu_seqlens` 和声明 profile 核对。它决定 logical 比较区，不进入 build digest 或有限域 guard |
+| padding poison / sentinel | padding poison 是容量缓冲区未用区域必须保留的标记字节；sentinel 是 `cu_seqlens` 容量尾部必须保留的负数标记。两者都用来抓住越界写，不参与数值容差 |
+| L1/L2 与硬件 cache 重名 | 本文形状合同里的 L1/L2 是变长能力层级；上游硬件段落里的 L1/L2 cache 是存储层级。两者只看各自上下文，不能混用 |
 | Dyn-0 | 静态 grid + 运行时 work-list count。构建、绑定和静态 parity 都不变。多出来的 threadgroup 或 stage 读到 count 后返回。这是已经交付的路线 |
 | Dyn-1 | 可选优化：本次 grid 可以小于构建期上限，空 stage 可以不发射。V4 在真实 Metal 上量过，空槽成本不显著，因此跳过。Dyn-0 与 Dyn-1 的设计允许以后在 geometry 里并存 |
 | `prep_chain.metal` | 同一 threadgroup 内的顺序链。前一 stage 做预处理表，后一 stage 里每个 `(sequence, head)` 一个 threadgroup，按 token 顺序递推。它证明多阶段预处理和分段语义，不在一条链的 piece 之间交状态 |
@@ -77,6 +81,18 @@ ABI 细节在 `docs/架构/native-host-program-ABI.md`。
 ## L1 与 L2 的缓冲区布局
 
 下图的数字来自 `tasks/varlen_kda/opspec.json`，用来看布局。L1 用 `uniform` 档（`seq_lens = [8, 8]`）。L2 用 `capacity` 档：`total_tokens = 16`，`num_seqs = 4`，`cu_seqlens_sentinel = -1`，`padding_poison_byte = 90`。这不是计时结果。fp16 的填充检查落在存储字节上：把同一位型展开成 float32 之后，数值不再等于字节 `90`。
+
+先看 **packed（打包）** 本身：不同长度的序列沿 token 轴首尾相接，`cu_seqlens` 保存每段起止偏移，而不是把各段补成等长。下面用 `mixed` 档的 `[4, 8, 2]`。
+
+```mermaid
+flowchart TB
+  sequences["三条逻辑序列<br/>seq_lens = [4, 8, 2]"] --> packed["packed token 轴：total_tokens = 14<br/>0..3：序列 0 | 4..11：序列 1 | 12..13：序列 2"]
+  packed --> boundaries["cu_seqlens = [0, 4, 12, 14]<br/>num_seqs = 3，NSP1 = 4"]
+  boundaries --> compute["候选读取本次实际边界<br/>逐段计算并写 final_state[s]"]
+  compute --> cases["同一 L1 档可换另一组合法边界<br/>total_tokens = 14 与 num_seqs = 3 不变"]
+```
+
+下面的文本图再对比 L1 的整段比较与 L2 的 capacity / logical / padding：
 
 ```text
 L1  uniform 档。缓冲区长度 = 档位常量，没有 sentinel 尾，也没有 padding 区。
@@ -154,7 +170,7 @@ Metal 正/负例保留为回归夹具，但不再把 V2a 称为完整 varlen 支
 证明任意合法分段**：device 按实际 `cu_seqlens` 建 work list、partial tail 掩码、逐段终态，以及
 预处理 + 顺序链和真实 piece handoff 两类多阶段 fixture（§6.2）。**Host Program 把这份输入驱动的
 work list 改由候选侧受限 C99 生成**。历史 V3 用 Wasm 验收过该机制；当前 native64 bounded-worker
-实现已通过 CPU/协议、NPU 模拟 parity 与真实 Metal 复验。L2（total/count 也变化）仍是 V5。
+实现已通过 CPU/协议、NPU 模拟 parity 与真实 Metal 复验。L2（total/count 也变化）由 V5 引入并已完成，现状见文首。
 
 ### 0.2 两种“动态”必须分开
 
@@ -552,7 +568,7 @@ benchmark 分布”和“本次运行时输入”混在了一起。新模型分�
 ### 2.4 L2 的 logical / resolved / capacity 模型
 
 统一的 Capacity + Resolved 概念模型中，L1 是 `resolved_total_tokens == capacity_total_tokens`
-且 `resolved_num_seqs == capacity_num_seqs` 的特例；Dyn-0 不需要动态几何，Dyn-1 是可选优化。
+且 `resolved_num_seqs == capacity_num_seqs` 的特例；这里的相等是概念比较，不要求 L1 档另写 `capacity`。Dyn-0 不需要动态几何，Dyn-1 是可选优化。
 L2 再放开 total/count，不再把 `total_tokens/num_seqs` 只当编译期常量：
 
 - **capacity shape**：`capacity.{total_tokens,num_seqs}`，用于 buffer/workspace 分配和 launch envelope；
@@ -567,8 +583,8 @@ L2 再放开 total/count，不再把 `total_tokens/num_seqs` 只当编译期常�
   variant，必须另开区间 guard 与 overlap 分析，不在 V5 偷换域模型。
 - **logical 比较清单**：`gen_inputs` 在 capacity 缓冲的未用区填 poison；reference 只计算 cu 覆盖的
   序列；比较 output 的 logical 前缀与 `final_state[:num_seqs]`，并断言未用 padding 仍为 poison。
-  不接受 empty batch（total_tokens=0），只接受 empty sequence；性能仍按固定 resolved 形状的
-  workload profile 逐档测量，只是它们共享 capacity ABI。
+  不接受 empty batch（total_tokens=0），只接受 empty sequence。L2 benchmark 按声明 case 顺序轮转多个 resolved batches，并记录 `benchmark_batches`；固定/L1 仍测第一个 case。
+  由不同 resolved 形状组成的 mixture 与单形状 baseline 不可比，`benchmark.speedup_withheld` 按合同保留（见 §8 V5）。
 
 ---
 

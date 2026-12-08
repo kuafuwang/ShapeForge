@@ -2,6 +2,27 @@
 
 # conv2d small+paper：portfolio-level fresh confirmation
 
+> **快照说明**：这是 2026-11-26 归档核对时的 P2-K 测量快照，不是当天重新测量。历史数字保持原样；当前状态见 [AGENTS.md](../../AGENTS.md)。
+
+## 先读：确认的是整棵树，不是两份拼接报告
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| portfolio | 同一候选树里的多个专用变体、精确选择和独立 fallback | 要确认整棵树在 small/paper 上的身份与执行路径 |
+| fresh confirmation | 用 fresh 种子独立重建并复测 | 与搜索侧结果分开，不拿 search best 代替 |
+| `DispatchManifest` | 记录形状到变体或 fallback 的受控选择清单 | 本文只到 `validated`，没有激活 |
+| benchmark / golden | 前者用于性能，后者只做正确性 | 两类的 fresh 墙钟口径不同 |
+| `1.10` 延迟门 | 每档候选相对基线的回归约束 | 过门不等于稳定超过最快基线，也不等于发布 |
+
+```mermaid
+flowchart TD
+  tree["P2-J 提交的同一棵 small+paper 候选树"] --> freeze["冻结 coverage、源码与任务包身份"]
+  freeze --> subjects["四个独立 confirm_subject<br/>small/paper × benchmark/golden"]
+  subjects --> manifest["重建 validated DispatchManifest"]
+  manifest --> noactive["generation=0，没有 active pointer"]
+  manifest --> decision["small 仍未稳定超过最佳基线<br/>不作生产发布"]
+```
+
 P2-K 确认的是 P2-J 提交的**同一棵** small+paper 候选树，而不是把两个独立单核报告拼成 portfolio 结论。P2-I 与 P2-J 的历史 manifest 均保持逐字节不变。
 
 冻结身份：

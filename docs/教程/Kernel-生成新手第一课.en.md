@@ -81,26 +81,32 @@ Do not add simdgroup MMA, double buffering, a pipeline, or scratch in the first 
 
 ```mermaid
 flowchart TD
-  A["读 TASK.md 与冻结材料"] --> B["写朴素正确版"]
-  B --> C["quick：编译和正确性"]
-  C -->|失败| D["先修正确性，不谈性能"]
-  C -->|通过| E["原子写入交卷文件"]
-  E --> F["timed：正确性和计时"]
-  F --> G{"是否值得优化?"}
-  G -->|否| H["保留正确版，写清边界"]
-  G -->|是| I["一次只改一个变量"]
-  I --> J["ab：同一窗口比较两个 SHA 明确不同的版本"]
-  J -->|净收益且正确| E
+  A["Read TASK.md and the frozen material"] --> B["Write a plain correct version"]
+  B --> C["quick: compile, ABI, safety, correctness"]
+  C -->|fails| D["Fix correctness first; do not discuss performance"]
+  C -->|passes| R["Read the quick EvalReport<br/>status, stage, correctness"]
+  R --> E["Atomically replace the submission file"]
+  E --> F["timed: correctness and timing"]
+  F --> T["Read the timed EvalReport<br/>timing, cv, cache_hit"]
+  T --> G{"Is optimization worthwhile?"}
+  G -->|no| H["Keep the correct version and state its boundaries"]
+  G -->|yes| I["Change only one variable at a time"]
+  I --> J["ab: compare versions with clearly different SHAs in one window"]
+  J -->|correct with a net gain| E
 ```
 
 ### quick and timed are not the same thing
 
-| Command | What it can prove | What it cannot prove |
-| --- | --- | --- |
-| `--quick` | Compilation and correctness on the current inputs | That it is faster, or that it is also correct on fresh inputs |
-| `--timed` | Correctness and the timing inside this self-check window | That search or publication will accept it |
-| `tcenv ab` | Which of two or more versions is faster inside the same GPU window | It is not publication evidence |
-| fresh confirmation | Whether the same candidate can be bound and remeasured after the inputs change | It is not an unconditional production authorization |
+Copy the concrete commands and absolute paths from this session's `TASK.md`. The generic forms below show which command belongs to which evidence level; `OP`, `KERNEL`, `A.metal`, and `B.metal` are placeholders.
+
+| Check | Typical command | What it can prove | What it cannot prove |
+| --- | --- | --- | --- |
+| `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | Compilation, ABI, safety, and correctness on the current inputs; no benchmark timing | That it is faster, or that it is also correct on fresh inputs |
+| `--timed` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --timed` | Correctness and the timing inside this self-check window | That search or publication will accept it |
+| `ab` | `uv run python -m tcenv.cli ab A.metal B.metal --task OP --dtype fp16 --size small` | Which correct versions are faster inside one interleaved Metal window, using its paired ratios | It is not publication evidence; check `timed_by` because a window can fall back to wall clock |
+| fresh confirmation | The search's `confirm_subject` path, not a kernel-session shortcut | A search-seed recheck at `reps=3` followed by a fresh-seed remeasurement at `reps=15` for the same winner | It is not an unconditional production authorization |
+
+The first three commands execute on the real Metal GPU and need authorization. For `ab`, compare GPU-derived fields only when the report says `timed_by=gpu_timestamp`; a wall-clock fallback is a different measurement boundary. `eval-v2 --json` prints the schema-4 EvalReport as JSON on stdout; when `TASK.md` asks for `report.json`, use its printed absolute path, for example `... --json > /absolute/path/report.json`. Read `status` and `stage` before interpreting the rest.
 
 ### Replace the submission file atomically
 
@@ -126,6 +132,12 @@ Do not write the submission file in place: a killed process can leave a partial 
 | baseline | A registered existing implementation of the same task, used for comparison; it is not the reference implementation |
 | fallback | An independent general implementation used when the candidate does not cover an input |
 | fresh | An input or seed the search has not seen, used to recheck a conclusion |
+| ABI | The buffer/argument/geometry interface the candidate must implement |
+| EvalReport | The schema-4 JSON verdict for one evaluation; `status`, `stage`, correctness, timing, and identity have different roles |
+| SHA | A content hash used to name exact candidate bytes; changing whitespace changes it, but does not create a meaningful optimization |
+| cv | Coefficient of variation: a spread measure for repeated timings, not a correctness score |
+| guard band | Extra bytes around a buffer with a known pattern; a changed pattern exposes an out-of-bounds write |
+| ablation | Remove or change one mechanism while holding the rest fixed, then measure whether it actually helped |
 
 ## How to look up the first failure
 
@@ -158,7 +170,7 @@ Do not write the submission file in place: a killed process can leave a partial 
 
 - what this version changed;
 - the source filename or SHA;
-- the quick/timed numbers and cv;
+- the `--timed` median and cv when timing was run; for `--quick`, record status and correctness instead of inventing timing fields;
 - why it was kept or dropped.
 
 `FEEDBACK.md` records only propositions that are useful later. A measured proposition names the file, the number, and the unit. An unmeasured proposition says explicitly that it is unverified. Do not write hardware capability, register pressure, or whether an instruction exists as a fact without a probe.

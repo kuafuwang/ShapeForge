@@ -4,6 +4,24 @@
 
 Status: a design plan, not yet implemented; check date: 2026-10-26. This round changes only Markdown under `docs/可信harness/`, and does not change code, configuration, PDFs, or tests; `taic`, a model, and a GPU were not run. The new files, commands, and checks below are plans and cannot be written as "already passed."
 
+> **Reader guide, 2026-11-26**: the repository now has `tests/shared/test_docs_integrity.py` and `tests/shared/test_doc_visual.py`, covering entry documents, internal links/anchors, and the offline reader. This page's “no unified check” statement and paths such as `taic/doc_audit.py` remain a design snapshot from 2026-10-26. They do not mean there are still zero checks today, nor that the planned full doc↔code check has landed.
+
+## Flow at a glance
+
+A static check can find a broken link, a missing path, or constant drift, but it cannot prove a behavior statement or an effect conclusion. Classify the claim first, then choose the check.
+
+```mermaid
+flowchart TD
+  D["One document claim"] --> C{"Which layer?"}
+  C -->|"Link or path"| L["Check the relative target and anchor"]
+  C -->|"Constant or code symbol"| S["Read-only AST / TOML comparison"]
+  C -->|"Behavior or effect"| B["Behavior test, evidence, and human review<br/>static scanning cannot replace these"]
+  L --> R["Report error / warning / unverified"]
+  S --> R
+  B --> R
+  R --> N["Do not rewrite historical snapshots automatically"]
+```
+
 ## Current decision
 
 - **This batch does only**: relative links, a reconciliation of the README and the `plan-NN` set, document corrections (a)–(d), and a narrow check of `MAX_OVERLAY`, `TASK_MAX_BYTES`, evaluation `PROTOCOL_VERSION`, the current committee provider/model, and each flow's `_permission` against `docs/security.md`.

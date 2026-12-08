@@ -19,6 +19,11 @@
 | 两本账 | 同一批分片的两组账目：`specialized_hit_speedup` 只算特化命中的分片，`effective_end_to_end_speedup` 把真实 fallback 的执行也算进端到端。 |
 | 四重身份 | candidate、geometry、artifact、evaluation 四个身份摘要。 |
 | 闭包 | 一份任务包固定包含哪些文件的清单；下文说的闭包摘要就是按这份清单算的。 |
+| ShapePlanner / coverage plan | 候选自己的形状规划器及其输出的覆盖计划：哪些形状用哪个实现。harness 校验这份计划，不替候选写计划。 |
+| variant / guard | variant 是一个可独立构建、验证的专门实现；guard 是声明它适用哪些实例的闭集条件。 |
+| exact dispatch | 精确分派：所有 guard 中必须恰好命中一个 variant；零命中走独立 fallback，多命中或无法判定就拒绝。 |
+| fallback | 候选覆盖之外的独立通用实现，有自己的正确性和身份证据；它的成功与时间不记成 variant 的成绩。 |
+| fresh confirmation | 搜索结束后换一批输入、重新构建并核对身份和计时的确认。搜索期最快值不等于可发布加速比。 |
 
 ```mermaid
 flowchart LR
@@ -77,6 +82,34 @@ flowchart LR
   付费实验。真实 Mac GPU 仅在对应阶段获得执行许可后运行；清微只做离线模拟，NPU-P0 始终 blocked。
 - 每个阶段都有 `verify.py`、`manifest.sha256`、稳定正负例 node id、验收文档和独立 reviewer；
   必要 GPU 节点不得 skip。阶段未通过不得进入下一阶段。
+
+### 1.1 谁产计划，谁做验收
+
+ShapePlanner 是候选在生成期使用的规划器；生产验收读取它已经写出的 `portfolio.json`。harness 不执行任意 planner 宿主代码，也不补全缺失的计划。
+
+```mermaid
+flowchart LR
+  subgraph candidate["候选侧"]
+    tune["可见的 tune shards"] --> planner["候选 ShapePlanner"]
+    planner --> plan["coverage_plan/portfolio.json<br/>buckets、guards、variants、fallback"]
+    plan --> owned["每个实现自带<br/>算法、Tiling、ExecutionGeometry"]
+  end
+  subgraph acceptance["harness 侧"]
+    domain["OpSpec + TargetAbiLimits<br/>定义合法语义域"] --> check["解析并校验计划<br/>不替候选造计划"]
+    owned --> check
+    check --> validate["构建、正确性、身份<br/>exact dispatch 与未见分片验证"]
+    validate --> manifest["全部通过后<br/>才允许激活 DispatchManifest"]
+  end
+```
+
+| 事项 | 候选负责 | harness 负责 |
+| --- | --- | --- |
+| 覆盖计划 | 自己划分 buckets、写 guards，选择 variants 与 fallback entries | 校验闭集字段、guard、entries、身份与覆盖关系；不发明 bucket |
+| 算法与几何 | 自己决定算法、融合、Tiling、Host Tiling、ExecutionGeometry | 检查 ABI、安全与资源上限；不按任务替候选选 tile/grid |
+| 调优与验证样本 | 只读取 `CandidateTuneView` 中的 tune shards | 保管完整 `ValidationPlan`、unseen keys、master seed 与 fresh seeds |
+| 执行与记账 | 提供可独立验证的 variant 和通用实现 | 精确选择一个 provider；fallback 独立记 `provider=fallback`，不记成 variant 成功 |
+
+因此，`PatternResolver`、`LoweringRuleRegistry`、`StagePartitioner`、`TileConnector` 或按任务 tiling 注册表都不能变成藏在 harness 里的另一份 planner。
 
 ## 2. 先冻结三个域和三个身份
 
@@ -216,6 +249,28 @@ geometry_entry 路径与内容 SHA-256。投影不得修改候选字节、丢失
 4. 多匹配：`dispatch_overlap`，不得按优先级猜；
 5. 恰好一个：选择 candidate variant；
 6. 零匹配：选择已注册且原因适用的已验证 fallback，否则 `dispatch_unmatched`。
+
+把上面的判定顺序画出来：
+
+```mermaid
+flowchart TD
+  request["规范化请求"] --> parse{"请求可解析且位于 Semantic Domain?"}
+  parse -->|否| reject["semantic_unresolved 或<br/>unsupported_contract_capability<br/>域外永不 fallback"]
+  parse -->|是| guards["求值所有 active guards"]
+  guards --> decidable{"guard 与证据可判定?"}
+  decidable -->|否| unknown["dispatch_unknown"]
+  decidable -->|是| count{"variant 命中数"}
+  count -->|大于 1| overlap["dispatch_overlap<br/>不按优先级猜"]
+  count -->|恰好 1| preflight{"几何预检结果"}
+  count -->|0| outside["原因：outside_candidate_coverage"]
+  preflight -->|ok| variant["执行该 variant<br/>provider=candidate"]
+  preflight -->|invalid| unavailable["variant_unavailable<br/>候选缺陷，不切换 fallback"]
+  preflight -->|resource_unavailable| resource["原因：resource_unavailable"]
+  outside --> canfall{"fallback 已登记、已验证<br/>且接受这个触发原因?"}
+  resource --> canfall
+  canfall -->|是| fallback["执行独立 general fallback<br/>provider=fallback<br/>正确性与时间单独记账"]
+  canfall -->|否| unmatched["dispatch_unmatched、dispatch_unknown<br/>或 variant_unavailable<br/>按失败阶段判定，不再链式 fallback"]
+```
 
 fallback 原因必须来自实际执行阶段，而非候选自报：所有 guards 均为 false 时固定为
 `outside_candidate_coverage`。恰好一个 guard 命中后，`portfolio_runner.py` 必须先调用
@@ -668,6 +723,24 @@ HMAC 证明回执出自该次受控构建，重投影证明证据是该输入的
 7. 前后快照证明 task-pack/guidance 未变，不能用“隐藏”名义把分片提前交给候选。真正隐藏 shape 数值
    的 `symbol_overrides` 域扩展不在本计划范围内。
 
+完整有限实例池从一开始就写在 `opspec.json["sizes"]` 中；隔离的是“哪些实例用于调优、哪些留作验证”及其种子，而不是事后发明新的 shape 数值。
+
+```mermaid
+flowchart TB
+  pool["完整有限命名池<br/>opspec sizes 起初固定"] --> freeze["冻结 candidate、domain、task pack、guidance"]
+  freeze --> plan["harness 保管完整 ValidationPlan"]
+  master["master_seed"] -. "只由 harness 持有<br/>派生选择与 fresh_seeds" .-> plan
+  plan --> check{"tune 与 unseen 不相交<br/>required 是 unseen 子集"}
+  check -->|不满足| refuse["拒绝 ValidationPlan"]
+  check -->|满足| tune["tune_shards"]
+  check -->|满足| unseen["unseen_instance_keys"]
+  plan --> required["required_instance_keys<br/>boundary / tail / resource"]
+  required -. "必须全部留在 unseen" .-> unseen
+  tune --> view["CandidateTuneView<br/>只有 freeze digest + tune_shards"] --> candidate["候选生成与调优"]
+  unseen --> fresh["独立 fresh rebuild / confirmation<br/>逐实例 fresh seeds"] --> evidence["验证证据与激活判定"]
+  secret["unseen keys、master_seed、fresh_seeds<br/>不得进入 task pack、guidance 或候选上下文"] -.-> candidate
+```
+
 **证据与激活**
 
 - 每个 `(variant_or_fallback, instance_key)` 都独立 fresh rebuild + fresh confirmation，沿用现有
@@ -763,6 +836,16 @@ confirmation/manifest 的 subject 上，性能报告里没有这一项。
 `effective_end_to_end_speedup` 在相同语义、输入和计时边界下包含实际 fallback 执行，描述端到端有效
 结果。后者不是 variant speedup，也不得用来粉饰前者。Geomean 只能作描述，不能作为唯一门，不能掩盖
 局部退化。
+
+| 对照项 | `specialized_hit_speedup` | `effective_end_to_end_speedup` |
+| --- | --- | --- |
+| 统计范围 | 只含 `provider=candidate` 的特化命中分片 | 含全部 benchmark 分片及真实执行的 fallback |
+| 聚合方法 | 先算每个命中分片的 `candidate_us / baseline_us`，取这些 ratio 的中位数，再取倒数 | 用所有分片的 `sum(candidate_us) / sum(baseline_us)`，再取倒数 |
+| fallback 记功 | 不进入分子、分母或 variant 正确性 | 只表示端到端真实工作；仍不记成 variant 的 correctness 或 speedup |
+| 1.10 门限 | 每个 candidate 分片独立满足 `latency_ratio <= 1.10` | 每个 benchmark 分片（含 fallback 分片）独立满足同一门限 |
+| 聚合值的作用 | 描述特化命中部分，不能单独放行 | 描述整体有效结果，不能单独放行，也不能粉饰局部退化 |
+
+这里的 `PerformanceReport.publishable` 只表示这份性能报告通过本地逐分片门；P3-B 历史记录里的 `publishable=true` 也按此理解。它不是对外 speedup 发布许可，对外口径仍是 `publication_allowed=false`，发布还必须经过唯一 fresh confirmation / publication predicate。
 
 **退出门**
 

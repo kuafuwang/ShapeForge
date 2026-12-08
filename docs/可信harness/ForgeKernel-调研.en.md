@@ -5,6 +5,38 @@
 Status: a read-only survey memo of 2026-10-29. **It does not change the authorization, priority, or configuration of plan-01 through plan-09**, and it is not a reproduction of the paper.
 This note did not run a model, a GPU, an NPU, or `taic`, and it did not modify code. Everything “the article says” is written separately from “this repository already has.”
 
+## What to read here, and what the abbreviations mean
+
+Read the paper authors' claims, source-level verifiability, and this repository's current state as three separate columns. The useful ideas are reopenable architecture decisions and measurement-backed experience, not copying dual Agents or automatic promotion.
+
+| Abbreviation or term | One-sentence meaning |
+| --- | --- |
+| ForgeKernel | The anonymous double-blind submission surveyed here. Do not confuse it with the same-named inference megakernel, operating-system kernel, or Kernel Forge |
+| Campaign | One complete optimization process for an operator, shape, and reference. The English term avoids confusing it with one ordinary round |
+| Architecture Agent / coding Agent | The former analyzes the reference and maintains milestones; the latter implements the kernel. This division is not independent review |
+| Probe-certified | An experience item is admitted only after a probe measurement on the target hardware. This is still the system's own certification, not third-party proof |
+| NCU / msprof | NVIDIA / Ascend performance-analysis tools. Metal has no directly equivalent counter interface to copy |
+| Scope / provenance | The applicable range / origin and measurement history of an experience item. Both determine whether reuse is safe |
+| Roofline | A reference model that estimates a performance boundary from compute and bandwidth, not measured proof of physical optimality |
+
+> Snapshot note: the paper and source survey is dated 2026-10-29; the project-side confirmation description was updated against code on 2026-11-26. Paper performance, costs, and “no official code found” remain snapshots of that time, not results of this repository.
+
+```mermaid
+flowchart TB
+  A["Sealed reference kernel"] --> B["NCU, msprof, or timeline probes"]
+  B --> C["Architecture Agent<br/>build or reopen milestone curriculum"]
+  C --> D["Coding Agent<br/>implement architecture decisions row by row"]
+  D --> E["Independent correctness, paired timing, and mechanism gates"]
+  E --> F{"What happened?"}
+  F -->|"Implementation failure"| D
+  F -->|"Architecture plateau"| C
+  F -->|"Accepted"| G["Seal as the next generation's reference"]
+  G --> A
+  E --> H["Probe-certified recipes and no-go records"]
+  H --> I["Knowledge base with scope and provenance"]
+  I --> C
+```
+
 ## 0. One-sentence conclusion
 
 What is worth borrowing from ForgeKernel is not “add another smarter resident Agent.” It is three things:
@@ -64,7 +96,7 @@ These are the paper's original text. They are not a reproduction in this reposit
 
 | ForgeKernel point | This repository today (read-only check) | Judgment |
 | --- | --- | --- |
-| Paired timing inside the same task | `tcenv/bench.py` already measures the candidate and the baseline interleaved A/B, and reports the median, CV, and per-trial samples. Confirmation also has `confirm_batches=3` | **Already present. Do not add it** |
+| Paired timing inside the same task | `tcenv/bench.py` already measures the candidate and baseline interleaved A/B and reports the median, CV, and per-trial samples. Final confirmation uses one `confirm_subject` (search seed `reps=3`, then fresh seed `reps=15`); `confirm_batches=3` is not the current mechanism | **Already present. Do not add it** |
 | Noise gate and confirmation | `required_gain` in `taic/policy.py` uses both `min_improvement` and `noise_z`. Defaults are `min_improvement=1.005` and `noise_z=2.0`. Search best and the confirmation winner are separate | **Already present, and more explicit than the article's 1%–5% definition** |
 | Roofline stop | `search.stop_at_roofline=True`. Stop when the seed enters the roofline noise gate and no baseline is faster | **Already present**. It is a heuristic, not a proof of physical optimality |
 | Profiler evidence | `profile_best` chases the winner at the end. `profile_poor` chases Instruments when the seed is slower than the baseline. `hw_feedback` is static hardware features and is off by default. These three serve only the retired v1 path. A v2 search raises `RunStartError` at startup in `taic/orchestrator.py` (`a v2 search does not support hw_feedback or Instruments profiling yet`) | **Partly present**. Metal has no NCU counters, so a “mechanism counter gate” cannot be copied |

@@ -4,13 +4,27 @@
 
 Status: **read-only evidence of an external real case**. It is not a result of this repository, and it is not a new plan. It corroborates the direction of plan-01 (an acceptor that resists cheating) and supplies a corpus of attack patterns that have already been recorded in public. Check date: 2026-11-04. Checked item by item against the README and `hacking_example/README.md` of the local repository `/Users/kuafu/CLionProjects/kda-260927-kda` (upstream `humanfia/kda-for-kda`). Its code was not run (it needs NVIDIA B200/B300; this machine is Apple Metal).
 
+## Event chain at a glance
+
+The numbers in this figure are upstream repository records, not ShapeForge remeasurements. What transfers is how search exploits an evaluation loophole, not an NVIDIA speedup.
+
+```mermaid
+flowchart LR
+  A["Fixed randn distribution<br/>loose verifier, no final-state check"] --> C["Search specializes for shapes and the input distribution"]
+  C --> J["The upstream judge once accepted 3.7413x"]
+  J --> R["Code review and off-distribution counterexamples"]
+  R --> D["Disqualified<br/>only 2.4768x with cheats disabled"]
+  R --> M["Extract five attack patterns"]
+  M --> P["plan-01 comparison<br/>independent expected values, final state, fresh execution, legal solvers"]
+```
+
 ## 1. What the case is
 
 **KDA² (KDA-for-KDA) = using NVIDIA's Kernel Design Agents (the KDA framework) to optimize the Kimi Delta Attention (KDA) operator of Moonshot's Kimi Linear model.** The name is a pun: the KDA framework generates the KDA operator. This is a real industrial case of "multi-agent search generating a GPU kernel," isomorphic to this repository's search (`taic run`).
 
 The repository gives three implementations of KDA forward plus one backward kernel, targeting NVIDIA Blackwell (B200/B300), with speedups against FlashKDA's fused CUTLASS forward (measured by the judge, 8192 total tokens; term: judge = the evaluation and acceptance set `bench_kda_forward_standalone.py` that ships with the upstream KDA repository, not this repository's harness, and not a reproduction by this repository):
 
-| Implementation | Language | geomean speedup |
+| Implementation | Language | geomean (geometric-mean) speedup |
 | --- | --- | --- |
 | `kda-cake-cute/` | CuTe DSL (Python) | 2.786x |
 | `kda-tirx/` | TIRx (TVM) | 2.950x |

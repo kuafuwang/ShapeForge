@@ -9,7 +9,36 @@
 ## 1. 目标
 
 让同一个候选在同一个 max-capacity ABI 下处理连续多次不同 `total_tokens/num_seqs` 的调用，
-不再为每个 total/count 创建静态档。L1 是 resolved total/count 等于 capacity 的退化情形。
+不再为每个 total/count 创建静态档。在统一概念模型里，L1 可理解为 resolved total/count 等于 capacity 的退化情形；它的 OpSpec 表达仍是 `seq_lens`，不填写 `capacity`。
+
+### 阅读钥匙
+
+| 术语 | 这份任务包里的意思 |
+| --- | --- |
+| rlar actor / reviewer | 实现者与独立审查者分工的一轮工作流程；reviewer 专门找合同漏洞，不是性能发布审批 |
+| max-capacity ABI | 调用约定中的缓冲区按声明上限分配；同一编译结果可以服务不超过上限的不同实际批次 |
+| L1 / L2 | 变长形状合同的两个层级，不是硬件 L1/L2 cache。L1 固定总 token 数和序列数；L2 允许每次调用的实际总量变化 |
+| resolved total/count | 本次调用从实际边界得到的 `total_tokens` / `num_seqs`；它进入证据，不成为新的静态分派键 |
+| logical region | 本次真正参与 reference 比较的有效前缀；容量中其余部分是 padding |
+| poison / sentinel | harness 预填在未使用区域的标记字节 / 边界尾部标记值，用来抓住候选越界或未声明写入 |
+| work list | 候选 planner 生成的工作项与计数；切分算法属于候选，容量上限和安全检查属于合同 |
+| Dyn-0 | 构建期固定 grid 和 stage 列表，多余 threadgroup 读运行时 count 后退出；本阶段不启用 Dyn-1 |
+| typed error | 用固定失败类型明确拒绝非法输入或候选，而不是模糊报错、静默修正或继续执行 |
+| E2E | end-to-end，端到端耗时；候选应负责的 Host prepare 不能移到计时边界外 |
+
+```mermaid
+flowchart TD
+  spec["capacity + workload_profiles<br/>缓冲区按上限分配"] --> dispatch{"按 capacity 实例<br/>exact dispatch"}
+  dispatch -->|恰好一个 variant| build["同一 candidate / 同一 build"]
+  dispatch -->|零匹配| fallback["独立 general fallback<br/>不计入 variant 成绩"]
+  callA["调用 A：一组 resolved total/count"] --> runtime["读取本次实际 cu_seqlens"]
+  callB["调用 B：另一组 resolved total/count"] --> runtime
+  build --> runtime
+  runtime --> host["候选 Host Program<br/>按实际输入生成 work list"]
+  host --> device["device 计算 logical region"]
+  device --> check["harness 独立检查<br/>logical 结果、padding、sentinel、身份"]
+  runtime -. "resolved 只进证据<br/>不重编译、不进入有限域 guard" .-> dispatch
+```
 
 ## 2. 不可变边界
 
@@ -32,6 +61,8 @@
    按本次输入缩小 grid 或跳过空 stage。本阶段只用 Dyn-0。）
 9. NPU 仅模拟，始终 `simulated=true/publication_allowed=false`；清微 NPU-P0 继续 blocked。
 10. 不改六 RPC/HMAC/BlobChannel、R5、历史验收文件或 P2 golden/evidence/manifest。
+
+同样不得引入 `PatternResolver`、`LoweringRuleRegistry`、`StagePartitioner`、`TileConnector` 或按任务 tiling 注册表来替候选生成计划；harness 校验候选已经交出的 planner 输出。
 
 ## 3. 必做实现
 

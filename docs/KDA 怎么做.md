@@ -1,8 +1,35 @@
 [English](KDA 怎么做.en.md) | [简体中文](KDA 怎么做.md)
 
+# KDA / CAKE2 怎么做：一份早期设计备忘
+
 状态：早期设计备忘，针对当时的多 Track 计划草稿（草稿本身已不在工作区，这里引用的 §4.1 / §4.3 / §5.2 在今天没有对应文件）。文中出现的 `opspec-to-msl`、`triton-spec-to-msl`、`host_device_bundle` 都不是当前 Track；现行注册表见 [backends/metal/tracks.json](../backends/metal/tracks.json)（`msl-single`、`msl-bundle`，以及 `tilelang-pipeline` 的 `/1`、`/2`、`/3`，其中只有 `/1` 是 `interface_only`）。第 1 节提出的派生标量、按阶段绑定和按 shape 切换特化今天都已实现，见该节里的现状注。
 
-对照 **KDA（NVIDIA Kernel Design Agents）** 和 **CAKE2（华为 CANNBot-CAKE）** 的真实实现，它们之所以能做到“完全不限制候选内核能力”，核心秘诀在于：**系统只锁“算子对外调用边界（Call Boundary）”，绝不伸手去管“候选内部怎么拆核函数、怎么定义 Tiling 结构体、怎么根据 Shape 分支调度”。**
+## 这篇读什么，这些缩写是什么
+
+这份备忘比较“外部系统把什么固定在调用边界上”和“本工程当时还限制了什么”。先读上方状态段和第 1 节现状注；历史提案不是今天的操作手册。
+
+| 缩写或术语 | 一句话意思 |
+| --- | --- |
+| KDA | NVIDIA Kernel Design Agents，用编程代理生成和优化 GPU kernel 的工作 |
+| CAKE2 | 本文指华为昇腾 CANNBot-CAKE 的算子生成与交付路径，不是清微 NPU，也不是本工程 Track |
+| ABI | 应用二进制接口；这里泛指任务、内存、Host/Device 调用和交付的交接合同 |
+| Host Tiling | CPU 侧根据输入形状决定分块、工作项和启动参数的工作 |
+| Track | 候选怎样交付、校验、构建、执行和留证的一条路线，不等于一种 DSL |
+| Shape | 张量各轴的大小；同一算子不同 Shape 可能需要不同特化实现 |
+
+> 快照与待核实：本工程现状按 2026-11-26 的注册表和 v2 协议核对。第 3 节把 KDA / CAKE2 合并描述的“单步验真、多轮测速”顺序没有逐项上游源码锚点，**待核实**，不应推广成所有外部路径的统一行为。
+
+```mermaid
+flowchart LR
+  A["外部任务合同<br/>输入、输出、语义"] --> B["候选拥有内部实现"]
+  B --> C["Host 预计算与分块"]
+  B --> D["一个或多个 Device Kernel"]
+  C --> D
+  D --> E["独立正确性与计时"]
+  E --> F["按现行 Track 与证据规则交付"]
+```
+
+对照 **KDA（NVIDIA Kernel Design Agents）** 和 **CAKE2（华为 CANNBot-CAKE）**，这份早期备忘把它们的经验概括为：**系统固定“算子对外调用边界（Call Boundary）”，把候选内部怎么拆核函数、怎么定义 Tiling 结构体、怎么根据 Shape 分支调度交给候选。** 放到 ShapeForge，这种自由仍受任务合同、声明资源、安全与证据边界约束，不包括任意 Host include、未声明资源或沙箱逃逸。
 
 顺着你“学习工业化先进经验、不限制内核候选能力”的原则，我把 KDA / CAKE2 在这 4 个关键环节的做法，以及你当前 Plan 里**还残留的 4 处隐形束缚**对比如下：
 

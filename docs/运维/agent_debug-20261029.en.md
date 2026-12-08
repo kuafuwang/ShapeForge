@@ -4,6 +4,37 @@
 
 Date: 2026-10-29
 
+> **Snapshot note**: this is the incident and response record of 2026-10-29. The guide added below explains terms and event order without changing the token counts, phase state, or configuration values recorded then. See `AGENTS.md` for current project status.
+
+## Guide: separate session reuse from automatic compaction
+
+| Term | One-sentence meaning |
+| --- | --- |
+| RLAR | A loop in which one actor writes code and a new reviewer performs a read-only review each round |
+| Actor / reviewer | The side that writes the implementation / the side that reviews read-only; no reviewer answer is not a passed review |
+| Turn | One complete response in a session; the 133 turns here include both actor and reviewer |
+| Automatic compaction | Summarize older history within the same session, without creating a new session or clearing the worktree |
+| Fresh actor | Start a new run with an actor session that has no old conversation history, not a new actor every round |
+| reserveTokens | Context reserved for output and related needs; a larger value triggers automatic compaction earlier |
+
+```mermaid
+flowchart LR
+  A["Start one RLAR run with a fresh actor"] --> B["Reuse the actor session across rounds"]
+  B --> C["Create a new reviewer each round"]
+  B --> D{"Compaction threshold reached?"}
+  D -->|No| E["History keeps growing"]
+  D -->|Yes| F["Old history becomes a summary; the actor session stays the same"]
+  E --> G["Persist state in the worktree and phase documents instead of session memory alone"]
+  F --> G
+```
+
+| Event order | Observation at the time | What it supports |
+| --- | --- | --- |
+| During the long task | The actor repeatedly self-reported exhaustion from about 446K tokens | Model behavior appeared before pi's default compaction point of about 983K |
+| Later in the session | Automatic-compaction records were 0 and final usage was about 519K | Compaction did not trigger in this run; it does not prove the provider's actual window |
+| At the end | 133 turns and 1710 tool calls ended with exit 143 after 337 minutes 32 seconds | The long session produced no final answer; this stop is not phase acceptance |
+| Later response | A new RLAR run used new actor/reviewer sessions while state outside the sessions was kept | Continue from a checkpoint, not rotate the actor each round or rewrite the worktree |
+
 ## 1. What happened
 
 While continuously running the RLAR for the plan that upgrades build execution and evidence semantics, the actor reported several times:

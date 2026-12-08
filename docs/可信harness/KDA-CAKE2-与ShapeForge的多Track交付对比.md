@@ -15,6 +15,37 @@
 
 ---
 
+## 这篇读什么，这些缩写是什么
+
+先看文首“当前事实”，再把正文当作目标完成态预览。`dsl-x` / `dsl-y` 是占位符，不是已安装的编译器；探索赢家也不是发布加速比。
+
+| 缩写或术语 | 一句话意思 |
+| --- | --- |
+| DSL | 领域特定语言，例如用专门语法描述 kernel；它回答“怎样写” |
+| Track | 交付、校验、构建、执行和留证的一条路线；它回答“怎样交和怎样判” |
+| `available` | 注册表中可被新 run 选择，并有对应能力证据的状态 |
+| `interface_only` | 只有接口或源码层能力，不能被新 run 当作可派发 Track 选择 |
+| MT3 | 多 DSL 计划中的 Graph 阶段代号，不是第三条 DSL，也尚未启动 |
+| exploration winner | 多条独立 Track 探索后的汇总赢家；不等于 fresh confirmation 后的发布速度 |
+
+> 快照说明：当前 Track 状态按 2026-11-26 的 `backends/metal/tracks.json` 核对；正文后续 Graph/JIT 等设想仍是计划预览。所有 `publication_allowed=false` 记录都不能改写成已发布。
+
+```mermaid
+flowchart TB
+  R["Track registry"] --> A["msl-single/1<br/>available"]
+  R --> B["msl-bundle/1<br/>available"]
+  R --> C["tilelang-pipeline/2<br/>available"]
+  R --> D["tilelang-pipeline/3<br/>available；新 run 默认选它"]
+  R --> I["tilelang-pipeline/1<br/>interface_only"]
+  A --> E["各自独立构建与 run_dir"]
+  B --> E
+  C --> E
+  D --> E
+  I --> X["不可被新 run 选择"]
+  E --> F["track-explore 轻量汇总"]
+  F --> G["exploration winner<br/>不是 speedup 发布"]
+```
+
 ## 一、完成后，我们到底想拥有什么
 
 一句话：

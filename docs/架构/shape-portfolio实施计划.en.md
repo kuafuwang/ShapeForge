@@ -19,14 +19,19 @@ A few words used later are explained once here:
 | two ledgers | Two accounts of the same batch of shards: `specialized_hit_speedup` counts only the shards that hit a specialization, and `effective_end_to_end_speedup` also counts real fallback execution in the end-to-end figure. |
 | four identities | The four identity digests of candidate, geometry, artifact, and evaluation. |
 | closure | The list of which files a task pack is fixed to contain. The closure digest mentioned below is computed from that list. |
+| ShapePlanner / coverage plan | The candidate's own shape planner and the coverage plan it emits: which implementation handles which shapes. The harness validates this plan; it does not write one for the candidate. |
+| variant / guard | A variant is a specialized implementation that can be built and validated independently. A guard is the closed-set condition declaring the instances to which it applies. |
+| exact dispatch | Every guard must leave exactly one matching variant. Zero matches take the independent fallback; multiple matches or an undecidable result is refused. |
+| fallback | An independent general implementation outside candidate specialization coverage, with its own correctness and identity evidence. Its success and time are not credited to a variant. |
+| fresh confirmation | After search, rebuild with a fresh input set and recheck identity and timing. The fastest search observation is not a publishable speedup. |
 
 ```mermaid
 flowchart LR
-  P0["P0 定规则<br/>不碰 GPU"] --> P1["P1 最小例子<br/>在真实 Mac 上走通"]
-  P1 --> P2["P2 没见过的形状<br/>再测一次，并管激活和恢复"]
-  P2 --> P3["P3 有限范围的性能<br/>9 个分片都不比基线慢过 10%"]
-  P3 --> P4["P4 清微离线模拟<br/>只对接假服务"]
-  P4 -.-> NPU["真实清微 NPU-P0<br/>仍然 blocked"]
+  P0["P0 defines the rules<br/>no GPU work"] --> P1["P1 minimal example<br/>runs on a real Mac"]
+  P1 --> P2["P2 unseen shapes<br/>remeasure, activate, and resume"]
+  P2 --> P3["P3 finite-domain performance<br/>all 9 shards within 10 percent of baseline"]
+  P3 --> P4["P4 Qingwei offline simulation<br/>fake service only"]
+  P4 -.-> NPU["Real Qingwei NPU-P0<br/>still blocked"]
 ```
 
 | Phase | In one sentence | Status |
@@ -76,6 +81,34 @@ If you only want to see how far it has gone, you can stop here. Sections 1–3 b
   a paid experiment. A real Mac GPU runs only after that phase has execution permission. Qingwei is offline simulation only. NPU-P0 stays blocked.
 - Each phase has `verify.py`, `manifest.sha256`, stable positive and negative node ids, an acceptance document, and an independent reviewer.
   A required GPU node must not be skipped. A phase that has not passed must not enter the next phase.
+
+### 1.1 Who writes the plan, and who accepts it
+
+ShapePlanner is the planner a candidate uses during generation. Production acceptance reads the `portfolio.json` it has already emitted. The harness neither executes arbitrary planner host code nor fills in a missing plan.
+
+```mermaid
+flowchart LR
+  subgraph candidate["Candidate side"]
+    tune["Visible tune shards"] --> planner["Candidate ShapePlanner"]
+    planner --> plan["coverage_plan/portfolio.json<br/>buckets, guards, variants, fallback"]
+    plan --> owned["Each implementation carries its own<br/>algorithm, Tiling, and ExecutionGeometry"]
+  end
+  subgraph acceptance["Harness side"]
+    domain["OpSpec + TargetAbiLimits<br/>define the legal semantic domain"] --> check["Parse and validate the plan<br/>never invent one for the candidate"]
+    owned --> check
+    check --> validate["Build, correctness, and identity<br/>exact dispatch and unseen-shard validation"]
+    validate --> manifest["Only after every check passes<br/>may a DispatchManifest be activated"]
+  end
+```
+
+| Matter | Candidate responsibility | Harness responsibility |
+| --- | --- | --- |
+| Coverage plan | Divide buckets, write guards, and choose variant and fallback entries | Validate closed-set fields, guards, entries, identities, and coverage; never invent a bucket |
+| Algorithm and geometry | Choose the algorithm, fusion, Tiling, Host Tiling, and ExecutionGeometry | Check the ABI, safety, and resource limits; never choose tile/grid by task for the candidate |
+| Tuning and validation samples | Read only tune shards in `CandidateTuneView` | Keep the full `ValidationPlan`, unseen keys, master seed, and fresh seeds |
+| Execution and accounting | Supply independently verifiable variants and a general implementation | Select exactly one provider; record fallback separately as `provider=fallback`, never as variant success |
+
+Therefore, `PatternResolver`, `LoweringRuleRegistry`, `StagePartitioner`, `TileConnector`, or a per-task tiling registry must not become a second planner hidden inside the harness.
 
 ## 2. Freeze three domains and three identities first
 
@@ -215,6 +248,28 @@ is fixed:
 4. Multiple matches: `dispatch_overlap`. Do not guess by priority;
 5. Exactly one: select the candidate variant;
 6. Zero matches: select a registered and verified fallback whose reason applies, otherwise `dispatch_unmatched`.
+
+The decision order above is shown below:
+
+```mermaid
+flowchart TD
+  request["Canonical request"] --> parse{"Parseable and inside the Semantic Domain?"}
+  parse -->|No| reject["semantic_unresolved or<br/>unsupported_contract_capability<br/>outside the domain: never fall back"]
+  parse -->|Yes| guards["Evaluate every active guard"]
+  guards --> decidable{"Guard and evidence decidable?"}
+  decidable -->|No| unknown["dispatch_unknown"]
+  decidable -->|Yes| count{"Number of variant matches"}
+  count -->|More than 1| overlap["dispatch_overlap<br/>never guess by priority"]
+  count -->|Exactly 1| preflight{"Geometry preflight result"}
+  count -->|0| outside["Reason: outside_candidate_coverage"]
+  preflight -->|ok| variant["Execute that variant<br/>provider=candidate"]
+  preflight -->|invalid| unavailable["variant_unavailable<br/>candidate defect; do not switch to fallback"]
+  preflight -->|resource_unavailable| resource["Reason: resource_unavailable"]
+  outside --> canfall{"Fallback registered and validated,<br/>and does it accept this reason?"}
+  resource --> canfall
+  canfall -->|Yes| fallback["Execute the independent general fallback<br/>provider=fallback<br/>correctness and time accounted separately"]
+  canfall -->|No| unmatched["dispatch_unmatched, dispatch_unknown,<br/>or variant_unavailable<br/>by failure stage; no chained fallback"]
+```
 
 A fallback reason must come from the actual execution stage, not from the candidate's self-report: when every guard is false, it is fixed as
 `outside_candidate_coverage`. After exactly one guard hits, `portfolio_runner.py` must first call
@@ -665,6 +720,24 @@ It must not be placed in a directory the agent can write. The capability must no
 7. before-and-after snapshots prove the task pack and guidance did not change. A shard must not be handed to the candidate early under the name "hidden." A `symbol_overrides` domain extension that truly hides shape numbers
    is outside this plan.
 
+The complete finite instance pool is written in `opspec.json["sizes"]` from the start. Isolation concerns which instances tune the candidate, which remain for validation, and their seeds; it does not invent new shape values afterward.
+
+```mermaid
+flowchart TB
+  pool["Complete finite named pool<br/>opspec sizes fixed from the start"] --> freeze["Freeze candidate, domain, task pack, and guidance"]
+  freeze --> plan["Full ValidationPlan kept by the harness"]
+  master["master_seed"] -. "Held only by the harness<br/>derives selection and fresh_seeds" .-> plan
+  plan --> check{"Tune and unseen are disjoint<br/>required is a subset of unseen"}
+  check -->|Fails| refuse["Reject the ValidationPlan"]
+  check -->|Passes| tune["tune_shards"]
+  check -->|Passes| unseen["unseen_instance_keys"]
+  plan --> required["required_instance_keys<br/>boundary / tail / resource"]
+  required -. "Every item must remain unseen" .-> unseen
+  tune --> view["CandidateTuneView<br/>only freeze digest + tune_shards"] --> candidate["Candidate generation and tuning"]
+  unseen --> fresh["Independent fresh rebuild / confirmation<br/>fresh seed per instance"] --> evidence["Validation evidence and activation decision"]
+  secret["unseen keys, master_seed, and fresh_seeds<br/>never enter the task pack, guidance, or candidate context"] -.-> candidate
+```
+
 **Evidence and activation**
 
 - every `(variant_or_fallback, instance_key)` has an independent fresh rebuild + fresh confirmation, using the existing
@@ -760,6 +833,16 @@ Performance must be split into two ledgers: `specialized_hit_speedup` describes 
 `effective_end_to_end_speedup` includes the actual fallback execution under the same semantics, inputs, and timing boundary, and describes the effective end-to-end
 result. The latter is not a variant speedup, and it must not be used to dress up the former. A geomean can only be descriptive. It cannot be the only gate, and it cannot hide
 a local regression.
+
+| Comparison | `specialized_hit_speedup` | `effective_end_to_end_speedup` |
+| --- | --- | --- |
+| Scope | Only specialized-hit shards with `provider=candidate` | All benchmark shards, including fallback work actually executed |
+| Aggregation | Compute `candidate_us / baseline_us` for each hit, take the median of those ratios, then take its reciprocal | Compute `sum(candidate_us) / sum(baseline_us)` over all shards, then take its reciprocal |
+| Fallback credit | Excluded from the numerator, denominator, and variant correctness | Represents real end-to-end work only; still never counts as variant correctness or speedup |
+| 1.10 gate | Every candidate shard independently satisfies `latency_ratio <= 1.10` | Every benchmark shard, including fallback shards, independently satisfies the same gate |
+| Role of the aggregate | Describes specialized hits and cannot pass the gate by itself | Describes the effective whole and cannot pass by itself or hide a local regression |
+
+Here `PerformanceReport.publishable` means only that this performance report passed the local per-shard gate. The historical P3-B `publishable=true` has the same meaning. It is not permission to publish a speedup externally: the external statement remains `publication_allowed=false`, and publication still requires the unique fresh confirmation / publication predicate.
 
 **Exit gate**
 

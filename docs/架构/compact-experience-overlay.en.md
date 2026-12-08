@@ -4,7 +4,33 @@
 
 P2-V is the next experience text after P2-U `verdict=no_gain`. It prepares one short overlay only for `gemm_silu` / `fp16` / `small` / `apple-m4-max`, and it reuses the treatment injection that P2-T already verified. This phase does not install it as the default experience. It does not start `taic run`, `taic resume`, or `taic track-explore --config`, and it does not run a GPU benchmark. This is a new unapproved experiment. A live search is unauthorized and has not been executed. Plan 4 has not started. `adopt_compact_overlay=false`. `publication_allowed=false`. NPU remains simulation-only.
 
-`docs/架构/shape-portfolio实施计划.md` is pinned by P2-I. This note and `AGENTS.md` record this phase. The full overlay of P2-S, the `no_gain` conclusion of P2-U, and the manifests from P2-I through P2-U keep their original bytes.
+`docs/架构/shape-portfolio实施计划.md` is pinned by P2-I. This note and `AGENTS.md` record this phase. The full overlay of P2-S, the `no_gain` conclusion of P2-U, and the manifests from P2-I through P2-U keep their original bytes. This is the P2-V phase snapshot, checked against the archive on 2026-11-26; current status follows [AGENTS.md](../../AGENTS.md).
+
+## Read first: where the compact overlay sits in the lifecycle
+
+“Compact” only projects the full experience into shorter prompt text under exact task conditions; it does not upgrade the evidence level. An overlay is text read by the model, **not hardware evidence**. Every number in it still has to be checked against the original fresh subject or probe report.
+
+| Term | Plain-language meaning | Boundary in this note |
+| --- | --- | --- |
+| exact four-tuple | task, dtype, size, and target must all be equal | No keyword or substring matching, which could install a lesson on the wrong task |
+| projection | Select the one required lesson from reviewed experience | Changes text scope without rewriting the original evidence |
+| treatment / control | The group with the overlay / the group without it | Task text, system prompt, and protocol must otherwise match |
+| render-only | Render real sessions and check text and digests only | No model call, no candidate, and not a search result |
+| `adopt_compact_overlay=false` | This compact text was not adopted as default experience | No online retirement is needed because it was never installed by default |
+
+```mermaid
+flowchart TD
+  source["complete reviewed experience"] --> select["exact projection by task / dtype / size / target"]
+  select --> compact["freeze the 974-byte compact overlay"]
+  compact --> render["render-only: check both renderings and digests"]
+  render --> gates{"named approval, GPU, spend, and δ for a new experiment?"}
+  gates -->|no, the state here| dry["do not execute<br/>adopt_compact_overlay=false"]
+  gates -->|a separate future phase| review["the code refusal must still be lifted and re-accepted<br/>P2-U approval cannot be inherited"]
+  dry --> history["retain P2-U no_gain and this unexecuted preparation<br/>no global write and no publication"]
+  source -->|obsolete lesson| retire["human-reviewed stale / retired mark<br/>filter it out without rewriting frozen history"]
+```
+
+For the full lifecycle of sources, review, injection, pairing, adoption, and retirement see [verified-experience-search-prep.en.md](verified-experience-search-prep.en.md). This page adds only an unauthorized, unexecuted compact candidate. If an adopted lesson later expires, retirement means stopping new bindings and marking it `stale`/`retired`, not rewriting an old run.
 
 ## How it is selected
 

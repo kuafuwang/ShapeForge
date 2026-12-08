@@ -4,7 +4,31 @@
 
 P2-T connects the experience overlay frozen by P2-S into the real session of the treatment group (the side with the change under test). The default search and the control group (the side without the change) do not see this text. This phase does not start `taic run`, `taic resume`, or `taic track-explore --config`, and it does not run a GPU benchmark. Live search is not authorized and has not been executed. Plan 3 and Plan 4 are both unfinished. `publication_allowed=false`. NPU remains simulation-only.
 
-`docs/架构/shape-portfolio实施计划.md` was pinned by P2-I. This page and `AGENTS.md` record this phase. The P2-S manifest, evidence, and contract keep their original bytes.
+`docs/架构/shape-portfolio实施计划.md` was pinned by P2-I. This page and `AGENTS.md` record this phase. The P2-S manifest, evidence, and contract keep their original bytes. This is the P2-T phase snapshot, checked against the archive on 2026-11-26; current status follows [AGENTS.md](../../AGENTS.md).
+
+## Read first: injection is only one stage of the lifecycle
+
+The **treatment group** sees the overlay under test, while the **control group** does not. A sidecar is the companion file that records the overlay path and digests. An overlay is prompt text, **not hardware evidence**. Successful injection proves byte and binding consistency, not that the lesson works, and grants no publication permission.
+
+| Lifecycle question | Answer in this page |
+| --- | --- |
+| Where does the experience come from | P2-S curates and freezes it from traceable fresh subjects or explicit non-candidate probes. Sources and boundaries are in [verified-experience-search-prep.en.md](verified-experience-search-prep.en.md) |
+| Who reviews it | People review the text and experiment protocol; a named approver separately authorizes GPU, spend, and δ. Scripts check bytes, bindings, and results but do not replace human review |
+| How is it injected | Append exactly one frozen text to treatment's `experience.md`; run, sidecar, and on-the-spot render digests must agree |
+| How adoption is decided | A later controlled pair uses its preregistered primary metric, not the fact that a session write succeeded |
+| How it retires | A prompt/protocol change makes old grants stale; lessons marked `stale`/`retired` are filtered out. Frozen files and old runs stay unchanged, and stopping new bindings stops later injection |
+
+```mermaid
+flowchart LR
+  source["reviewed sources"] --> frozen["P2-S frozen overlay"]
+  frozen --> bind["P2-T explicit binding to a treatment run"]
+  bind --> inject["session experience.md<br/>exactly one copy"]
+  inject --> experiment["later controlled pairing<br/>not executed in this phase"]
+  experiment --> decision{"does the primary metric support adoption?"}
+  decision -->|no| stop["do not adopt or write global experience"]
+  decision -->|yes| review["separate adoption and prompt-epoch review"]
+  frozen -->|stale / retired| retire["filtered out<br/>stop new bindings and retain history"]
+```
 
 ## Where the injection lands
 

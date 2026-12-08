@@ -6,6 +6,38 @@
 > This pass did not run a GPU, call a paid model, or download a full Hugging Face dataset.
 > KDA here means **Kernel Design Agents** by default. The same abbreviation for Kimi Delta Attention is noted at the end.
 
+## What to read here, and what the abbreviations mean
+
+This article asks who builds the scale, who measures a candidate, and who changes a candidate, then checks whether the three projects actually call one another directly. Separate the three times below before reading the conclusion.
+
+| Abbreviation or symbol | One-sentence meaning |
+| --- | --- |
+| SOL | Speed of Light, a speed scale under ideal hardware conditions. It is not one candidate's measurement |
+| SOLAR | An external system that derives an analytic SOL runtime from a reference program, shapes, and a hardware model |
+| SOL-ExecBench | An external benchmark and evaluation service that executes candidates, checks correctness, and measures latency |
+| KDA | Kernel Design Agents by default in this article; it generates and optimizes candidates, and is not the Kimi Delta Attention operator itself |
+| Roofline | A model that estimates an ideal latency floor from compute throughput and memory bandwidth |
+| `t_sol` / `t_b` / `t_k` | The theoretical bound, optimized scoring-baseline time, and measured candidate time. Reference latency does not automatically equal `t_b` |
+
+> Snapshot note: claims about direct calls in public repositories and fields in public schemas apply only to the local commits in section 1.2. They are not permanent claims about future upstream versions. This article neither integrates ShapeForge nor adds performance evidence.
+
+```mermaid
+flowchart TB
+  subgraph build["Problem or leaderboard version construction"]
+    A["Reference, workload, hardware model"] --> B["SOLAR roofline analysis"]
+    B --> C["Theoretical bound t_sol"]
+    D["Optimized scoring implementation"] --> E["Baseline time t_b"]
+  end
+  subgraph optimize["Later candidate optimization"]
+    F["KDA or another optimizer"] --> G["Candidate source and solution"]
+    G --> H["SOL-ExecBench<br/>correctness and candidate time t_k"]
+  end
+  C --> I["Join under frozen problem, hardware, and scoring identities"]
+  E --> I
+  H --> I
+  I --> J["SOL Score<br/>not one three-in-one executable"]
+```
+
 ## 0. Conclusion first
 
 “KDA generates and optimizes kernels, SOL-ExecBench evaluates, and SOLAR computes the hardware theoretical lower bound” is a correct role summary, but it cannot be used to infer that the three already form a public one-click pipeline.

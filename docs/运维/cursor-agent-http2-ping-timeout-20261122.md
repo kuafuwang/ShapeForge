@@ -2,6 +2,39 @@
 
 # Cursor Agent `[unavailable] PING timed out` 排查（2026-11-22）
 
+> **快照说明**：这是 2026-11-22 的网络排查记录。新增导读不改当日 CLI 版本、代理状态或故障归因；未定位到唯一责任方的结论仍然保留。
+
+## 导读：短请求成功，不等于长连接健康
+
+| 术语 | 一句话意思 |
+| --- | --- |
+| HTTP/2 | 可在一条持久连接上交错传输多个流的网络协议；本文问题落在长连接保活，不是普通网页是否能打开 |
+| PING / keepalive | 用来检查连接仍存活的控制帧 / 维持并检测长连接的机制 |
+| worker bridge | Cursor CLI 与后台 agent worker 之间的桥接通道 |
+| `ECONNRESET` | 对端或中间设备异常重置连接的底层错误 |
+| ACP | Agent 通信协议；本文只记录长连接重试缺口，不把它当成已证实根因 |
+| RLAR | actor 写、reviewer 逐轮只读复核的循环；网络失败不能算作审核完成 |
+
+```mermaid
+flowchart TD
+  A["actor 长时间无答案"] --> B["保存 PING timeout、reset 与 request id"]
+  B --> C["确认登录、模型目录与普通 HTTPS 可用"]
+  C --> D["升级并彻底重启 CLI 与 worker"]
+  D --> E{"长连接仍失败？"}
+  E -->|否| F["恢复前仍检查一次完整审核产物"]
+  E -->|是| G["按官方指引试 HTTP/1.1，并缩短 turn、降低并行"]
+  G --> H{"仍复现？"}
+  H -->|是| I["附日志与时间窗联系 Cursor support；不要把无答案当通过"]
+  H -->|否| F
+```
+
+| 排查顺序 | 当时观察 | 排除或保留了什么 |
+| --- | --- | --- |
+| 先查账号和模型 | 登录、订阅、模型名与普通 HTTP 200 均正常 | 不能解释成长流不可用，但排除这些浅层原因 |
+| 再看 worker 日志 | 反复 PING timeout、HTTP/2 reset 与重连 | 把重点移到持久 HTTP/2 桥接，不断言具体网络责任方 |
+| 对照版本 | 本机 CLI 早于加入 keepalive 改进的版本 | 升级是优先处置，不是已验证修复 |
+| 最后处理任务 | 长 turn 与并行可能放大暴露 | 缩短和降并行只降低风险，不修复网络 |
+
 ## 现象
 
 使用 `cursor-agent/grok-4.7-high-fast` 作为 RLAR actor 时，actor 多次在长时间审查中失败，未产生可交给 reviewer 的答案。hmz 只显示 `Error: [unavailable]`。

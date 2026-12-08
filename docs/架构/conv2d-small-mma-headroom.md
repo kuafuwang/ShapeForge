@@ -2,6 +2,29 @@
 
 # conv2d small：单阶段 F(4×4) MMA 与 headroom 决策
 
+> **快照说明**：这是 2026-11-26 归档核对时的 P2-J 测量快照，不是当天重新测量。历史数字保持原样；当前状态见 [AGENTS.md](../../AGENTS.md)。
+
+## 先读：为什么选单阶段
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| `F(4×4)` | 一种 Winograd 卷积变换配置 | 在少量输出上减少乘法的候选算法 |
+| MMA | 矩阵乘加指令；本文是 `simdgroup_float8x8` | 用矩阵单元替代逐线程标量计算 |
+| headroom | 在基线和启动下限约束下仍可争取的空间 | 用来决定先走单阶段，不代表保证提速 |
+| launch floor | 启动一个或两个阶段本身的时间下限 | 两阶段下限已越过 1.10 延迟门 |
+| fresh | 换 fresh 种子独立复测 | 与搜索侧 3.4349 µs 分开报告 |
+| `1.10` 延迟门 | `candidate / baseline <= 1.10` 的回归约束 | 过门不等于快过最佳基线，也不等于可发布 |
+
+```mermaid
+flowchart TD
+  base["small 最快基线：MLX 3.1786 µs"] --> gate["1.10 门约 3.4964 µs"]
+  gate --> floor["先测启动下限"]
+  floor --> two["两阶段无 fill：6.1287 µs<br/>直接停止全局 U 路线"]
+  floor --> one["单阶段无 fill：1.6904 µs<br/>继续实现与调优"]
+  one --> fresh["最终 fresh：3.2373 µs<br/>identity match"]
+  fresh --> limit["过 1.10 门，但未快过最佳基线<br/>不作生产发布"]
+```
+
 本文记录 P2-J 的 small 专用变体。P2-I 的候选树、文档和 71 文件 manifest 保持不变；新候选树是 `tests/support/golden/metal/conv2d_small_mma/`，包含 small 与 paper 两个精确 guard 的 MMA variant，以及独立 general fallback。
 
 ## 先测提交下限，不直接写大 kernel

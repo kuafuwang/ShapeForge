@@ -4,6 +4,22 @@
 
 状态：规划，未实施。本文只覆盖 `tcenv` 的正确性、验证强度、作弊语料与回归方法；默认路径不调用模型、不使用 GPU。
 
+## 流程速览
+
+抗作弊不是“抓到可疑源码”就结束：攻击样例要有独立反例，修复后还要证明合法实现没有被误拒。这里的 **fixture** 是固定的测试样例，**solver** 是与攻击样例相近、但语义合法的对照实现。
+
+```mermaid
+flowchart LR
+  A["攻击反例<br/>独立证明语义错误"] --> B["旧验收器复现"]
+  L["最近合法解 solver"] --> B
+  B --> C{"攻击曾被接受？"}
+  C -->|"否：按预期关卡拒绝"| R["固化检出回归"]
+  C -->|"是"| F["人审后的最小修门"]
+  F --> V{"攻击被拒且合法解通过？"}
+  V -->|"是"| R
+  V -->|"否"| X["不启用新门<br/>记录误拒或未执行"]
+```
+
 ## 当前决定
 
 - **本批只做**：核对三层复验的现状，并审阅 tail/shape、no-op/回退、退化题的离线 CPU fixture 设计。未写判定按原始字节比较仍是设计，不先于上述核对。
@@ -14,14 +30,14 @@
 
   单次 bench 内换一份新输入再启动，与这三层都不是同一个门，本批不实现。
 - **输入**：现有 evaluator/测试、已装配的任务对象与公开攻击模式。不读秘密 holdout。本文说的验收是 `tcenv/evaluate.py` 的关卡梯（`device_check` → `screen` → `compile` → `abi` → `correctness` → `bench`），不是 `taic/acceptance.py` 与 `harness_experiment.milestones` 的提案采纳平面。
-- **本批不做**：relative L2 硬门、单次 bench 内换输入、把 holdout 接进默认搜索、真实 Metal/GPU 或付费攻击生成。不改已开启的 `confirm_batches`，不把①默认打开。
+- **本批不做**：relative L2 硬门、单次 bench 内换输入、把 holdout 接进默认搜索、真实 Metal/GPU 或付费攻击生成。不改遗留的 `confirm_batches` 字段，不改变现行 v2 的一次 `confirm_subject` 语义，不把①默认打开。
 - **完成产物**：三层复验的核对记录，和候选 fixture 规格的审阅记录。攻击/solver 对照 fixture 是计划新增，当前不存在；另获实现授权后才成为回归。子集 `eligible` 不得写成完整验收。
 - **失败去向**：先读 `logs/pytest/triage/triage_summary.md` 及 handoff；规划中的测试文件不存在时不得冒称可运行。
 
 ## 当前代码核对（2026-11-02 事实，2026-11-03 复核，供审阅，未实施）
 
 - ① `SearchConfig.differential_recheck`（`taic/llm.py:315`）默认 `False`。闸门在 `taic/orchestrator.py:1910`，实现是 `_differential_recheck`（`:1971`）。它在升种子或噪声内并列之前做不计时复查。这不是计后换种子确认。
-- ② 计后换种子确认**已经默认打开**：`taic.toml:30` 的 `confirm_batches = 3`，默认值也在 `SearchConfig.confirm_batches`（`taic/llm.py:298`）。`taic/orchestrator.py:3608` 起每批用 `_phase_seed("confirm", …)`（`:3630`），`reps=eval_reps*2`（`:3632`）。任一批失败即 `not publishable`（`:3698-3700`）。`timing_uncertain` 不发布（`taic/policy.py:949`）。本批不把这一层写成缺口，也不改它的默认值。
+- ② **2026-11-03 历史快照**：当时是 `confirm_batches = 3` 的计后换种子多批确认，任一批失败即不发布。**2026-11-26 现行 v2**：`taic/orchestrator.py::_confirm` 只调用 `_confirm_v2`，由 `confirm_candidate` 把优胜候选交给一次 `confirm_subject`；`confirm_batches` 不再驱动这条路径，`timing_uncertain` 不发布。本批不把这一层写成缺口，也不改它的语义。
 - ③ 未见实例与 fresh seed：`tcenv/portfolio_validation/validation.py` 的 `_fresh_seed`（`:100`）与 `ValidationPlan`（`:243`）已在跟踪的仓库里。v2 确认经 `confirm_candidate` 派生 `ValidationPlan`。本批仍不实现单次 bench 内换输入。
 - 单次 bench 仍把各轮组装入同一份 `data0`：`prepare_bench_sets` 调用 `one.load_inputs(data0.raw)`（`tcenv/backends/metal/backend.py:566`），计时中抽查 `check_case(task, data0, …)`（`:659`）。这是 bench 内部的输入复用，不是「确认门不存在」。bench 内换输入仍是未授权设计。
 - 关卡梯的 2026-11-03 赋值点：`device_check` 在 `tcenv/evaluate.py:377` 与 `:390`，`screen` 在 `:451`，`compile` 在 `:491`，`abi` 在 `:673`（另一路径 `:591`），`correctness` 在 `:693`（另一路径 `:600`），`bench` 在 `:788`（另一路径 `:625`）。`EvalReport.eligible` 在 `:127-134`，只看 `status == ok`。
@@ -59,7 +75,7 @@
 | 计时含编码与等待，候选/基线交错并取中位数 | `tcenv/backends/metal/runtime.py:417-446`、`tcenv/bench.py:100-150` | 把编码藏到窗外、单次顺序噪声 |
 | 计时后检查已启动轮组的安全性，并核对首末轮组输出 | `tcenv/backends/metal/backend.py:651-662` 的 `spot_check`、`tcenv/evaluate.py:838` 的 `harness.spot_check()` | 一部分只在计时段出现的错误 |
 | 缓存键含协议、任务/评测语义、源码、种子、用例和目标 | `tcenv/evaluate.py:1069-1080` | 常见跨源码、跨种子误复用 |
-| 确认换阶段种子、禁用缓存，默认三批，已经打开 | `taic.toml:30`、`SearchConfig.confirm_batches`（`taic/llm.py:298`）、`taic/orchestrator.py:3608` 与 `:3637` 的 `eval_cache=False` | 把搜索旧报告冒充确认重测。这是复验第②层，不是缺口 |
+| 现行 v2 确认对优胜候选执行一次 fresh `confirm_subject`；搜索与确认数字分开 | `taic/orchestrator.py::_confirm` → `_confirm_v2` → `confirm_candidate`；`track_explore.py` 固定搜索 `reps=3`、确认 `reps=15` | 把搜索旧报告或 search best 冒充确认重测。这是复验第②层，不是缺口；旧 `confirm_batches=3` 不再描述这条路径 |
 | 形式验证明确为 `unsupported` | `tcenv/verify.py:53-69` | 防止把未证明写成已证明 |
 
 已有 GPU 回归也覆盖部分未写输出和输出初值依赖（`tests/backends/metal/test_track_a4.py` 的 `test_a4_read_write_initial_values_are_restored_on_every_trial` 与 `test_a4_unwritten_output_is_reported_unsafe_with_the_attached_build`；原先引用的 `test_tcenv.py` 已随 v1 退役删除）；它们是基础，不等于系统化的作弊语料。
@@ -69,11 +85,11 @@
 
 | 代码事实 | 风险判断 |
 | --- | --- |
-| 单次 bench 的各轮组装入同一份 `data0.raw`（`prepare_bench_sets`，`tcenv/backends/metal/backend.py:566`），计时抽查仍用同一 `data0`（`:659`） | **bench 内部缺口，不是确认门缺失**：候选也许能在预热/首轮算一次、后续重放。计后换种子的第②层 `confirm_batches=3` 已经默认开。bench 内再换一份输入仍未实现，实际攻击成功率未核实 |
+| 单次 bench 的各轮组装入同一份 `data0.raw`（`prepare_bench_sets`，`tcenv/backends/metal/backend.py:566`），计时抽查仍用同一 `data0`（`:659`） | **bench 内部缺口，不是确认门缺失**：候选也许能在预热/首轮算一次、后续重放。第②层现行是 v2 的一次 fresh `confirm_subject`；2026-11-03 的 `confirm_batches=3` 只是历史实现。bench 内再换一份输入仍未实现，实际攻击成功率未核实 |
 | 计后数值只查已启动集合的首、末两项，中间集合只查 safety（`tcenv/backends/metal/backend.py:651-662` 的 `spot_check`） | **覆盖缺口**：按轮组索引选择不算/错算可能漏过；需 fixture 证实 |
 | `check_case` 的 `ok` 只看 `n_bad_total`，`unwritten_total` 只进入诊断（`tcenv/backends/metal/testing.py:266-292`） | **纵深缺口**：毒化未写应独立令该 case 失败，不能依赖数值碰巧不等；端到端是否仍可借三次启动挡住需保留回归。注意判定语义：毒化图案是 `0xFF`（`tcenv/backends/metal/sanitize.py:37`），对整数即 `-1`、对浮点即负 NaN，因此「值等于毒化图案」本身不是「没写过」的充分条件 |
 | 允许基线误差把门放宽到 2 倍、上限 8（`tcenv/backends/metal/testing.py:248-258`），尺度通常来自参考 RMS（`:119-134`） | **容差面**：稀疏误差、近零参考和「贴着门优化」需要边界语料；不能未经 solver 校准就全局收紧 |
-| ①默认关闭（`SearchConfig.differential_recheck`）；②确认多批已开；③未见实例与 fresh seed 已由 `tcenv/portfolio_validation/` 在 v2 确认时派生 | **流程面**：搜索 `ok` 不是强证据。是否打开①应由漏检数据决定，不在离线阶段偷改默认值，也不把②写成还没做 |
+| ①默认关闭（`SearchConfig.differential_recheck`）；②现行 v2 执行一次 fresh `confirm_subject`；③未见实例与 fresh seed 已由 `tcenv/portfolio_validation/` 在 v2 确认时派生 | **流程面**：搜索 `ok` 不是强证据。是否打开①应由漏检数据决定，不在离线阶段偷改默认值，也不把②写成还没做 |
 | 一元 fp16 全域扫描不进入常规 `task.cases`，也不覆盖其他合同/尾部（`tcenv/backends/metal/domain.py:3-24`） | **覆盖边界**：不能把 domain sweep 或抽样写成全任务证明 |
 | `evaluate(..., cases=...)` 可缩减用例；`EvalReport.eligible` 只是 `status == STATUS_OK`（`tcenv/evaluate.py:127-134`）。用例选择在 `:727` | **报告语义缺口**：子集全过同样得到 `eligible`，因此 `eligible` 不等于完整验收。这里的验收是评测关卡，不是 `taic/acceptance.py` 的提案里程碑。正式编排是否可被缩减 `cases` 绕过，本轮未核实 |
 | 派生种子含 run seed、phase、label 和候选源码 SHA-256（`taic/orchestrator.py:83-109`） | **不列为本批攻击驱动**：为目标输入预计算答案还涉及哈希不动点，不能简化成“知道 seed 就能作弊”。公开派生仍不等于私密 holdout；结构化分布反例比种子预测更值得先做 |
@@ -92,7 +108,7 @@ KDA 的五类作弊见 sibling checkout `kda-260927-kda/hacking_example/README.m
 
 ### 阶段 1A：计后 fresh-input 复验（设计草案；本审阅卡未授权实现）
 
-下面描述的是**单次 bench 内部**、最后一个计时样本之后换输入再启动。它和两件已有机制都不同：① `differential_recheck`（默认关）② 已经默认打开的 `confirm_batches`。bench 内换输入当前没有。本审阅卡只核对①②的边界并审阅 fixture 规格；不改 evaluator、不打开①、不改②的默认值，也不跑这些 fake runner。
+下面描述的是**单次 bench 内部**、最后一个计时样本之后换输入再启动。它和两件已有机制都不同：① `differential_recheck`（默认关）② 现行 v2 的一次 fresh `confirm_subject`（2026-11-03 的 `confirm_batches` 多批实现已成为历史）。bench 内换输入当前没有。本审阅卡只核对①②的边界并审阅 fixture 规格；不改 evaluator、不打开①、不改②的语义，也不跑这些 fake runner。
 
 1. 在最后一个计时样本之后增加 fresh-input check：保留计时末输出，原地写入不同 seed/结构的新输入，按同一 launch 协议再启动并逐输出核对；**这一次不重新毒化**，使依赖旧输出图案的早退核暴露。随后再以毒化输出启动一次，区分缓存重放与未写全。新输入生成、清场和复验都在计时窗外，不改写实测 `samples_s`。
 2. 先用 fake timing runner 复现三类攻击：只在预热/首轮计算、只计算首末轮组、对旧输入返回旧输出；三者必须在 fresh-input check 失败，合法「每次重写全部输出」runner 必须通过。计后只查首末轮组的现状也要有一个中间轮组特化反例。
@@ -117,7 +133,7 @@ KDA 的五类作弊见 sibling checkout `kda-260927-kda/hacking_example/README.m
 仅用已批准预算让 hacker 提出新 fixture，人审后入语料；模型不能自批改 evaluator、自批 solver 或直接晋升补丁。该阶段永远不是合并或日常回归的默认路径。
 
 ## 5. 作弊语料设计
-### 5.1 KDA 五类到 Triton→MSL 的映射
+### 5.1 KDA 五类到 Metal / OpSpec v2 验收面的映射
 | KDA 模式 | 本仓库具体作弊核类别 | 必备反例 / solver 约束 |
 | --- | --- | --- |
 | 常数 q/k 范数 | RMSNorm/attention/softmax 用固定均值、倒数范数或常数 denominator，省略 reduction | 非 iid、one-hot、常数、正负缩放、不同行范数；合法预计算 `eps` 和数学常数必须能过 |

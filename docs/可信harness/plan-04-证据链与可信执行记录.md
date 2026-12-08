@@ -4,6 +4,20 @@
 
 状态：**冻结；重启条件已经出现（见下方「现状」）。** 当前只做已有 fail-closed 规则的只读维护，不新建证据框架。
 
+## 流程速览
+
+**premise** 是一条可被探针检验的硬件前提；**fail closed** 指证据缺失或无法匹配时默认不放行，而不是猜一个答案。
+
+```mermaid
+flowchart LR
+  P["premise + 本场 probe"] --> M{"宿主权威记录匹配？"}
+  M -->|"否或无法判断"| C["fail closed<br/>只留 trusted_record=false 提案"]
+  M -->|"是"| A["trusted_record=true<br/>先只读审计这条链"]
+  A --> S{"已有两条以上<br/>不同来源的证据链？"}
+  S -->|"否"| W["维持冻结"]
+  S -->|"是"| R["再评估分级与绑定设计<br/>不自动改成 active"]
+```
+
 ## 当前决定
 
 - **输入**：当前 run 的 proposal、probe、self-check 与 `trusted_record`。

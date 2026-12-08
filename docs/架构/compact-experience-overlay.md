@@ -4,7 +4,33 @@
 
 P2-V 是 P2-U `verdict=no_gain` 之后的下一版经验文本。它只为 `gemm_silu` / `fp16` / `small` / `apple-m4-max` 准备一份短叠加层，并沿用 P2-T 已经验证的 treatment 注入。本阶段不安装为默认经验，不启动 `taic run`、`taic resume` 或 `taic track-explore --config`，也不跑 GPU benchmark。这是一次新的未批准实验。实弹搜索未授权、未执行。Plan 4 未开始。`adopt_compact_overlay=false`。`publication_allowed=false`。NPU 仍是 simulation-only。
 
-`docs/架构/shape-portfolio实施计划.md` 被 P2-I 钉住。本文和 `AGENTS.md` 记录这一阶段。P2-S 的完整叠加层、P2-U 的 `no_gain` 结论和 P2-I 到 P2-U 的 manifest 保持原字节。
+`docs/架构/shape-portfolio实施计划.md` 被 P2-I 钉住。本文和 `AGENTS.md` 记录这一阶段。P2-S 的完整叠加层、P2-U 的 `no_gain` 结论和 P2-I 到 P2-U 的 manifest 保持原字节。本文是 P2-V 阶段快照（2026-11-26 归档核对）；当前状态以 [AGENTS.md](../../AGENTS.md) 为准。
+
+## 先读：紧凑 overlay 在生命周期中的位置
+
+“紧凑”只是把完整经验按精确任务条件投影成更短的提示，不把证据等级升级。overlay 是模型读到的文本，**不是硬件证据**；其中数字仍需回到原 fresh subject 或 probe 报告复核。
+
+| 术语 | 大白话解释 | 本文边界 |
+| --- | --- | --- |
+| 精确四元组 | task、dtype、size、target 四项全部相等 | 不是关键词或子串匹配，避免把经验装到错误任务 |
+| projection | 从已审核经验里选出本题所需的一条 | 只改变文本范围，不重写原始证据 |
+| treatment / control | 加 overlay 的实验组 / 不加的对照组 | 两组其余任务书、系统提示和协议必须一致 |
+| render-only | 只渲染真实会话，检查文本与摘要 | 不调用模型、不生成候选、不是搜索结果 |
+| `adopt_compact_overlay=false` | 这份紧凑文本没有被采用为默认经验 | 不需要“从线上退役”，因为它从未被默认安装 |
+
+```mermaid
+flowchart TD
+  source["完整已审核经验"] --> select["按 task / dtype / size / target 精确投影"]
+  select --> compact["冻结 974 字节紧凑 overlay"]
+  compact --> render["render-only：检查两侧渲染与摘要"]
+  render --> gates{"新实验的具名批准、GPU、费用、δ 齐全？"}
+  gates -->|否，本文状态| dry["不执行<br/>adopt_compact_overlay=false"]
+  gates -->|将来另开阶段| review["仍需解除代码拒绝并重新验收<br/>不能继承 P2-U 批准"]
+  dry --> history["保留 P2-U no_gain 与本次负准备结果<br/>不写全局经验，不发布"]
+  source -->|经验失效| retire["经人审标 stale / retired<br/>过滤器排除，冻结历史不改写"]
+```
+
+完整生命周期（来源、审核、注入、配对、采用与退役）见 [verified-experience-search-prep.md](verified-experience-search-prep.md)。本页只新增一个未授权、未执行的紧凑候选；将来若已采用的经验失效，退役靠停止新绑定并标记 `stale`/`retired`，不是靠改写旧 run。
 
 ## 怎么选中
 

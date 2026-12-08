@@ -6,59 +6,73 @@ Status: **optimization is complete. Host wall on the current small fixture is st
 The measurement subject is the native64 Host Program + Dyn-0 Metal stages of `varlen_kda / fp16 / mixed`.
 This is not a P2 publication result, and it is not a V6 real-scale performance conclusion.
 
+> Every microsecond value, pass count, and ratio in this page is a snapshot of this small-fixture acceptance, not a live result or a published speedup. See [AGENTS.md](../../AGENTS.md) for current project status.
+
+## Keep the timing meanings separate
+
+| Term | Meaning in this report | What not to do with it |
+| --- | --- | --- |
+| Fixture | A fixed small input and execution configuration used to verify the mechanism | Do not extrapolate it to V6 scales, other shapes, or other operators |
+| candidate median | The median timing of the complete candidate path | Do not add Host and Device to it; these are not three disjoint segments |
+| Host wall | Wall time of the whole Host path, **including native Host** | Do not add native Host to it |
+| native Host | The portion associated with the native call inside the worker | It is not candidate end-to-end time |
+| Device | Device-side diagnostic time for the Metal stages | Do not use it in place of the complete E2E publication timing |
+| `cv` | A variability measure for timing samples; smaller is steadier | Low variability is neither correctness nor publication eligibility |
+| Instrumented / uninstrumented | Whether `SF_NATIVE_PROFILE=1` records internal segments | Do not replace the formal uninstrumented median with an instrumented run |
+
 ## Timing waterfall: where the microseconds go
 
 The three groups of numbers below all come from measurements later in this document. They are drawn together so the proportions can be seen. They do not slice one call into three non-overlapping segments. The candidate / Host wall / native Host / Device numbers in section 1 are the medians of the same three uninstrumented full evaluations. The C planner's 0.167 µs comes from a separate `SF_NATIVE_PROFILE=1` instrumented run. The formal median does not use that run.
 
 ```text
-未插桩中位数。横条按 240 µs 对齐，一格约 6 µs。
-Host 与 Device 各自是 wall 测量，不能和 candidate 中位数相加。
+Uninstrumented medians. Bars share a 240 µs scale; one cell is about 6 µs.
+Host and Device are separate wall measurements; do not add them to candidate median.
 
 candidate median   238.994 µs  |########################################|
 Device              64.374 µs  |###########                             |
 Host wall            7.583 µs  |#                                       |
-native Host          4.584 µs  |#                                       |  含在 Host wall 里
+native Host          4.584 µs  |#                                       |  included in Host wall
 
-同一小 fixture 的 Host 路径，三代实现。横条按 200 µs 对齐。
+Three generations of the Host path on the same small fixture. Bars share a 200 µs scale.
 
-历史 Wasm          ≈200     µs  |########################################|
-第一版 native64     62.67   µs  |#############                           |
-本次 Host wall       7.583  µs  |##                                      |
-本次 native Host     4.584  µs  |#                                       |
+Historical Wasm    ≈200     µs  |########################################|
+First native64      62.67   µs  |#############                           |
+This Host wall       7.583  µs  |##                                      |
+This native Host     4.584  µs  |#                                       |
 
-插桩那一次的 Host wall 是 8.208 µs，用来看 Host 内部，不替换上面的 7.583。
-横条按该次最大的一段（约 3.25 µs）对齐。
+The instrumented run had Host wall 8.208 µs. It explains Host internals; it does not replace 7.583 above.
+Bars share the scale of that run's largest segment, about 3.25 µs.
 
-Python/runtime/profile 余项   3.250 µs  |####################|
-input_prepare 绑定地址        1.750 µs  |###########         |
-capture 合同与输入快照        0.875 µs  |#####               |
-validate 批量合同校验         0.792 µs  |#####               |
-collect 校验并提交 span       0.583 µs  |####                |
-setup                         0.458 µs  |###                 |
-metal_commit adapter 余项     0.333 µs  |##                  |
-C planner 本体                0.167 µs  |#                   |
+Python/runtime/profile remainder 3.250 µs |####################|
+input_prepare address binding   1.750 µs  |###########         |
+capture contract/input snapshot 0.875 µs  |#####               |
+validate batched contracts      0.792 µs  |#####               |
+collect: validate/commit spans  0.583 µs  |####                |
+setup                           0.458 µs  |###                 |
+metal_commit adapter remainder  0.333 µs  |##                  |
+C planner body                  0.167 µs  |#                   |
 ```
 
 The candidate algorithm itself occupies only 0.167 µs of the instrumented Host on this small fixture. The drop from about 200 µs to 4.584 µs is the boundary cost of entering and leaving the Host. The candidate median goes from about 443 µs for Wasm, to 299.58 µs for the first native version, to 238.994 µs. The Device median is still 64.374 µs, so the drop in the whole wall is a smaller fraction than the drop in Host alone. Host wall is about 1/8.3 of the first native version and 1/26 of Wasm. These ratios describe only the same small fixture in this report.
 
 ```mermaid
 flowchart LR
-  wasm["历史 Wasm<br/>Host 约 200 µs<br/>每次调用新建 Store、fuel、经 Python 多次复制"]
-  v1["第一版 native64<br/>Host 62.67 µs<br/>解释器边界已去掉<br/>仍逐字段做 Python 校验和复制"]
-  now["当前<br/>Host wall 7.583 µs<br/>native Host 4.584 µs<br/>C 里一次校验、绑定地址、原子提交 span"]
+  wasm["Historical Wasm<br/>Host about 200 µs<br/>new Store and fuel per call, multiple Python copies"]
+  v1["First native64<br/>Host 62.67 µs<br/>interpreter boundary removed<br/>still field-by-field Python checks and copies"]
+  now["This optimization<br/>Host wall 7.583 µs<br/>native Host 4.584 µs<br/>batched C checks, address binding, atomic span commit"]
   wasm --> v1 --> now
 ```
 
 ```mermaid
 sequenceDiagram
   participant Py as Python adapter
-  participant C as worker 内 .dylib
+  participant C as .dylib inside worker
   participant GPU as Metal
-  Py->>C: 绑定本次输入地址，捕获合同与 fresh-input 快照
-  C->>C: 候选 planner
-  C->>C: 批量核对指针、形状、guard、只读输入
-  C->>GPU: 全部 span 合法后，一次复制有效字节
-  Py->>GPU: 同一个候选 CommandBuffer 中的 Dyn-0 stages
+  Py->>C: Bind this call's input addresses and capture the contract and fresh-input snapshot
+  C->>C: Candidate planner
+  C->>C: Batch-check pointers, shapes, guards, and read-only inputs
+  C->>GPU: Copy valid bytes once after every span is legal
+  Py->>GPU: Dyn-0 stages in the same candidate CommandBuffer
 ```
 
 What the timed path removes is intermediate objects: it does not construct Python bytes for every input, it does not call dozens of accessors field by field, and it does not compute a digest inside a timing sample. Audit still reads the real input, computes the digest, and writes HostRunEvidence outside the timing sample. Section 4 lists each optimization. Section 1 keeps the original three runs.

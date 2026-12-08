@@ -4,6 +4,20 @@
 
 Status: **Frozen; the restart condition has already appeared (see “Current state” below).** Current work is read-only maintenance of the existing fail-closed rules. Do not build a new evidence framework.
 
+## Flow at a glance
+
+A **premise** is a hardware proposition that a probe can check. **Fail closed** means that missing or unmatchable evidence refuses release by default instead of guessing an answer.
+
+```mermaid
+flowchart LR
+  P["Premise + this session's probe"] --> M{"Does a host-authoritative record match?"}
+  M -->|"No or unknown"| C["Fail closed<br/>keep only a trusted_record=false proposal"]
+  M -->|"Yes"| A["trusted_record=true<br/>first audit this chain read-only"]
+  A --> S{"At least two evidence chains<br/>from different sources?"}
+  S -->|"No"| W["Stay frozen"]
+  S -->|"Yes"| R["Reassess tiering and binding<br/>do not switch to active automatically"]
+```
+
 ## Current decision
 
 - **Input**: the current run’s proposal, probe, self-check, and `trusted_record`.

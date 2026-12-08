@@ -2,6 +2,32 @@
 
 # bitdelta_gemm: the crossover between on-the-spot REG unpack and SHARED expanded reuse
 
+> **Snapshot scope**: this is the P2-P measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md); for performance semantics see [评测.md](评测.md).
+
+## Read first: the question, terms, and conclusion
+
+**Headroom** is the room that could still be recovered relative to a declared lower bound, not a guaranteed gain. This note compares two complete routes, not the isolated action of unpacking.
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| `REG` | Unpack inside each output tile and keep the intermediate in registers or on chip | The route retained |
+| `SHARED` | Expand weights into global memory first, then read them in another stage | The route measured and rejected |
+| probe | A diagnostic kernel for structure or cost, sometimes deliberately incomplete | Marked `not_a_candidate=true`; never a candidate score |
+| fresh confirmation | Independently remeasure the same candidate with a fresh seed | Kept separate from the search-time best |
+| hardware floor | An optimistic time bound under this note's algorithm, precision, and traffic assumptions | Estimates remaining room within the same algorithm |
+| same-round pairing | Measure both sides back to back in each round, then take the median of per-round ratios | Reduces the effect of machine drift on differences of a few percent |
+
+```mermaid
+flowchart LR
+  q["where should packed weights be unpacked?"] --> reg["REG: unpack inside each tile"]
+  q --> shared["SHARED: expand globally, then reuse"]
+  reg --> cost["compare full cost<br/>compute, traffic, stages, barriers"]
+  shared --> cost
+  cost --> pair["fresh + same-round pairing"]
+  pair --> decision["keep REG on both tiers<br/>do not implement a slower SHARED candidate"]
+  decision --> limit["snapshot evidence<br/>not a production publication"]
+```
+
 P2-P (Plan 2B) answers one question: should the packed sign word of `bitdelta_gemm` be **unpacked on the spot inside each output tile** (REG, on-chip, no global intermediate), or **expanded into a global weight matrix first and then read by GEMM after a barrier** (SHARED: producer → barrier → consumer)? This phase measured the full cost of every legal shape on real Metal. The conclusion is **keep REG**. A SHARED candidate is not implemented.
 
 `publication_allowed=false`. Every microsecond figure below is evidence from this phase. It is not a production speedup publication.

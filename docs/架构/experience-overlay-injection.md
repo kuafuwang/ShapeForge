@@ -4,7 +4,31 @@
 
 P2-T 把 P2-S 冻结的经验叠加层接进实验组（加上要验证的改动的一侧）的真实会话。默认搜索和对照组（不加这项改动的一侧）看不到这份文字。本阶段不启动 `taic run`、`taic resume` 或 `taic track-explore --config`，也不跑 GPU benchmark。实弹搜索未授权、未执行。Plan 3 和 Plan 4 都没有完成。`publication_allowed=false`。NPU 仍是 simulation-only。
 
-`docs/架构/shape-portfolio实施计划.md` 被 P2-I 钉住。本文和 `AGENTS.md` 记录这一阶段。P2-S 的 manifest、证据和合同保持原字节。
+`docs/架构/shape-portfolio实施计划.md` 被 P2-I 钉住。本文和 `AGENTS.md` 记录这一阶段。P2-S 的 manifest、证据和合同保持原字节。本文是 P2-T 阶段快照（2026-11-26 归档核对）；当前状态以 [AGENTS.md](../../AGENTS.md) 为准。
+
+## 先读：注入只是生命周期中的一环
+
+**treatment（实验组）** 看到待验证的 overlay，**control（对照组）** 不看；sidecar 是记录 overlay 路径和摘要的旁证文件。overlay 是提示文本，**不是硬件证据**；注入成功只说明字节和绑定一致，不说明经验有效，更不产生发布许可。
+
+| 生命周期问题 | 本文给出的回答 |
+| --- | --- |
+| 经验从哪来 | P2-S 从可追溯的 fresh subject 或明确非候选 probe 整理并冻结；来源与边界见 [verified-experience-search-prep.md](verified-experience-search-prep.md) |
+| 谁审核 | 人审核文本与实验协议；具名批准人另批 GPU、费用和 δ；脚本核对字节、绑定和结果，不能代替人审 |
+| 怎么注入 | 只在 treatment 的 `experience.md` 追加一份冻结文本，run、sidecar 与当场渲染摘要必须一致 |
+| 怎样决定采用 | 由后续受控配对的预登记主指标决定，不由“成功写进会话”决定 |
+| 怎样退役 | 提示/协议变化使旧 grant stale；经验标 `stale`/`retired` 后由过滤器排除。冻结文件与旧 run 不改写，停止新绑定即可停止后续注入 |
+
+```mermaid
+flowchart LR
+  source["已审核来源"] --> frozen["P2-S 冻结 overlay"]
+  frozen --> bind["P2-T 显式绑定到 treatment run"]
+  bind --> inject["会话 experience.md<br/>恰好一份"]
+  inject --> experiment["后续受控配对<br/>不是本阶段已执行"]
+  experiment --> decision{"主指标支持采用？"}
+  decision -->|否| stop["不采用，不写全局经验"]
+  decision -->|是| review["另开采用与 prompt epoch 审核"]
+  frozen -->|stale / retired| retire["过滤器排除<br/>停止新绑定，保留历史"]
+```
 
 ## 注入落在哪
 

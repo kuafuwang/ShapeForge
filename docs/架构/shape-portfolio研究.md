@@ -5,6 +5,22 @@
 状态：**研究笔记。实现状态以 `docs/架构/shape-portfolio实施计划.md` 为准（P0–P4 已有验收记录）。** 本文不修改历史 R0–R6 计划，也不改变已完成的 A1–A6、Track、
 schema 4、fresh confirmation 或 NPU-P0 状态。清微 NPU 仍只能做流程、数据、协议和身份模拟。
 
+## 术语速查
+
+| 术语 | 一句话意思 | 在本文哪里用到 |
+| --- | --- | --- |
+| ShapePlanner | 候选自己的形状规划器，决定哪些形状一组、每组用哪个实现；不是 harness 的算法库 | §4、§5.2 |
+| coverage bucket | 覆盖计划中的一组形状；同一桶关联一个候选实现与 guard | §4、§5.2 |
+| guard / applicability | 一个 variant 的适用条件，使用闭集表达式求值，不是按名字匹配 kernel pattern | §5.2–§5.4 |
+| variant | 可独立构建、验证、拥有稳定身份的专门实现 | §5.2–§5.3 |
+| retained variant | 通过验证后保留在组合中的 variant，不是搜索过程中临时留下的 best | §1、§4 |
+| unseen / held-out shard | 生成和调优时不给候选看、只用于独立验证的分片；required 的 boundary/tail/resource 也必须留在这里 | §1、§5.6 |
+| exact dispatch | 对所有 active guards 求值；恰好一个才执行 variant，多个或无法判定都拒绝 | §5.4 |
+| fallback | 零命中或声明的资源不可用时，独立验证过的通用实现；不能记成 variant 的成绩 | §5.5 |
+| shard | 验证或性能记账的一个实例分片；每片单独判决，不用平均值遮丑 | §5.6–§5.7 |
+| fresh confirmation | 换一批输入重新构建、检查身份并测量；不同于搜索期 best | §5.3、§5.7 |
+| canonical key | 规范化后的稳定键，用来避免同一语义因写法不同而得到不同身份 | §1、§5.2–§5.4 |
+
 ## 1. 结论：模仿组合方式，而不是照搬源码
 
 应当学习 KDA/CAKE2 的 **planner → specialization portfolio → exact dispatch → correct fallback →
@@ -91,7 +107,7 @@ variant key + 独立评测”组合到同一个候选交付模型中。
 
 ```mermaid
 flowchart TD
-  domain["OpSpec Semantic Domain"] --> planner["候选 ShapePlanner"]
+  domain["OpSpec Semantic Domain<br/>合法输入全集"] --> planner["候选 ShapePlanner<br/>候选自己规划覆盖"]
   planner --> portfolio["PortfolioCandidate<br/>variants、guards、独立 fallback"]
   portfolio --> validation["Harness 独立验证<br/>identity 与 unseen shards"]
   validation --> evidence["Validated variant evidence"]
@@ -105,6 +121,14 @@ flowchart TD
   decision -->|"多匹配 / unknown"| reject["typed 拒绝<br/>不按优先级猜"]
   request -->|"域外 / 无法解析"| reject
 ```
+
+| 产物或判决 | 谁生成 | 谁检查、不能越界做什么 |
+| --- | --- | --- |
+| coverage plan、guards、variants | 候选 ShapePlanner 与候选交付包 | harness 解析并校验；不替候选划分形状、选算法或补 tiling |
+| 独立 general fallback | 候选 Bundle 中显式登记的通用实现 | harness 独立验证其正确性、身份与适用原因；不计成 variant 成功 |
+| ValidationPlan 与 fresh seeds | harness 从冻结后的组合派生 | 候选只见 `CandidateTuneView`；unseen 与 required 不得进入调优视图 |
+| DispatchManifest | harness 从通过的组合证据派生 | 候选自报或 search best 不能直接激活；缺失、失败、unknown 都阻断 |
+| 每次运行选择 | ExactDispatchResolver 对全部 guards 求值 | harness 记录实际 provider 与原因；不多匹配猜优先级，不把域外请求交给 fallback |
 
 ### 三个“域”必须分开
 

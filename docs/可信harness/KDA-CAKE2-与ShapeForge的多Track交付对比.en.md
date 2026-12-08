@@ -15,6 +15,37 @@
 
 ---
 
+## What to read here, and what the abbreviations mean
+
+Read “current facts” at the front first, then treat the body as a preview of a target completed state. `dsl-x` and `dsl-y` are placeholders, not installed compilers; an exploration winner is not a published speedup.
+
+| Abbreviation or term | One-sentence meaning |
+| --- | --- |
+| DSL | A domain-specific language, such as dedicated kernel syntax. It answers “how to write” |
+| Track | A delivery, validation, build, execution, and evidence route. It answers “how to deliver and judge” |
+| `available` | A registry state that a new run can select, backed by evidence for the corresponding capabilities |
+| `interface_only` | Interface or source-level capability only; a new run cannot select it as a dispatchable Track |
+| MT3 | The Graph phase code in the multi-DSL plan. It is not a third DSL and has not started |
+| exploration winner | The summary winner across independent Track explorations. It is not a published speed after fresh confirmation |
+
+> Snapshot note: current Track states were checked against `backends/metal/tracks.json` on 2026-11-26. Later Graph/JIT ideas in the body remain plan previews. No record with `publication_allowed=false` may be rewritten as published.
+
+```mermaid
+flowchart TB
+  R["Track registry"] --> A["msl-single/1<br/>available"]
+  R --> B["msl-bundle/1<br/>available"]
+  R --> C["tilelang-pipeline/2<br/>available"]
+  R --> D["tilelang-pipeline/3<br/>available; selected by a new run"]
+  R --> I["tilelang-pipeline/1<br/>interface_only"]
+  A --> E["Independent build and run_dir per Track"]
+  B --> E
+  C --> E
+  D --> E
+  I --> X["Cannot be selected by a new run"]
+  E --> F["Lightweight track-explore summary"]
+  F --> G["exploration winner<br/>not a speedup publication"]
+```
+
 ## 1. After completion, what do we actually want to have
 
 In one sentence:

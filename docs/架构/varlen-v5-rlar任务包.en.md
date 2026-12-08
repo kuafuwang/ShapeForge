@@ -9,7 +9,36 @@ Original authorization: this round authorizes the rlar actor/reviewer to spend t
 ## 1. Goal
 
 Let the same candidate, under the same max-capacity ABI, handle a sequence of calls with different `total_tokens/num_seqs`,
-without creating a static tier for each total/count. L1 is the degenerate case in which the resolved total/count equals capacity.
+without creating a static tier for each total/count. In the unified conceptual model, L1 can be understood as the degenerate case where resolved total/count equals capacity. Its OpSpec expression is still `seq_lens`; it does not contain `capacity`.
+
+### Reading key
+
+| Term | Meaning in this task package |
+| --- | --- |
+| rlar actor / reviewer | A workflow that separates the implementer from an independent reviewer. The reviewer looks for contract holes; this is not performance-publication approval |
+| max-capacity ABI | Buffers in the call contract are allocated at the declared ceiling, so one build can serve different actual batches within that ceiling |
+| L1 / L2 | Two variable-length shape-contract levels, not hardware L1/L2 caches. L1 fixes total tokens and sequence count; L2 lets the actual totals change per call |
+| resolved total/count | This call's `total_tokens` / `num_seqs`, derived from its actual boundaries. It enters evidence, not a new static dispatch key |
+| logical region | The valid prefix actually compared with the reference. The rest of the capacity is padding |
+| poison / sentinel | Marker bytes prefilled by the harness in unused regions / marker values in the boundary tail, used to catch out-of-bounds or undeclared candidate writes |
+| work list | Work items and counts produced by the candidate planner. Splitting belongs to the candidate; capacity ceilings and safety checks belong to the contract |
+| Dyn-0 | Grid and stage list are fixed at build time, and extra threadgroups exit after reading the runtime count. This phase does not enable Dyn-1 |
+| typed error | Reject an illegal input or candidate with a fixed failure type rather than an ambiguous error, silent repair, or continued execution |
+| E2E | End-to-end elapsed time. Host preparation owned by the candidate cannot move outside the timing boundary |
+
+```mermaid
+flowchart TD
+  spec["capacity + workload_profiles<br/>buffers allocated at the ceiling"] --> dispatch{"Exact dispatch by<br/>capacity instance"}
+  dispatch -->|Exactly one variant| build["Same candidate / same build"]
+  dispatch -->|Zero matches| fallback["Independent general fallback<br/>not credited to the variant"]
+  callA["Call A: one resolved total/count"] --> runtime["Read this call's actual cu_seqlens"]
+  callB["Call B: another resolved total/count"] --> runtime
+  build --> runtime
+  runtime --> host["Candidate Host Program<br/>builds the work list from actual inputs"]
+  host --> device["Device computes the logical region"]
+  device --> check["Independent harness checks<br/>logical results, padding, sentinel, identity"]
+  runtime -. "Resolved values enter evidence only<br/>no rebuild and no finite-domain guard" .-> dispatch
+```
 
 ## 2. Immutable boundaries
 
@@ -32,6 +61,8 @@ without creating a static tier for each total/count. L1 is the degenerate case i
    shrinking the grid or skipping an empty stage for this input. This stage uses only Dyn-0.)
 9. NPU is simulation only, always `simulated=true/publication_allowed=false`. Qingwei NPU-P0 stays blocked.
 10. Do not change the six RPCs/HMAC/BlobChannel, R5, historical acceptance files, or P2 golden/evidence/manifest.
+
+Likewise, do not introduce `PatternResolver`, `LoweringRuleRegistry`, `StagePartitioner`, `TileConnector`, or a per-task tiling registry to generate a plan for the candidate. The harness validates the planner output the candidate has already delivered.
 
 ## 3. Required implementation
 

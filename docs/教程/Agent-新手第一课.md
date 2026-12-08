@@ -4,7 +4,7 @@
 
 这篇写给第一次用编程 agent 参与 ShapeForge 的人。读完这一篇，你应该能回答三件事：我现在动的是候选还是 harness；哪些文件不能碰；怎样留下一个别人能复核的最小改动。
 
-如果你只是要改仓库，不启动搜索，也不需要 GPU 或模型授权。默认做只读调查和 CPU 测试；真实 GPU、付费模型、`taic run`、`taic resume` 都要用户明确开口。
+编辑仓库文件本身不需要 GPU 或模型授权。默认做只读调查和 CPU 测试；但任何真实 GPU 检查、付费模型、`taic run`、`taic resume` 仍要用户明确开口。**没有启动搜索，不等于已经获得 GPU 测试授权。**
 
 ## 先分清两类工作
 
@@ -14,6 +14,17 @@ ShapeForge 里最容易犯错的一步，是把“让某个内核变快”和“
 | --- | --- | --- |
 | 候选工作 | 算法、融合、分块、Host Tiling、执行几何、候选源码 | 任务合同、ABI、安全与测量边界 |
 | harness 工作 | 任务加载、评测、分派、证据、索引、发布门、文档与测试 | 仓库的固定测试、历史证据和人工授权 |
+
+### 马上会遇到的术语
+
+| 术语 | 这里的白话意思 |
+| --- | --- |
+| ABI | 应用二进制接口：评测器要求的缓冲区槽位、dtype、读写权限、标量参数和启动几何 |
+| EvalReport | schema-4 评测报告。`status` 表示本模式是否通过，`stage` 表示停在哪关；正确性和计时细节在各自字段里 |
+| SHA / digest | 从精确字节或命题正文算出的身份。它能绑定内容，不能单独证明代码执行过 |
+| artifact | 一份具体记录对象，例如候选源码、bundle 条目、冻结几何或报告，不是笼统的“产出了一些东西” |
+| epoch | 一个具名证据边界。已经关闭的纪元不为容纳新结果而改字节 |
+| typed failure | 稳定的 `code=` 或可测试的拒绝原因，说明拒绝了什么、下一步查哪里 |
 
 新手先记住：**不要为了把评测做绿而改 harness。** 候选不行就修候选；证据不够就标 `unknown`、`blocked` 或“没有授权”，不能改门槛。
 
@@ -73,6 +84,14 @@ flowchart TD
 需要改这些面时，先停下来告诉用户原因和会移动的指纹，不要先改再问。
 
 ## 常用检查
+
+| 我要做什么 | 命令 | 会用 GPU 或付费模型吗 |
+| --- | --- | --- |
+| 列出当前 v2 任务 | `uv run python -m tcenv.cli tasks` | 不会；CPU 侧发现 |
+| 跑标准安全套件 | `uv run pytest -q -m 'not gpu and not llm and not slow'` | 不会；只用 CPU |
+| 检查文档 | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | 不会；只用 CPU |
+| 评测候选，即使只是 `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | 使用真实 Metal GPU；需要明确授权 |
+| 启动或恢复搜索 | `taic run` / `taic resume` | 可能同时用付费模型和 GPU；需要明确授权 |
 
 安全 CPU 套件：
 

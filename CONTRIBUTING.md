@@ -22,6 +22,24 @@ flowchart TD
 | Harness | The programs that compile, check safety, score numeric error, time the run, and record evidence. They do not invent the candidate's schedule. |
 | Phase / epoch | A closed acceptance package: its verifier, manifest, and recorded result. When the contract, the policy, or that evidence must change, open a new package. The old one stays as recorded. |
 | Failure code | A typed name in [docs/失败码.md](docs/失败码.md), not a free-form log line. |
+| ABI | The application binary interface: buffer slots, names, dtypes, access rights, scalar arguments, and launch geometry. A candidate matches it; a candidate fix does not rewrite it. |
+| EvalReport | The schema-4 record of one evaluation. Start with `status` and `stage`, then inspect correctness and any requested timing. Build output alone is not an EvalReport verdict. |
+| SHA / digest | A content identity such as `candidate_sha256`. It binds a claim to exact bytes; it does not, on its own, prove execution or publication. |
+| Fresh confirmation | A later remeasurement bound to the same candidate. Current v2 uses search-seed `reps=3` followed by fresh-seed `reps=15`; it is not the search best. |
+
+### Command map
+
+The word "safe" below means no candidate kernel on the GPU and no paid-model call. It does not make an unauthorized GPU or search command safe.
+
+| Purpose | Command | Device, model, and write boundary |
+| --- | --- | --- |
+| Run the normal offline suite | `uv run pytest -q -m 'not gpu and not llm and not slow'` | CPU only; tests may write ordinary temporary/log output |
+| Check entry-document links and the offline reader index | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | CPU only; no model or GPU |
+| Reproduce one failure | `uv run pytest -q -n 0 <nodeid>` | Use the single-process command from the failure handoff |
+| Run GPU-marked tests | `uv run pytest -q -n 0 -m gpu` | Real GPU; only after explicit user authorization |
+| Start or resume search | `taic run` / `taic resume` | Can spend money and execute on the GPU; never part of the default checklist |
+
+For a documentation change, rebuild the offline reader with `uv run python scripts/build_doc_visual.py` before running its freshness test. For a code change, read the failure handoff rather than hiding a failure with `skip`, `xfail`, or a weaker assertion.
 
 1. **Establish the candidate vs harness boundary.** State which side the change touches. A candidate may choose its algorithm and geometry. The harness keeps the task contract, the safety checks, the measurement boundary, and the evidence. Section 3 is the list of results that stay on the harness side, including the 1.10 regression gate and the rule that search-best is not a published speedup.
 2. **Check the phase or epoch.** Read [docs/架构/shape-portfolio实施计划.md](docs/架构/shape-portfolio实施计划.md) before changing status. A completed phase package stays closed. New evidence goes in a new phase or epoch.
@@ -31,7 +49,7 @@ flowchart TD
 uv run pytest -q -m 'not gpu and not llm and not slow'
 ```
 
-4. **Verify docs and failure codes.** Place a new test with [tests/README.md](tests/README.md#test-layers-and-failure-triage): `tests/shared/` is backend-agnostic, `tests/backends/<id>/` is backend-specific, and `tests/support/` holds helpers and goldens. When the change can fail closed, use the typed name in [docs/失败码.md](docs/失败码.md). The safe suite includes `tests/shared/test_docs_integrity.py`, which checks links and cited repository paths in this file and in `tests/README.md`.
+4. **Verify docs and failure codes.** Place a new test with [tests/README.md](tests/README.md#test-layers-and-failure-triage): `tests/shared/` is backend-agnostic, `tests/backends/<id>/` is backend-specific, and `tests/support/` holds helpers and goldens. When the change can fail closed, use the typed name in [docs/失败码.md](docs/失败码.md). The safe suite includes `tests/shared/test_docs_integrity.py`, which checks links and cited repository paths in this file and in `tests/README.md`; `tests/shared/test_doc_visual.py` separately checks that the generated offline-reader index is current.
 5. **`git diff --check`.** Then look at the status for credentials, caches, and unrelated files. Section 6 is the commit rule.
 
 ```bash

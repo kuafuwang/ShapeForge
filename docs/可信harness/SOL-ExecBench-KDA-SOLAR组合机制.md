@@ -6,6 +6,38 @@
 > 本次没有运行 GPU、调用付费模型或下载完整 Hugging Face 数据集。
 > 这里的 KDA 默认指 **Kernel Design Agents**；Kimi Delta Attention 的同名缩写另见文末。
 
+## 这篇读什么，这些缩写是什么
+
+这篇回答“谁造尺子、谁量候选、谁改候选”，并核查三者是否真的直接互相调用。先分清下面三种时间，再读结论。
+
+| 缩写或符号 | 一句话意思 |
+| --- | --- |
+| SOL | Speed of Light，理想硬件条件下的速度尺度；不是某次候选实测 |
+| SOLAR | 从参考程序、形状和硬件模型推导解析 SOL runtime 的外部系统 |
+| SOL-ExecBench | 执行候选、检查正确性并测量延迟的外部基准与评测服务 |
+| KDA | 本文默认指 Kernel Design Agents，负责生成和优化候选；不是 Kimi Delta Attention 算子本身 |
+| roofline | 用计算吞吐和内存带宽估计理想耗时下限的模型 |
+| `t_sol` / `t_b` / `t_k` | 分别是理论下界、优化评分基线时间、候选实测时间；reference latency 不自动等于 `t_b` |
+
+> 快照说明：关于公开仓库“有没有直接调用、schema 有什么字段”的判断，只适用于第 1.2 节列出的本地提交；不是对上游未来版本的永久断言。本文没有形成 ShapeForge 集成或新性能证据。
+
+```mermaid
+flowchart TB
+  subgraph build["题目或排行榜版本构建期"]
+    A["reference、workload、硬件模型"] --> B["SOLAR roofline 分析"]
+    B --> C["理论下界 t_sol"]
+    D["优化评分实现"] --> E["基线时间 t_b"]
+  end
+  subgraph optimize["后续候选优化期"]
+    F["KDA 或其他优化器"] --> G["候选源码与 solution"]
+    G --> H["SOL-ExecBench<br/>正确性与候选时间 t_k"]
+  end
+  C --> I["按冻结题目、硬件与评分身份汇合"]
+  E --> I
+  H --> I
+  I --> J["SOL Score<br/>不是一个三合一可执行程序"]
+```
+
 ## 0. 结论先行
 
 “KDA 负责生成和优化 kernel，SOL-ExecBench 负责评测，SOLAR 负责计算硬件理论下界”是正确的角色概括，但不能据此推断三者已经组成一个公开的一键流水线。

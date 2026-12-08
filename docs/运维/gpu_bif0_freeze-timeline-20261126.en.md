@@ -5,6 +5,33 @@
 Date: 2026-11-26
 Nature: a **read-only recheck** of [gpu_bif0_freeze-20261117.md](gpu_bif0_freeze-20261117.md). The original text is not changed. Under this directory’s convention, “one incident, one write-up, body kept as archived,” the original stays as it is.
 
+## Guide: use clock evidence only to narrow the interval
+
+| Term | One-sentence meaning |
+| --- | --- |
+| Clock anchor | Checkable system-time evidence, rather than a later estimate of “about how long passed” |
+| Uptime | Time elapsed since the current boot; adding it to boot time gives the sampling instant |
+| mtime | A file's last modification time; it proves a write then, not that the GUI remained usable |
+| Load average | The average number of tasks waiting to run or in uninterruptible sleep over a period, not a CPU percentage |
+| Read-only recheck | Read existing records and recompute without triggering the GPU incident again |
+
+```mermaid
+flowchart LR
+  A["last reboot: boot at 11-13 23:04"] --> B["Add uptime of 315707 seconds"]
+  B --> C["The system was still running at 11-17 14:45:48"]
+  D["Last disk write: 14:45:51"] --> E["A confirmed lower bound of activity"]
+  C --> F["Compare with the reboot already recorded at 14:48"]
+  E --> F
+  F --> G["Shutdown and reboot fit only in an interval of a little over two minutes"]
+  G --> H["Withdraw “about 10 minutes” as an observation without changing the incident's causal chain"]
+```
+
+| Time | What the evidence shows | What the evidence cannot show |
+| --- | --- | --- |
+| 14:45:48 | Boot time plus uptime shows the system was still running | It cannot fix the second when the mouse stopped responding |
+| 14:45:51 | The last known successful write, alongside the WindowServer crash record | A successful write is not a normal desktop |
+| 14:48 | `last reboot` records a new boot | It does not give the exact second the power button was pressed |
+
 ## 1. Why recheck
 
 Three sentences in the original cannot all be true at once:

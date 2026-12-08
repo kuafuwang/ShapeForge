@@ -5,6 +5,20 @@
 Status: **the routing fix landed on 2026-11-03 (see §7); the bare b413 bullet in `experience.md` is still there, and deleting it is still left to a one-time re-sign.** This page is decision evidence. It is not a new plan, and it is not an evaluation of the original proposer's or reviewer's ability.
 Check date: the fact chain was observed on 2026-10-26. On 2026-11-03 the two layers "what is on the historical disk" and "replay today" were filled in against the code as it stood, and the routing fix was recorded. No test, model, or GPU was run. `route_proposal`, `developer_queue`, and `inherit_prompt` are already in the code. They are no longer document concepts with zero hits.
 
+## Routing comparison at a glance
+
+The same suggestion can be useful to a developer but unsuitable for a kernel-writing task. Ask whether the recipient can execute it under existing permissions before asking whether its content is useful.
+
+```mermaid
+flowchart TD
+  Q["Request: add an ab subcommand to tcenv.cli"] --> OLD["Old route<br/>a useful review could drive activation"]
+  OLD --> H["Historical records<br/>reviewed_active + experience bullet"]
+  Q --> NEW["New route on 2026-11-03<br/>route_proposal sees a repository change"]
+  NEW --> DQ["developer_queue"]
+  DQ --> Z["New decision: zero overlay and zero inherit_prompt<br/>P2 only after human review"]
+  H -. "Kept as evidence<br/>not active in today's replay" .-> Z
+```
+
 ## 1. Fact chain
 
 Proposal: `b4131be13c4750c8`, source run

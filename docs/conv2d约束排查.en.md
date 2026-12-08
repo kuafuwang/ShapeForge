@@ -12,6 +12,23 @@ An investigation note from 2026-10-20. Both committee searches for conv2d that d
 
 The numbers then: a direct call of `runs/apple-m4-max/conv2d-committees-20261020` confirmed 0.795. The best during search was 0.779. The seed was `init`. The `hmz` run `runs/apple-m4-max/conv2d-committees-hmz-20261020` also had seed `init` at investigation time, speedup 0.785. Two earlier finished confirmations were 0.779 and 0.783. See [诚实说明.md](诚实说明.md).
 
+## Glossary and timeline
+
+| Term | One-sentence meaning |
+| --- | --- |
+| Roofline lower bound | A time bound estimated from the operation count and minimum movement of a specified reference algorithm; switching to Winograd changes that operation-count premise |
+| Winograd | A convolution algorithm that transforms inputs, weights, and outputs to reduce multiplies, unlike direct tap-by-tap convolution |
+| NHWC / NCHW | Two tensor layouts; reordering itself costs time and belongs in the same timing boundary |
+| Trace | A tool-captured record of the actual kernel and execution path, stronger than guessing an implementation from a library name |
+| fp16 / fp32 | 16-bit / 32-bit floating-point representations; operand type and accumulation type must be stated separately |
+| Named workspace | Candidate-declared intermediate storage whose clearing and use are covered by correctness and timing rules |
+
+| Date | Event in the snapshot | How to read it |
+| --- | --- | --- |
+| 2026-10-20 | Investigated against a direct-convolution bound and found that the library actually used Winograd | Bound and baseline no longer share an algorithm premise; this cannot justify forbidding an algorithm change |
+| 2026-10-21 | An independent probe showed fp32 matrix operands were not slower, and a handwritten fp32 Winograd passed six cases | The earlier unmeasured hardware claim was overturned without rewriting that day's original numbers |
+| 2026-10-23 | A separate multi-stage, workspace, fp32 implementation had a recorded confirmation | It belongs to a different implementation and run, and cannot be merged directly with 0.831× into one conclusion |
+
 ## Investigation order
 
 ### 1. Compute this task's lower bound first
@@ -64,14 +81,14 @@ No. We did not use the program to forbid changing the algorithm. On the day of t
 
 ```mermaid
 flowchart TD
-    A["数出下界：931.8 微秒（直接 3×3 卷积）"] --> B["torch-mps 约 790 微秒，快过下界"]
-    B --> C["说明它没做满 1.376×10¹⁰ 次乘加"]
-    C --> D["Metal System Trace 抓到 ndArrayConvWinogradBatched"]
-    D --> E["库用的是 Winograd：少做乘法"]
-    E --> F["标准答案在 NaN/无穷大输入上改逐抽头相加"]
-    F --> G["输入与计时同一批数，程序也没禁止换算法"]
-    G --> H["于是问题落在约束差异：四条不合理、四条合理"]
-    H --> I["按结论改评测：打开 taic-launch 多段与工作区"]
+    A["Compute the bound: 931.8 µs for direct 3×3 convolution"] --> B["torch-mps is about 790 µs, faster than that bound"]
+    B --> C["It therefore does not perform all 1.376×10¹⁰ multiply-adds"]
+    C --> D["Metal System Trace captures ndArrayConvWinogradBatched"]
+    D --> E["The library uses Winograd to reduce multiplies"]
+    E --> F["The reference switches to tap-by-tap addition for NaN/infinity"]
+    F --> G["Input and timing use the same values; the program does not forbid an algorithm change"]
+    G --> H["The question becomes constraint differences: four unreasonable and four reasonable"]
+    H --> I["Evaluation later opens multi-stage taic-launch and workspace"]
 ```
 
 **One sentence for the situation that day:** the 0.78× at investigation time compared a kernel whose launch was written down, against a library that can split itself and change its own algorithm. The search processes were reading the code from before the evaluation change.

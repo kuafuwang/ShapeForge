@@ -2,6 +2,32 @@
 
 # bitdelta_gemm：REG 现场解包 vs SHARED 展开复用的临界点
 
+> **快照说明**：这是 2026-11-26 归档核对时的 P2-P 测量快照，不是当天重新测量。历史数字保持原样；当前状态见 [AGENTS.md](../../AGENTS.md)，性能口径见 [评测.md](评测.md)。
+
+## 先读：问题、术语与结论
+
+**headroom** 指相对某个已声明下限还可回收的空间，不是保证能达到的收益。本文比较两条完整路线，而不是比较“解包”这个局部动作。
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| `REG` | 在每个输出 tile 内现场解包，中间结果留在寄存器或片上 | 当前保留的路线 |
+| `SHARED` | 先把权重展开到全局内存，再由另一个 stage 读取 | 被测量后排除的路线 |
+| probe | 只做结构或成本测量的诊断核，可能故意不完整 | 标为 `not_a_candidate=true`，不能当候选成绩 |
+| fresh confirmation | 换 fresh 种子独立复测同一候选 | 与搜索期最好值分开 |
+| 硬件下限 | 在本文算法、精度和流量假设下算出的乐观时间下界 | 估计同一算法还剩多少空间 |
+| 同轮配对 | 同一轮背靠背测两边，再看每轮比值的中位数 | 减少机器漂移对几个百分点差异的干扰 |
+
+```mermaid
+flowchart LR
+  q["packed 权重在哪里解包？"] --> reg["REG：tile 内现场解包"]
+  q --> shared["SHARED：全局展开后复用"]
+  reg --> cost["比较完整成本<br/>计算、流量、stage、屏障"]
+  shared --> cost
+  cost --> pair["fresh + 同轮配对"]
+  pair --> decision["两档都保留 REG<br/>不实现更慢的 SHARED 候选"]
+  decision --> limit["快照证据<br/>不是生产发布"]
+```
+
 P2-P（Plan 2B）只回答一个问题：`bitdelta_gemm` 的 packed sign word 应该在**每个输出 tile 里现场解包**（REG，on-chip，无全局中间结果），还是**先展开成全局权重矩阵、屏障之后由 GEMM 读**（SHARED：producer → barrier → consumer）？本阶段在真实 Metal 上把每条合法形态的完整成本都测了，结论是 **保留 REG**，不实现 SHARED 候选。
 
 `publication_allowed=false`。下面所有微秒数都是本阶段证据，不是生产 speedup 发布。

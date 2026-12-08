@@ -2,14 +2,19 @@
 
 # Multi-vendor NPU evaluation communication abstraction plan
 
-Status: a design plan, 2026-10-27. It is organized from Qingwei TX81/TX82 vendor materials (**not checked into the repository**, kept locally in `docs/tsm/`; this page cites only conclusions and page numbers) and the current
-`tcenv.remote.v1` implementation. **This plan does not authorize installing an SDK, accessing a real device, running a GPU/NPU, or producing
-a performance or publication conclusion.** The current step is to fix the abstraction and the acceptance. Any real site connection needs a separate authorization and a new registration of
-the site/device/evaluator epoch.
+Status: the original design date is 2026-10-27, and the later text retains phase-by-phase implementation records. It was organized from Qingwei TX81/TX82 vendor materials
+(**not checked into the repository**, kept locally in `docs/tsm/`; this page cites only conclusions and page numbers) and the `tcenv.remote.v1` implementation of that time.
+**This plan does not authorize installing an SDK, accessing a real device, running a GPU/NPU, or producing a performance or publication conclusion.** The plan first fixes the abstraction and acceptance.
+Any real site connection needs a separate authorization and a new registration of the site/device/evaluator epoch.
+
+> **Current snapshot, 2026-11-26:** production execution is still Apple GPU / `metal` only. Qingwei NPU has offline protocol and data simulation only,
+> always with `simulated=true` and `publication_allowed=false`. Real Qingwei device acceptance, **NPU-P0, remains blocked**.
+> Section 8's P0 is a fake-vendor source-only protocol loop, not NPU-P0. This page's P4 means “a second real vendor and multi-machine extension,”
+> not the completed offline-simulation P4 of shape-portfolio. See [shape-portfolio实施计划.md](shape-portfolio实施计划.md) for current overall status.
 
 ## 0. Core conclusion
 
-Multi-vendor adaptation is not wrapping each vendor's CLI, SDK, or shell in another RPC. It splits the channel into two layers:
+Multi-vendor adaptation is not wrapping each vendor's CLI, SDK, or shell in another RPC. It splits the channel by responsibility into three planes:
 
 1. **A unified control plane:** keep using the existing gRPC + TLS + Protobuf six RPCs, mTLS, a per-RPC grant,
    the persistent job/attempt, the lease fence, Submit/GetJob/Watch/Cancel/Retry, the result signature, and the outbox.
@@ -29,6 +34,25 @@ The build must also be one unified layer: `ArtifactBuilder`, on the control_host
 an artifact and produces the same `ArtifactBundle`, `BuildProvenance`, and `BuildEvidence`. Local Metal and
 a remote NPU no longer each write an implicit "compile first, then execute" flow. Transport and device execution are handed to
 ArtifactTransport and VendorDriver respectively.
+
+### The six RPCs and common terms
+
+An **RPC** (remote procedure call) is the control machine asking the device site to do one thing. The table lists the Evaluator service's six existing entry points.
+`GetCapabilities` first asks what is supported; only `Submit` submits work. `GetJob` and `Watch` observe through snapshots and an event stream respectively.
+`Cancel` is an explicit cancellation. `Retry` is an explicitly initiated recovery, never an automatic rerun after failure.
+
+| RPC | Purpose in one sentence | What it must not be mistaken for |
+| --- | --- | --- |
+| `GetCapabilities` | Verify device groups, artifact forms, launch methods, timing sources, and current availability | Proof that a candidate can run or that real-device performance is accepted |
+| `Submit` | Create or idempotently retrieve a job by request identity | An entry point for an arbitrary vendor shell, device path, or raw address |
+| `GetJob` | Read a persistent job/attempt snapshot at one point in time | Proof of completion or released device resources by itself |
+| `Watch` | Stream job events; after a disconnect, reconcile with `GetJob` | The result signature, device timing, or cleanup evidence itself |
+| `Cancel` | Explicitly request cancellation and retain the cancellation and cleanup outcome | Automatic release of every resource, or turning cancellation into candidate `ok` |
+| `Retry` | Explicitly create a new attempt for an eligible interrupted attempt, with a new capability/fence | Automatic rerun, terminal-state overwrite, or reuse of an old fence |
+
+Other common terms: a **lease** is the device-group occupancy lease; a **fence** is the generation marker that advances with an attempt and rejects old operations;
+an **outbox** is the host-side durable record of evaluation results; **content-addressed** means locating a blob by its content digest, so identical bytes have the same identity.
+These definitions only explain the existing protocol. **The six RPC names, field numbers, HMAC, and BlobChannel are frozen contracts. A new vendor cannot rename them, renumber fields, or rewrite their semantics to make a feature fit.**
 
 ## 1. The actual shapes the Qingwei materials reveal
 
@@ -69,6 +93,8 @@ Two further points must be handled directly, and must not be copied into product
 
 ## 2. What the existing channel keeps, and what it lacks
 
+This section is the design-time inventory from 2026-10-27. “Currently” and “still missing” describe that starting point. Check the corresponding implementation record in §8 for what later landed; this is not today's to-do list.
+
 ### 2.1 Kept directly, with frozen semantics
 
 - The six RPCs, `JobStore` / `JobEngine`, single-writer SQLite, attempt/fence, quota, an immutable terminal state,
@@ -97,30 +123,32 @@ Two further points must be handled directly, and must not be copied into product
 
 ## 3. Target architecture
 
-```text
-control_host（编译服务器）
-  LLM / pi / hmz / taic / git / 编译工具链
-  SourceBundle → ArtifactBuilder → ArtifactBundle + BuildProvenance
-  taic / GrpcEvaluatorFactory / outbox / publication gate
-                 │  同一 tcenv.remote.v1（或兼容扩展）
-                 ▼
-设备站点 single-active frontend + 受信设备控制区
-  auth → JobEngine → attempt/fence → AttemptSupervisor
-                 │ 私有 worker 协议          │ typed + fence 绑定
-                 ▼                          ▼
-受信 worker                         DeviceController / Reconciler（worker 外）
-  request/artifact 校验                probe / health / cancel / cleanup proof
-       → VendorDriver（设备语义）                │
-           ├─ ArtifactCodec / LaunchAdapter      │
-           └─ TimingProvider / EvidenceMapper    │
-                 └──────────────┬─────────────────┘
-                                ▼
-                  厂商 runtime / driver / device group
-
-独立 blob 数据面（P0b，与控制面并列、不共享消息）
-  agent ──gRPC BlobChannel（grant 绑定、分块、content-addressed）──▶ BlobStore（单写者 state 目录）
-                                                                        ▲
-                                          受信 worker 按 content id 分块读取 ┘
+```mermaid
+flowchart TB
+  subgraph control["control_host: source, build, and publication policy"]
+    source["SourceBundle"] --> builder["ArtifactBuilder"]
+    builder --> artifact["ArtifactBundle<br/>BuildProvenance + BuildEvidence"]
+    artifact --> host["taic / GrpcEvaluatorFactory<br/>outbox / publication gate"]
+  end
+  subgraph site["Device site: unified control plane"]
+    auth["Authentication, mTLS, per-RPC grant<br/>the fixed six RPCs"] --> jobs["JobEngine<br/>job / attempt / lease fence"]
+    jobs --> supervisor["AttemptSupervisor<br/>worker lifecycle only"]
+  end
+  subgraph execution["Trusted device execution plane"]
+    worker["worker + VendorDriver<br/>validate, load, execute, synchronize, time"]
+    controller["DeviceController / Reconciler<br/>out-of-worker probe, cancel, cleanup proof"]
+    vendor["Vendor runtime / driver / device group"]
+    worker --> vendor
+    controller --> vendor
+  end
+  subgraph data["Independent BlobChannel data plane"]
+    blob["Grant-bound chunked transport<br/>content-addressed blob"] --> store["BlobStore<br/>single-writer state directory"]
+  end
+  host -->|"Six RPCs: control metadata"| auth
+  host -->|"BlobChannel: large artifact bytes"| blob
+  supervisor -->|"Private worker protocol"| worker
+  supervisor -->|"Typed + fence-bound"| controller
+  store -->|"The worker reads chunks by content id"| worker
 ```
 
 - The control_host is also the compile server: the LLM, git, source management, compilation, and packaging all stay on the rich-environment side. The NPU

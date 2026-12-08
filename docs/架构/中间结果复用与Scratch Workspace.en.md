@@ -4,7 +4,34 @@
 
 A candidate may write one device buffer inside a single launch, for a later stage to read again. That buffer is called scratch. It is not a workspace tensor in OpSpec, and it does not enter the reference inputs. The harness owns capacity, lifetime, the timing boundary, and identity. The algorithm, the tiling, and whether to use scratch are still decided by the candidate itself.
 
-The authoritative implementation is in `tcenv/scratch/`. Metal parsing, binding, and timing are in `tcenv/backends/metal/`. This document records the contract that Plan 1 has already accepted. Cross-operator generalization, the prompt surface, and the NPU simulation mapping are each left to a later plan. They are not changed ahead of time here.
+The authoritative implementation is in `tcenv/scratch/`. Metal parsing, binding, and timing are in `tcenv/backends/metal/`. The main body records the contract accepted in Plan 1 / P2-I. For the later prompt-surface change see [scratch-prompt-epoch.en.md](scratch-prompt-epoch.en.md); for current status and live anchors see [AGENTS.md](../../AGENTS.md) and `tests/support/live_anchors.json`. NPU remains offline simulation only.
+
+## One-screen guide: what scratch is and how reuse stays safe
+
+**Scratch** is a device temporary buffer declared by a candidate to pass an intermediate between stages of one call. It is not a task input or output, and it cannot hide work that belongs inside timing inside `prepare`.
+
+| Term | Plain-language meaning | Boundary to remember |
+| --- | --- | --- |
+| OpSpec workspace | A named work tensor declared by the task contract | Capacity enters the task ABI; this is a different layer from candidate scratch |
+| stage | One ordered phase in a candidate execution | Serial encoding and barriers establish ordering between phases |
+| producer / consumer | The stage writing the intermediate / the stage reading it | Both must do their work every round rather than consume the previous round's residue |
+| poison | Deliberate bit patterns used to catch missed writes or stale-value dependence | Never a valid input on which a candidate may rely |
+| guard band | Extra protected memory on either side of a buffer | A change indicates an out-of-bounds write |
+| `init_policy` | How scratch is initialized at the start of every round | Poison, clear inside timing, or Host write |
+| fresh confirmation | Independent remeasurement with a fresh seed | Separate from both the search best and a publication claim |
+
+```mermaid
+flowchart TD
+  spec["candidate declares ScratchSpec<br/>the candidate still owns algorithm and tiling"] --> precheck["precompile checks<br/>capacity, names, write-first use, Host Program"]
+  precheck -->|invalid| reject["refuse before compilation or timing"]
+  precheck -->|valid| init["initialize scratch each round<br/>poison / device_zero / host_written"]
+  init --> producer["producer stage writes the intermediate"]
+  producer --> barrier["barrier in the same command buffer"]
+  barrier --> consumer["consumer stage reads it<br/>output goes to independent y"]
+  consumer --> probe["coverage probes after correctness and benchmark<br/>catch missed writes, stale values, overflow, input modification"]
+  probe --> identity["scratch enters geometry and artifact identity"]
+  identity --> compare["compare recompute and reuse under one protocol<br/>do not externalize without a net gain"]
+```
 
 ## Where the problem comes from
 
@@ -79,18 +106,18 @@ A legal producer/consumer uses an independent scratch. It does not borrow `y`:
 
 ```text
 iteration i
-  poison / device_zero / host_written     这一轮的初值，只作用于 scratch
+  poison / device_zero / host_written     initial value for this round, scratch only
            |
            v
-  stage 0  producer  write U              RAW 的写端
-           |  barrier：buffer；有纹理时再加 texture
+  stage 0  producer  write U              write side of RAW
+           |  barrier: buffer, plus texture when a texture is present
            v
-  stage 1  consumer  read U, write y      RAW 的读端；y 是另一块缓冲
+  stage 1  consumer  read U, write y      read side of RAW; y is a separate buffer
            |
            v
 iteration i+1
-  新的 scratch 缓冲或同一轮转组上的重新写入
-  不读取 iteration i 留下的 U
+  a new scratch buffer or a rewrite on the same rotation group
+  do not read the U left by iteration i
 ```
 
 Dependences:

@@ -27,6 +27,40 @@ The source of the shared goal: [KDA、昇腾 CAKE2 与 ShapeForge 的多 Track �
 - To look up a long-term constraint, read §2, §5, and §6. To look up the implementation detail of a single phase, read the corresponding MT in §4.
 - Read each MT's "current progress" together with the status at the top. The original completion definition, the review handling, and the old implementation order are in §7, §8, and §9 respectively.
 
+## Which Track to choose
+
+A **Track** here is a versioned candidate-delivery route, not an algorithm bucket divided by operator or shape. A **DSL** (domain-specific language) is the language and frontend in which the candidate writes its source. The table follows the registration order in `backends/metal/tracks.json`. Four entries have MSL production capability or `metal_dispatch`; `tilelang-pipeline/1` has only the interface and a source-only build identity, so a new run cannot use it as an executable Track.
+
+| Registration | Status | Candidate delivery and capabilities | How to choose it |
+| --- | --- | --- | --- |
+| `msl-single/1` | `available` | One MSL source file; its only candidate role is `device_kernel` | **The default search delivery.** Start here when Host Tiling and a multi-file bundle are unnecessary |
+| `msl-bundle/1` | `available` | A multi-file `candidate_bundle`: device source, Host Tiling, and static `ExecutionGeometry`; supports workspace and multi-stage execution | Select explicitly when the candidate needs a Host planner, multiple stages, or multiple MSL files. A new search is still subject to this Track's start-time workspace gate |
+| `tilelang-pipeline/1` | `interface_only` | A TileLang source-only pipeline using `kernel.py`; no `metal_dispatch` | Interface and frozen replay only. A new run must not treat it as executable |
+| `tilelang-pipeline/2` | `available` | A TileLang `dsl_source_pipeline` with `metal_dispatch` | Keeps this version's build, execution, and evidence identity. It is not an alias for `/3` |
+| `tilelang-pipeline/3` | `available` | The same delivery family as `/2`, bound to the `/3` build adapter and acceptance evidence | A new run with only `--track tilelang-pipeline` resolves to the highest available version, `/3` |
+
+`available` means only that **the registered capabilities have corresponding evidence**. It does not mean every DSL program can run. Whether an old version can be replayed follows its recorded identity; the newest version cannot replace old evidence.
+
+```mermaid
+flowchart LR
+  start["Prepare a new run"] --> need{"What will the candidate deliver?"}
+  need -->|"One MSL source file"| single["msl-single/1<br/>also the default when no Track is named"]
+  need -->|"Multi-file MSL, Host Tiling, multi-stage geometry"| bundle["msl-bundle/1<br/>check the start-time workspace gate first"]
+  need -->|"A TileLang kernel.py pipeline"| tile["tilelang-pipeline"]
+  tile --> highest["A new run selects the highest available version: /3"]
+  highest --> replay["Old evidence still replays at its recorded /1, /2, or /3<br/>/1 does not become executable"]
+  need -->|"None of these"| extend["Define and accept another Track contract<br/>do not disguise it as an existing delivery"]
+  single --> judge["The same Harness verdict, identity, and publication gate"]
+  bundle --> judge
+  highest --> judge
+```
+
+| Command | Can it start model or device work? | Meaning |
+| --- | --- | --- |
+| `taic track-explore --config <config>` | **Yes.** When a Track × instance `run_dir` has no `result.json`, it starts a real single-Track run | This is not a dry run. It can incur paid model calls and GPU work, and needs explicit authorization and a budget cap |
+| The same command with `--summarize-only` | Starts nothing | Skips every missing run, reads existing evidence, and writes the summary file. It cannot manufacture missing evidence |
+| `python -m taic.cli brief` | Starts nothing | Shows existing run summaries without calling a model or GPU |
+
 ## 1. The goal and the one-sentence scheme
 
 ### 1.1 The basic goal
@@ -50,9 +84,9 @@ cannot be simply analogized to PTX. In the other direction, bypassing the existi
 On top of that, add a **lightweight batch-exploration and result-summary tool**:
 
 ```text
-Track A 独立生成、构建、评测、确认 → result A ┐
-Track B 独立生成、构建、评测、确认 → result B ├→ 汇总比较 → 最佳有效候选及其 Track
-Track C 独立生成、构建、评测、确认 → result C ┘
+Track A generates, builds, evaluates, and confirms independently → result A ┐
+Track B generates, builds, evaluates, and confirms independently → result B ├→ summarize and compare → the best valid candidate and its Track
+Track C generates, builds, evaluates, and confirms independently → result C ┘
 ```
 
 This tool is only an outer Shell/Python-level batch runner and result reader. It is not a new central Host Scheduler,
@@ -525,9 +559,10 @@ generation/evaluation/replay. It does not mean MT0/MT3, the second DSL, Graph, f
 the results. It does not rewrite TrackRegistry, the Orchestrator's internal search, or performance confirmation. After MT2–MT4 are complete, a new DSL only needs to
 join the participation list and reuse the same summary schema. The protocol is not discovered to be missing a field only after every DSL is complete.
 
-**Suggested interface:** add `taic/track_explore.py` and a `taic track-explore` subcommand. `--config` reads a versioned configuration.
-`--summarize-only` reads existing run evidence only. It does not start `taic run`/a model/a device evaluation. The name is only an
-interface suggestion at implementation time. The MT5 review may adjust it, but it cannot become a new central scheduling framework.
+**Current interface and cost boundary:** `taic/track_explore.py` and the `taic track-explore` subcommand are implemented. `--config` reads a versioned configuration
+and serially starts a real single-Track run whenever a Track × instance `run_dir` has no `result.json`. This is not a read-only preview: it may call a paid model and run a GPU.
+Only adding `--summarize-only` skips those launches, reads existing run evidence, and writes the summary file. A non-empty directory without `result.json` triggers the resume interlock;
+the batch tool cannot silently resume it. See `taic/track_explore.py::explore_tracks` and the subcommand definition in `taic/cli.py`. This tool must not become a new central scheduling framework.
 
 **Input document:** a versioned `track_explore.json`, containing at least:
 

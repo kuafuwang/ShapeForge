@@ -4,6 +4,20 @@
 
 Status: **this batch's proposal routing, the four scoring-material paths, and in-task `inherit_prompt` are implemented (2026-11-03); the other injection-surface designs and the full lifecycle are still plans.** By default no model is called and no GPU is used. Implementation and acceptance are in the implementation record below and in `docs/security.md`.
 
+## Flow at a glance
+
+Routing first asks “who is this suggestion for, and can it be done in this session?” before deciding whether it enters a prompt. The model's self-reported `audience` is only a clue; the host recomputes the route. An **overlay** is a suggestion fragment spliced into a later `TASK.md`, not a repository change.
+
+```mermaid
+flowchart TD
+  F["Structured proposal in FEEDBACK"] --> R["route_proposal<br/>recompute recipient and in-session executability"]
+  R --> D{"disposition"}
+  D -->|"developer_queue"| P["Human-reviewed P2 repository path<br/>no kernel-writing overlay"]
+  D -->|"review_candidate"| I["May be reviewed inside this task<br/>no automatic overlay activation"]
+  D -->|"overlay_candidate"| G["scope / probe / trust / quorum and other gates"]
+  G --> O["Record shadow first<br/>active still needs configuration and authorization"]
+```
+
 ## Implementation record (2026-11-03)
 
 ### Intent-classification schema (written into `harness.TEMPLATE`, used to teach the model to state intent)

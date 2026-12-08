@@ -4,6 +4,20 @@
 
 `hmz` 是别人写的启动器，用来驱动已经登录的编程代理。搜索写内核只走 `hmz exec`，跑一场 `kernel_once`。`--kernel-agent off` 拒绝启动。换种子和确认仍在 `taic`。搜索不再单独发规划请求。`flame_chase` 是 `hmz` 自带的双代理轮流，本仓库的搜索不用它。
 
+> 本文只解释调用关系，不授权真实运行。`taic run` / `taic resume` 会产生付费模型调用，并可能运行 GPU；必须另有明确授权与预算。
+
+## 术语速查
+
+| 术语 | 一句话意思 |
+| --- | --- |
+| `hmz` | 外部启动器：拉起代理、设置权限围栏、记录会话；不写内核、不判卷 |
+| `pi` | `hmz` 拉起的编程代理进程；真正在这里调用 provider/model |
+| `kernel_once` | 本仓库定义的 `hmz` 流程：一个 `assistant` 角色，完成一颗内核就结束 |
+| 权限围栏（fence） | 限制本场可读、可写、可连范围的 OS 隔离；不是正确性检查 |
+| `epic` | `hmz` 的一次运行记录目录与事件日志；不是候选成绩单或发布证据 |
+| 委员会（committee） | 搜索进程里的模型排班单位；当前 `first` 与 `second` 各一名成员，不由 `hmz` 内部轮流 |
+| `flame_chase` | `hmz` 自带的双代理轮流流程；本仓库只借过协议标签，不用它排整次搜索 |
+
 ## 这篇讲什么
 
 - `hmz` 只负责**启动与围栏**：它不写内核，也不判卷；判卷在 `taic`。
@@ -147,7 +161,9 @@ KDA 教 Nsight 是同一条路。`skills/ncu-report-skill/SKILL.md` 写明先测
 
 | 用 | 不用 |
 | --- | --- |
-| `hmz exec`、`kernel_once`、本机 `pi`、权限围栏、代理会话、epic 的四行摘要、技能目录 | `flame_chase` 排整次搜索；`hmz web` 当搜索看板；Claude、Codex、Kimi Code、litellm；把 Humanize 源码搬进本仓库 |
+| `hmz exec`、`kernel_once`、本机 `pi`、权限围栏、代理会话、epic 的四行摘要、技能目录 | `flame_chase` 排整次搜索；`hmz web` 当搜索主看板；把 Claude、Codex、Kimi Code 当作替代 `pi` 的代理 CLI，或把 litellm 当搜索传输；把 Humanize 源码搬进本仓库 |
+
+**“不使用 Kimi Code CLI”不等于第二委员会没有 Kimi 模型。** 当前 `taic.toml` 的 `first` 是 `deepseek` / `deepseek-flash`，`second` 是 `kimi-code` / `k3.1-pro`；两者都写成 `pi/<provider>/<model>`，仍由 `hmz` 拉起 `pi`，没有另起 Kimi Code CLI。`--model` 显式覆盖时另按该次配置。
 
 `taic/` 没有 import 或调用 `flame_chase`；上面那个 `flame_chase_1` 字符串不是调用它。不用 `flame_chase` 排班，是因为两个委员会已经在搜索里轮换。下一场读到的是新写的 `TASK.md`：当前核、成绩单和上一场失败反馈。由它排整次搜索，会把计时和换种子交回代理。写内核的那一场不弱：上场的仍是 `pi`。判卷比 `flame_chase` 多，它不判卷。
 

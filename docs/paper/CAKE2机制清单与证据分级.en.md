@@ -6,6 +6,31 @@ Date: 2026-10-27
 
 > **Purpose**: before any remodeling plan is written, separate which CANNBot-CAKE / CAKE2 mechanisms are worth borrowing, which must be remade, which should be deferred, and which must not be copied. This document is a mechanism list. It is not an implementation plan, and it does not authorize running a model, a GPU/NPU, an install script, or a real operator experiment.
 
+## Evidence grades and borrowing decisions in one diagram
+
+```mermaid
+flowchart LR
+  A["E0: insufficient material, unknown"] --> B["E1: a literature claim"]
+  B --> C["E2: code is checkable at a named snapshot"]
+  C --> D["E3: offline positive and negative cases verified"]
+  D --> E["E4: validation bound to a target device"]
+  E --> F["E5: confirmation, cost, and human-reviewed governance"]
+  C -. "code existence does not prove effectiveness" .-> B
+  D --> G{"Does it fit our contract and permissions?"}
+  G -->|Yes| H["A: borrow first"]
+  G -->|Boundaries must be rebuilt| I["B: borrow after remodeling"]
+  G -->|Insufficient evidence| J["C or U: defer or check later"]
+  G -->|Conflict| K["D: do not borrow"]
+```
+
+| Term | One-sentence meaning |
+| --- | --- |
+| Artifact | A stage product that can be saved, hashed, and rechecked, such as a contract, source, or evaluation report |
+| Gate | A check that decides whether the flow may enter the next stage, not a quality score |
+| Fail-open / fail-closed | Allow / refuse by default on error or missing evidence; this document requires the latter |
+| Target | A specific device and toolchain target; an old conclusion cannot carry over after it changes |
+| P0 / P1 | Contract-permission / artifact-stage design steps in the later draft, not evidence grades and not NPU-P0 |
+
 ## 0. Snapshot, sources, and the check boundary
 
 ### 0.1 Primary sources

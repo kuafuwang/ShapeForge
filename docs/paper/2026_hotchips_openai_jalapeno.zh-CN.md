@@ -25,13 +25,31 @@
 | throughput | 吞吐量 |
 | latency | 延迟 |
 | power / energy | 功率 / 能耗 |
-| PPA | 性能、功耗、面积 |
+| PPA | 性能、功耗、面积（performance, power, area） |
+| ASIC | 专用集成电路，为特定工作负载设计的芯片 |
+| RTL | 寄存器传输级，描述数字电路寄存器与组合逻辑的硬件设计层次 |
+| HBM | 高带宽存储器，封装附近的高带宽片外内存 |
+| KV cache | 注意力键值缓存，保存历史 token 的中间状态以避免重复计算 |
+| SoTA | state of the art，原报告所称的当前先进水平；不是独立评测结论 |
 | kernel | 保留 `kernel`，指面向硬件的计算内核 |
 | execution block | 执行块 |
 | mapping / placement | 映射 / 放置 |
 | scheduling / pipelining | 调度 / 流水化 |
 | workload | 工作负载 |
 | simulation / simulator | 仿真 / 仿真器 |
+
+### 译者阅读导航（不属于原 deck）
+
+```mermaid
+flowchart LR
+  A["智能体请求：预填充、草稿、推测验证"] --> B["三种硬件工作模式的比例会变化"]
+  B --> C{"移动 KV，还是调整活跃计算资源？"}
+  C --> D["Jalapeño 的空间架构与软硬件协同设计"]
+  D --> E["用架构模型和 AI 辅助生成、优化 kernel"]
+  E --> F["原报告用延迟、吞吐量与能耗评价系统"]
+```
+
+这张图只串起第 19、21、25、27–31 页的阅读关系，不新增技术主张，也不能代替对应原始 slide 与图表。
 
 ---
 

@@ -4,6 +4,20 @@
 
 状态：**本批提案路由、四个评分材料路径与当前任务内 `inherit_prompt` 已实现（2026-11-03）；注入面其它设计与完整生命周期仍属规划。** 默认不调用模型、不使用 GPU。实施与验收见下文实施记录及 `docs/security.md`。
 
+## 流程速览
+
+路由先回答“这条建议给谁、当场能不能做”，再决定是否进入提示；模型自报的 `audience` 只是线索，宿主会重算。**overlay** 是拼进后续 `TASK.md` 的一段建议文本，不是仓库修改。
+
+```mermaid
+flowchart TD
+  F["FEEDBACK 中的结构化提案"] --> R["route_proposal<br/>重算接收者与可执行性"]
+  R --> D{"disposition"}
+  D -->|"developer_queue"| P["P2 人审与仓库流程<br/>不进写核 overlay"]
+  D -->|"review_candidate"| I["可在当前任务复核<br/>不自动激活 overlay"]
+  D -->|"overlay_candidate"| G["scope / probe / trust / quorum 等门"]
+  G --> O["先记 shadow<br/>active 仍需配置与授权"]
+```
+
 ## 实施记录（2026-11-03）
 
 ### 意图分类 schema（已写入 `harness.TEMPLATE`，用于教模型表明意图）

@@ -4,6 +4,21 @@
 
 本文只规划信任身份、权限判定和授权运营，不改变当前开关，不调用付费模型，不运行 GPU。核心原则是：**权限只能被自动收窄；任何扩大或无法比较的变化都必须由具名人批准，unknown 一律不自动放行。**
 
+## 流程速览
+
+**trust（信任登记）**只回答“谁被允许在哪个范围内自动做什么”；它不是模型评分，也不替代提案的证据门。**grant** 是人对一次具体授权的登记。
+
+```mermaid
+flowchart TD
+  P["提案或权限变更"] --> I["固定原始身份、target/task 与 scope"]
+  I --> C{"trust.check<br/>状态、身份、范围、协议、指纹、有效期"}
+  C -->|"任一不合"| D["拒绝自动放行<br/>保留逐维拒因"]
+  C -->|"通过"| Q{"申请什么能力？"}
+  Q -->|"P1 active"| E["还要过提案证据与双来源等门"]
+  Q -->|"P2 仓库改动"| H["人看 diff 与测试<br/>grant 不含 apply/commit/push"]
+  Q -->|"扩大或不可比较"| N["必须由具名人另批"]
+```
+
 ## 当前决定
 
 - **本批只做**：只读 `--explain`，逐维列出 status/target/task/provider/model/effort/scope/expiry/protocol/prompt 的实际拒因，并覆盖四套身份字符串与三条 conv2d-only grant。

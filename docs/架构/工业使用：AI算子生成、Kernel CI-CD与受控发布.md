@@ -7,6 +7,23 @@
 > **核心观点**：这套架构在工业中应被理解为 **“AI 辅助的 kernel CI/CD + 构建证据供应链 + 受控发布系统”**，而不是让 LLM 直接在线上写算子。
 >
 > **推荐模式**：离线生成与验证，注册受信版本；线上只做确定性的 dispatch 和 fallback。本文是落地设计，不表示当前已经完成生产部署或真实 NPU 验收。
+>
+> **时间边界**：日期是 2026-10-28 的设计快照；当前状态见 [AGENTS.md](../../AGENTS.md)。后文外部 KDA/CAKE 案例不是 ShapeForge 当前能力清单。
+
+### 术语速查与当前边界
+
+| 术语 | 一句话意思 | 在本文哪里用到 |
+| --- | --- | --- |
+| Kernel CI/CD | 把 kernel 当软件制品做持续集成（构建、测试、回归）和受控交付（审查、注册、发布） | 全文主线，不是让模型在线上即时写核 |
+| dispatch | 按 shape、dtype、设备和注册身份，确定性地选择一个已验证实现 | 第 0、3、10 节 |
+| fallback | 没有匹配的已验证变体时，走独立旧实现或明确拒绝 | fallback 自己的时间不能记成生成变体收益 |
+| fresh confirmation | 用 fresh 种子独立复测同一候选 | 与 search best 分开；发布还需通过唯一发布谓词 |
+| canary / 灰度 | 先让少量受控流量使用新版本，再决定扩大或回滚 | 属于工业部署蓝图，不是本仓已上线能力 |
+| release manifest | 绑定源码、构建、目标、覆盖范围、确认证据和负责人的发布清单 | 第 4 节是教学示例，不是现有 schema |
+| headroom | 当前实现相对某个边界还可能争取的空间 | 不是保证收益，也不是绕过验证的理由 |
+| P0–P4 / NPU-P0 | 历史验收阶段代号，不是线上流量的处理步骤 | P4 是清微离线模拟；真实 NPU 的 NPU-P0 仍 blocked |
+
+当前生产后端只有 Apple GPU / Metal，任务入口只有 OpSpec v2。可用 Track 是 `msl-single/1`、`msl-bundle/1`、`tilelang-pipeline/2` 和 `/3`；`tilelang-pipeline/1` 仅保留接口。AscendC、CANN 和真实 NPU 出现在后文案例中，不是 ShapeForge 已交付的生产 Track。
 
 ## 0. 仓库里已经有的，和工业部署蓝图
 
@@ -65,8 +82,8 @@ flowchart TB
 | 阶段 | 谁负责 | 具体动作 | 产物 |
 | --- | --- | --- | --- |
 | ① 定义任务 | 算子/算法 owner | 写 `opspec.json`：数学式、shape 域、dtype/layout、acc、EPS、容差和用例 | OpSpec、`opspec_digest` |
-| ② 选择目标 | backend owner | Metal 只为保留的 v1 题登记默认几何（kernel 名、grid/threads、常量类型），v2 的 grid/threads/tiling 由候选的 ExecutionGeometry 给出；NPU 选择构建期 tiling 等；工具链与编译选项（CANN/soc、math）由构建时探测记录 | LoweringProfile、`lowering_profile_digest`；BuildProvenance |
-| ③ 选择生成 track | 工程负责人 | 默认先用现有 MSL/AscendC；有证据再加 Typed IR track | track 配置与版本 |
+| ② 选择目标 | backend owner | 当前 Metal v2 的 grid/threads/tiling 由候选的 ExecutionGeometry 给出；按题登记的 v1 LoweringProfile 已退役。清微 NPU 只有离线模拟，不能写成真实构建目标。工具链与编译选项由构建证据记录 | ExecutionGeometry、`TaskContract.fingerprint()`；BuildProvenance |
+| ③ 选择生成 track | 工程负责人 | 从当前可用 Track 选择：MSL single/bundle 或 TileLang `/2`、`/3`。AscendC 与 Typed IR 不是 ShapeForge 当前生产 Track | track 配置与版本 |
 | ④ 生成候选 | AI/专家 | 基于 OpSpec 和 track 写 kernel | 候选源码、`candidate_sha256` |
 | ⑤ 构建 | CI / builder | 统一走 `artifact_builder()` | ArtifactBundle、BuildProvenance、BuildEvidence |
 | ⑥ 独立验收 | 验证 owner | golden、tail、fresh/hidden 输入、输出毒化、同步、路径与 fallback 检查 | 数值、内存安全、执行路径报告 |
@@ -81,7 +98,7 @@ flowchart TB
 | --- | --- | --- |
 | **新算子 bring-up** | 库未覆盖的新算子、模型新结构、长尾融合算子 | 缩短从数学定义到可运行 kernel 的时间 |
 | **已有正确 kernel 的优化** | 已有参考实现但性能不足 | 用 profiling 和受控搜索优化 tile、布局、流水和融合 |
-| **硬件/版本迁移** | 新 GPU/NPU、编译器升级、设备组变化 | 复用 OpSpec，重写 LoweringProfile 与 lower，再独立验证，而不是复制旧性能结论 |
+| **硬件/版本迁移** | 新 GPU/NPU、编译器升级、设备组变化 | 复用 OpSpec，按目标重做候选几何与构建适配，再独立验证，而不是复制旧性能结论 |
 
 不太值得使用的情况：
 
@@ -118,6 +135,8 @@ flowchart TD
 - 明确的 generated / vendor fallback 路径；
 - 可回滚的版本与 site/epoch allowlist。
 
+这里沿用报告字段名：v2 的 `lowering_profile_digest` 填的是 `TaskContract.fingerprint()`，不是已退役的 v1 按题 LoweringProfile。冻结的 ExecutionGeometry 还必须在重算 `provenance.artifact_set_digest` 前进入 artifact 集，不能只绑定源码文本。
+
 **线上不会因为遇到一个未见过 shape 的请求，就临时调用模型生成新 kernel。**
 
 ## 4. 一份工业 release manifest 应该长什么样
@@ -128,8 +147,8 @@ flowchart TD
 {
   "op_name": "rmsnorm",
   "opspec_digest": "sha256-of-semantic-contract",
-  "track": "metal-msl",
-  "lowering_profile_digest": "sha256-of-lowering-profile",
+  "track": "msl-single/1",
+  "lowering_profile_digest": "sha256-of-task-contract-fingerprint",
   "candidate_sha256": "sha256-of-candidate-source",
   "artifact_set_digest": "sha256-of-artifact-manifest",
   "target": {
@@ -761,7 +780,8 @@ flowchart TD
 
 ### 10.8 我们落地时增加 R5b：Shape Domain & Dispatcher
 
-当前重构 plan 已把这一阶段放在 **R5 统一确认门之后、R6 下游重建之前**：
+**历史阶段说明**：R5b 是 2026-10-28 设计时在 **R5 统一确认门之后、R6 下游重建之前** 插入的阶段名。R0–R6 后来已完成，shape portfolio 也已实施；下表保留设计责任划分，不表示它仍是待开工阶段。当前候选拥有 ShapePlanner、coverage plan、tiling 和 ExecutionGeometry，harness 负责验证与精确选择。
+
 
 | 组成 | 落地要求 |
 | --- | --- |
@@ -779,12 +799,12 @@ R0–R6 只解决每个 shape 变体自己的构建和确认证据。把变体�
 | 当前工程 | 在工业链路中的位置 |
 | --- | --- |
 | `tasks/` | 写核评测与回归材料，不是生产算子库 |
-| OpSpec + LoweringProfile | 把题目升级为可复用、可校验的语义与启动合同 |
+| OpSpec v2 + 候选 ExecutionGeometry | 把数学语义、形状域与候选启动几何分开记录，并用身份链绑定 |
 | `artifact_builder` | 产生统一的构建产物与证据 |
 | `tcenv` 评测与确认 | 提供独立数值、安全、路径和性能证据 |
 | 后续 release/dispatcher | 将受信 kernel 接入真实 serving，带 fallback、灰度与回滚 |
 
-**当前真实状态是 Metal 有实现和真实 Mac 构建证据；真实 NPU backend、SDK、驱动、设备与发布仍未实现。** 本方案可以作为 Metal 的落地路线；NPU 仍需先完成真实后端与站点验收，不能把设计文档当成已经具备的工业能力。
+**当前真实状态是 Metal 有实现和真实 Mac 证据；清微 NPU 仍只有离线模拟，真实 NPU backend、SDK、驱动、设备与发布仍未实现，NPU-P0 为 blocked。** 本方案可以作为 Metal 的落地路线；NPU 仍需先完成真实后端与站点验收，不能把设计文档当成已经具备的工业能力。
 
 相关文档：
 

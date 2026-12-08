@@ -53,6 +53,40 @@ taic-end-file
 taic-end-envelope
 ```
 
+## bundle、worker 与 scratch 的几何关系
+
+先分清三个层次：**envelope** 只是把多文件交上来；**ExecutionGeometry** 是候选声明的静态执行计划；**ResolvedGeometry** 是 harness 按本次实例求值后冻结的几何文档。worker 必须从冻结文档逐字段重建后者，包括 scratch 的 `numel` 与 `nbytes`，不能只凭候选源码猜一份。
+
+| 对象 | 大白话解释 | 身份与边界 |
+| --- | --- | --- |
+| OpSpec `workspace` | 任务合同里具名的可写中间张量，Host 与 device 可以按合同协作 | 容量进入 ABI；Host 只提交有效 `offset/count` span，不按最大容量乱写 |
+| 候选 `scratch` | 候选自己声明的设备中间缓冲，供一个或多个 stage 使用 | 不是 OpSpec workspace，也不是参考输入；容量与 `init_policy` 进入几何身份 |
+| bounded worker | 有时间、资源与权限边界的独立执行进程 | 在其中解析/执行 Host Tiling、重建几何并运行 device 工作；控制进程不加载候选 `.dylib` |
+| `ExecutionGeometry` → `ResolvedGeometry` | 从“候选怎么声明”到“本实例实际怎么启动” | 冻结文档进入 bundle/artifact/native 身份；worker 重建不一致就拒绝，不做静默修正 |
+
+```mermaid
+flowchart TB
+  subgraph candidate["候选 bundle"]
+    entries["device/*.metal<br/>host/tiling.c 或 host/tiling.json"]
+    geometry["host/execution_geometry.json<br/>stages、grid、threads、workspace<br/>可选 scratch"]
+  end
+  resolve["Harness 按实例求值<br/>生成 ResolvedGeometry 与 lifecycle"]
+  frozen["控制机冻结几何文档<br/>非空 scratch 含 numel 与 nbytes"]
+  rebuild["bounded worker 逐字段重建<br/>不重新猜 scratch 字节数"]
+  same{"worker 文档与冻结文档<br/>完全一致？"}
+  reject["TaskContractError<br/>不进入真实执行"]
+  host["执行 Host Tiling<br/>C 版本先在 worker 内编成 .dylib"]
+  spans["全部检查通过后提交有效 workspace span<br/>scratch 按 init_policy 初始化"]
+  dispatch["按冻结几何逐 stage dispatch<br/>taic-launch 只做交叉审计"]
+  metal["Metal 执行与证据收集"]
+  geometry --> resolve --> frozen --> rebuild --> same
+  same -->|"否"| reject
+  same -->|"是"| host --> spans --> dispatch --> metal
+  entries --> dispatch
+```
+
+scratch 的完整字段和生命周期见 [中间结果复用与Scratch Workspace.md](<中间结果复用与Scratch Workspace.md>)；worker 漏读 scratch 导致身份漂移的修复记录见 [bundle-scratch-worker-geometry.md](bundle-scratch-worker-geometry.md)。
+
 ## B0–B6 一览
 
 八个阶段都已实施。编号不是施工顺序。文末 §7 记录的实际顺序是 **B0 → B1 → B2 → B4b → B4 → B3 → B5 → B6**。B4b 必须在 B5 里需要发布身份的那一段之前完成。下面的「结果」只概括 §7，逐条验收仍以该节和各阶段正文为准。
@@ -67,6 +101,8 @@ taic-end-envelope
 | B3 | bundle 题面替换与单文件冲突的句子、签名骨架保留 workspace、受信面登记并重签 | 已实施。替换句落在已哈希的函数体内 |
 | B5 | 新题 `tasks/affine_ramp`，以及 Host 真跑、多 stage 和真实 Metal 自测 | 机制与自测已实施。付费搜索加确认的 published speedup 未跑，`stage_3_search.status = not_run` |
 | B6 | 原因码和五份文档与代码闭集（术语：只允许逐项列出的取值或类型，列表之外一律拒绝，不猜、不降级）对齐：`v2协议参考.md`、`搜索-v2接线.md`、本文、`experience.md`、`数据层.md` | 已实施 |
+
+**B4 的次数不要和计时重复次数混淆。**“1 次 search + 最多 3 次 confirmation”说的是 `confirm_subject` 的调用/重试上限；不是 `reps=3`。现行 v2 确认先用搜索种子 `reps=3` 复核，再用 fresh 种子 `reps=15` 复测；`confirm_batches` 与 `confirm_top` 是 v2 不读的遗留字段。确认口径见 [搜索.md](搜索.md)。
 
 一次运行只有一种 delivery。新 run 的 track 优先级是 CLI `--track`，然后 `taic.toml` 的 `[search].track`，然后 `msl-single`。现行 registry 里还有 `tilelang-pipeline`；那条 Track 的交付形态见 `docs/架构/多DSL-Track实施计划.md`，不在本计划的 B0 打包脚本里。
 

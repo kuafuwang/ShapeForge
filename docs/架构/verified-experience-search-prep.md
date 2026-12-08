@@ -4,7 +4,37 @@
 
 P2-S 只做 Plan 3A（术语：这里指付费配对搜索计划 Plan 3 的准备阶段；`docs/可信harness/plan-03-信任与权限治理.md` 是另一份讲信任与权限的计划，与本阶段无关）的准备工作：把 P2-I 到 P2-R 里核对过的经验收成可审查的搜索输入，并留下一份小额配对实验的 dry-run。没有启动 `taic run`、`taic resume` 或 `taic track-explore --config`。实弹搜索未授权、未执行。Plan 3 没有完成。`publication_allowed=false`。真实 NPU 仍禁止。
 
-`docs/架构/shape-portfolio实施计划.md` 被 P2-I 的 manifest 钉住。本阶段不改那个文件，状态写在 `AGENTS.md` 和本文。
+`docs/架构/shape-portfolio实施计划.md` 被 P2-I 的 manifest 钉住。本阶段不改那个文件，状态写在 `AGENTS.md` 和本文。本文是 P2-S 阶段快照（2026-11-26 归档核对）；当前状态以 [AGENTS.md](../../AGENTS.md) 为准。
+
+## 先读：一条经验从哪来，怎样退出
+
+**经验 overlay（叠加层）** 是追加给实验组的一段冻结提示文本。它可以引用真实测量，但本身只是模型输入，**不是硬件证据，不替代正确性检查、fresh confirmation 或发布门**。
+
+| 环节 | 谁做什么 | 本阶段的实际状态 |
+| --- | --- | --- |
+| 来源 | 从完整 fresh subject，或明确标成非候选的 probe 报告提取观察 | 来源、适用形状、反例与边界必须可追溯 |
+| 整理与审核 | 人把材料整理成可审查文本；过滤器只让 `Confidence: verified` 进入提示 | P2-S 冻结 overlay；`reported`、`stale`、`retired` 和未标注小节被过滤 |
+| 注入 | `prepare_session` 只给实验组渲染一份，对照组和默认搜索不注入 | P2-S 只准备；具体接线见 [experience-overlay-injection.md](experience-overlay-injection.md) |
+| 效果实验 | 具名批准人批准 GPU/费用与 δ，验收脚本从 run 文件重算配对指标 | 本页只有 dry-run，不能自行开跑 |
+| 采用或不采用 | 主指标预先冻结；`no_gain` 不能靠次指标翻盘 | 不采用就保持 `adopt_overlay=false`，不写入全局经验 |
+| 失效与退役 | 提示或协议变化使旧 grant 变 stale；不再适用的经验标 `stale` / `retired` | 冻结历史文件不改写；停止新绑定，新会话由过滤器排除，旧 run 留作证据 |
+
+```mermaid
+flowchart TD
+  source["来源：fresh subject 或明确的非候选 probe"] --> review["人工整理与审核<br/>来源、范围、反例、边界"]
+  review --> freeze["冻结 overlay 字节与摘要"]
+  freeze --> render["render-only / 绑定与过滤检查"]
+  render --> approval{"具名批准 GPU、费用和 δ？"}
+  approval -->|否| dry["只做 dry-run<br/>不调用模型或 GPU"]
+  approval -->|是| pair["受控配对搜索<br/>control 与 treatment 只差 overlay"]
+  pair --> metric["按预登记主指标重算"]
+  metric -->|无增益| reject["不采用<br/>保留负结果，不写全局经验"]
+  metric -->|有增益| later["也只能另开阶段审采用<br/>不是自动发布"]
+  review -->|不再适用| retire["标 stale / retired<br/>过滤器排除，新绑定停止"]
+  freeze -->|历史证据| archive["旧 run 与冻结字节保留<br/>不改写成新结论"]
+```
+
+这里的“采用”分支只是生命周期边界，不表示 P2-S 已实现默认安装或发布。真正写入 `targets/apple-m4-max/experience.md` 会改变 `current_prompt_sha1()`，必须另建 prompt epoch；旧授权不能自动继承。
 
 ## 为什么不改实时 prompt
 

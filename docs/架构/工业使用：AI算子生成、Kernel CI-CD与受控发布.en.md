@@ -7,6 +7,23 @@ Date: 2026-10-28
 > **Core view**: in industry, this architecture should be understood as **"AI-assisted kernel CI/CD + a build-evidence supply chain + a controlled release system"**, not as letting an LLM write operators directly online.
 >
 > **Recommended mode**: generate and verify offline, and register a trusted version. Online, do only deterministic dispatch and fallback. This page is a landing design. It does not mean a production deployment or a real NPU acceptance has already been completed.
+>
+> **Time boundary**: the date marks a design snapshot from 2026-10-28; current status is in [AGENTS.md](../../AGENTS.md). The external KDA/CAKE cases below are not a capability inventory of ShapeForge.
+
+### Terminology and current boundaries
+
+| Term | One-sentence meaning | Where it is used |
+| --- | --- | --- |
+| Kernel CI/CD | Treat kernels as software artifacts for continuous integration (build, test, regression) and controlled delivery (review, registration, release) | The main thread of this page, not online just-in-time kernel writing |
+| dispatch | Deterministically select a verified implementation by shape, dtype, device, and registered identity | Sections 0, 3, and 10 |
+| fallback | Take an independent old implementation, or explicitly refuse, when no verified variant matches | Fallback time cannot be credited as generated-variant gain |
+| fresh confirmation | Independently remeasure the same candidate with a fresh seed | Separate from search best; publication also requires the unique publication predicate |
+| canary / gradual rollout | Expose a small controlled amount of traffic to a new version before expanding or rolling back | Part of the industrial blueprint, not a deployed capability of this repository |
+| release manifest | A release record binding source, build, target, coverage, confirmation evidence, and owner | Section 4 is a teaching example, not an existing schema |
+| headroom | Room that may still be available between the current implementation and a declared bound | Neither a guaranteed gain nor a reason to bypass validation |
+| P0–P4 / NPU-P0 | Historical acceptance-phase identifiers, not online traffic-processing steps | P4 is Qingwei offline simulation; NPU-P0 for real hardware remains blocked |
+
+The current production backend is Apple GPU / Metal only, and OpSpec v2 is the only task entry. Available Tracks are `msl-single/1`, `msl-bundle/1`, `tilelang-pipeline/2`, and `/3`; `tilelang-pipeline/1` remains interface-only. AscendC, CANN, and real NPUs appear in later external cases, not as delivered production Tracks of ShapeForge.
 
 ## 0. What the repository already has, and the industrial deployment blueprint
 
@@ -65,8 +82,8 @@ Take RMSNorm as the example:
 | Stage | Who is responsible | The concrete action | The product |
 | --- | --- | --- | --- |
 | ① Define the task | The operator/algorithm owner | Write `opspec.json`: the formula, the shape domain, dtype/layout, acc, EPS, the tolerances, and the cases | OpSpec, `opspec_digest` |
-| ② Choose the target | The backend owner | Metal registers a default geometry only for a retained v1 task (the kernel name, grid/threads, the constant types). v2's grid/threads/tiling are given by the candidate's ExecutionGeometry. An NPU chooses build-time tiling and the like. The toolchain and the compile options (CANN/soc, math) are recorded by probing at build time | LoweringProfile, `lowering_profile_digest`; BuildProvenance |
-| ③ Choose the generation track | The engineering lead | Use the existing MSL/AscendC first by default. Add a Typed IR track only when there is evidence | The track configuration and version |
+| ② Choose the target | The backend owner | In current Metal v2, the candidate's ExecutionGeometry supplies grid/threads/tiling; the per-task v1 LoweringProfile registry is retired. Qingwei NPU is offline simulation only and cannot be described as a real build target. Toolchain and compile options are recorded in build evidence | ExecutionGeometry, `TaskContract.fingerprint()`; BuildProvenance |
+| ③ Choose the generation track | The engineering lead | Choose a currently available Track: MSL single/bundle or TileLang `/2`, `/3`. AscendC and Typed IR are not current ShapeForge production Tracks | The track configuration and version |
 | ④ Generate the candidate | AI/an expert | Write the kernel from the OpSpec and the track | Candidate source, `candidate_sha256` |
 | ⑤ Build | CI / the builder | Go uniformly through `artifact_builder()` | ArtifactBundle, BuildProvenance, BuildEvidence |
 | ⑥ Independent acceptance | The verification owner | golden, tail, fresh/hidden inputs, output poison, synchronization, and path and fallback checks | A numeric, memory-safety, and execution-path report |
@@ -81,7 +98,7 @@ Take RMSNorm as the example:
 | --- | --- | --- |
 | **Bring-up of a new operator** | A new operator the library does not cover, a new model structure, a long-tail fused operator | Shorten the time from a mathematical definition to a runnable kernel |
 | **Optimizing a kernel that is already correct** | A reference implementation exists, but the performance is not enough | Use profiling and a controlled search to optimize the tile, the layout, the pipeline, and the fusion |
-| **A hardware/version migration** | A new GPU/NPU, a compiler upgrade, a device-group change | Reuse the OpSpec, rewrite the LoweringProfile and the lower, and verify independently, rather than copying an old performance conclusion |
+| **A hardware/version migration** | A new GPU/NPU, a compiler upgrade, a device-group change | Reuse the OpSpec, rebuild candidate geometry and build adaptation for the target, and verify independently rather than copying an old performance conclusion |
 
 Situations that are less worth using:
 
@@ -118,6 +135,8 @@ The online dispatcher accepts only:
 - an explicit generated / vendor-fallback path;
 - a rollback-able version and a site/epoch allowlist.
 
+These are report field names: in v2, `lowering_profile_digest` contains `TaskContract.fingerprint()`, not the retired v1 per-task LoweringProfile. Frozen ExecutionGeometry must also enter the artifact set before `provenance.artifact_set_digest` is recomputed; binding source text alone is insufficient.
+
 **Online, meeting a request with a shape that has not been seen does not temporarily call a model to generate a new kernel.**
 
 ## 4. What an industrial release manifest should look like
@@ -128,8 +147,8 @@ Below is a teaching example. It is not the current final implementation, and it 
 {
   "op_name": "rmsnorm",
   "opspec_digest": "sha256-of-semantic-contract",
-  "track": "metal-msl",
-  "lowering_profile_digest": "sha256-of-lowering-profile",
+  "track": "msl-single/1",
+  "lowering_profile_digest": "sha256-of-task-contract-fingerprint",
   "candidate_sha256": "sha256-of-candidate-source",
   "artifact_set_digest": "sha256-of-artifact-manifest",
   "target": {
@@ -761,7 +780,8 @@ The paper's EngramGateFusion uses 20 shapes for the final acceptance, and it rec
 
 ### 10.8 When we land it, add R5b: Shape Domain & Dispatcher
 
-The current refactor plan already places this stage **after the R5 unified confirmation gate and before the R6 downstream rebuild**:
+**Historical phase note**: R5b was the name inserted **after the R5 unified confirmation gate and before the R6 downstream rebuild** in the 2026-10-28 design. R0–R6 have since completed, and shape portfolio has been implemented. The table retains the design's responsibility split; it is not still a pending phase. Today the candidate owns ShapePlanner, the coverage plan, tiling, and ExecutionGeometry, while the harness validates and performs exact selection.
+
 
 | Component | The landing requirement |
 | --- | --- |
@@ -779,16 +799,15 @@ R0–R6 solve only each shape variant's own build and confirmation evidence. Col
 | The current engineering | Its place in the industrial chain |
 | --- | --- |
 | `tasks/` | Kernel-writing evaluation and regression material, not a production operator library |
-| OpSpec + LoweringProfile | Upgrade a task into a reusable, checkable semantic and launch contract |
+| OpSpec v2 + candidate ExecutionGeometry | Record mathematical semantics and the shape domain separately from candidate launch geometry, and bind them through the identity chain |
 | `artifact_builder` | Produce a unified build product and evidence |
 | `tcenv` evaluation and confirmation | Provide independent numeric, safety, path, and performance evidence |
 | A later release/dispatcher | Connect a trusted kernel into real serving, with a fallback, a gradual rollout, and a rollback |
 
-**The current real state is that Metal has an implementation and real Mac build evidence. A real NPU backend, SDK, driver, device, and release are still not implemented.** This plan can be a landing route for Metal. NPU still has to complete a real backend and a site acceptance first. A design document cannot be treated as an industrial capability that is already present.
+**The current real state is that Metal has an implementation and real Mac evidence. Qingwei NPU remains offline simulation only; a real NPU backend, SDK, driver, device, and release are still not implemented, and NPU-P0 is blocked.** This plan can be a landing route for Metal. NPU still has to complete a real backend and a site acceptance first. A design document cannot be treated as an industrial capability that is already present.
 
 Related documents:
 
 - [`tasks现状：用途、价值与不足.md`](tasks现状：用途、价值与不足.md)
 - [`构建与评测身份.md`](构建与评测身份.md)
 - [`shape-portfolio实施计划.md`](shape-portfolio实施计划.md)
-

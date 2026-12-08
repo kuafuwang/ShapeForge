@@ -6,6 +6,33 @@ P2-U 记录已经跑完的经验叠加层配对。题目是 `gemm_silu`、fp16�
 
 这次 gemm_silu/fp16/small、两对、冻结协议下未获增益。不是「经验永远无用」的普遍证明。实验组（加上要验证的改动的一侧）的 `lift_median` 更高，主指标仍然失败，次指标不能改写 `verdict=no_gain`。Plan 3 的这次实验已执行且未通过。Plan 4 未开始。NPU 仍是 simulation-only。
 
+## 先读：这次负结果怎样进入生命周期
+
+> 这是 **2026-11-14 实弹配对** 的历史结果快照（2026-11-26 归档核对），不是当前默认策略，也不是生产发布。当前状态见 [AGENTS.md](../../AGENTS.md)。
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| overlay | 给实验组追加的一段冻结经验文本 | 它是模型输入，**不是硬件证据**；证据来自它引用的真实 run 与本次重新测量 |
+| pair | 同任务、同种子、同协议的一对 control / treatment | 比较 confirmed 差值，避免拿两条无关 run 相减 |
+| δ | 运行前批准的最小有意义增益阈值 | 主指标必须越过它，不能事后调低 |
+| `lift_median` | 各组相对自己 init 的提升中位数 | 次指标，不能推翻 confirmed 配对差 |
+| `no_gain` | 这次冻结协议没有测到足够增益 | 只推出 `adopt_overlay=false`，不证明所有经验永远无效 |
+| 退役 | 不再让过期经验进入新会话 | `stale`/`retired` 会被过滤；本次不采用不等于篡改来源经验状态 |
+
+```mermaid
+flowchart TD
+  frozen["已审核并冻结的 overlay"] --> inject["control 0 份 / treatment 恰好 1 份"]
+  inject --> run["2026-11-14：两对受控实弹搜索"]
+  run --> fresh["四格 fresh confirmation<br/>identity match"]
+  fresh --> metric["主指标：配对 confirmed 差的中位数<br/>-0.14975539813859062"]
+  metric --> verdict["verdict=no_gain<br/>δ=0.01，allowed_regression=0"]
+  verdict --> adopt["adopt_overlay=false<br/>不写成默认经验"]
+  adopt --> retain["保留四格、费用与恢复链证据<br/>publication_allowed=false"]
+  verdict -->|不能被次指标推翻| secondary["lift_median 较高也不算通过"]
+```
+
+生命周期上，这一步是“效果审查后不采用”，不是自动把原始经验标成 `retired`。若以后某条全局经验失效，需另经人审核标记 `stale`/`retired`，让新会话过滤器排除；旧 overlay 和本次 run 仍原样保留，不能靠删历史来“退役”。
+
 验收从 `runs/p2u-experience-overlay-paid-20261114` 的 run 文件重算。`summary.json` 只作为对照，不能单独充当结论。P2-I 到 P2-T 的 manifest 保持原字节。本文不改 P2-S、P2-T 的历史文档。
 
 ## 四格 subject

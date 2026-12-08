@@ -2,6 +2,27 @@
 
 # conv2d small+paper: portfolio-level fresh confirmation
 
+> **Snapshot scope**: this is the P2-K measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md).
+
+## Read first: one tree is confirmed, not two stitched reports
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| portfolio | Dedicated variants, exact selection, and an independent fallback in one candidate tree | Confirms identity and execution paths for the whole tree on small/paper |
+| fresh confirmation | Independently rebuild and remeasure with a fresh seed | Kept separate from search-side results; search best cannot replace it |
+| `DispatchManifest` | A controlled selection list from shapes to variants or fallback | This note reaches only `validated`, not activation |
+| benchmark / golden | Performance measurement versus correctness-only checking | Their fresh wall-clock meanings differ |
+| `1.10` latency gate | A per-tier regression constraint against the baseline | Passing neither proves a stable win over the fastest baseline nor permits publication |
+
+```mermaid
+flowchart TD
+  tree["the same small+paper candidate tree submitted by P2-J"] --> freeze["freeze coverage, source, and task-pack identity"]
+  freeze --> subjects["four independent confirm_subject runs<br/>small/paper × benchmark/golden"]
+  subjects --> manifest["rebuild the validated DispatchManifest"]
+  manifest --> noactive["generation=0, with no active pointer"]
+  manifest --> decision["small still does not stably beat the best baseline<br/>no production publication"]
+```
+
 P2-K confirms the **same** small+paper candidate tree that P2-J submitted, rather than stitching two independent single-kernel reports into a portfolio conclusion. The historical manifests of P2-I and P2-J remain byte-for-byte unchanged.
 
 Frozen identity:

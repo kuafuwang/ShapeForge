@@ -6,6 +6,20 @@
 测量对象是 `varlen_kda / fp16 / mixed` 的 native64 Host Program + Dyn-0 Metal stages。
 这不是 P2 发布结果，也不是 V6 真实规模性能结论。
 
+> 本文所有微秒数、通过计数和比例都是这次小 fixture 的验收快照，不是实时结果或发布速度。当前项目状态见 [AGENTS.md](../../AGENTS.md)。
+
+## 先分清这些时间口径
+
+| 名词 | 本文里的意思 | 读数时不要做什么 |
+| --- | --- | --- |
+| fixture | 为验证机制而固定的小规模输入与执行配置 | 不外推到 V6 规模、其他 shape 或其他算子 |
+| candidate median | 完整候选路径的计时中位数 | 不把 Host 与 Device 再加到它上面，它们不是互斥三段 |
+| Host wall | Host 路径整段墙钟时间，**包含 native Host** | 不与 native Host 相加 |
+| native Host | worker 内 native 调用相关的一段耗时 | 不代表 candidate 端到端时间 |
+| Device | Metal stages 的设备侧诊断时间 | 不用它代替完整 E2E（端到端）发布时间 |
+| `cv` | 计时样本的波动指标，越小越稳定 | 不把低波动当成正确性或发布资格 |
+| 插桩 / 未插桩 | 是否打开 `SF_NATIVE_PROFILE=1` 记录内部分段 | 不用插桩运行替换正式未插桩中位数 |
+
 ## 耗时瀑布：微秒花在哪里
 
 下面三组数字都来自本文后面的测量，画在一起是为了看比例。它们不是把一次调用切成互不重叠的三段。第 1 节的 candidate / Host wall / native Host / Device 来自同三次未插桩 full evaluation 的中位数。C planner 的 0.167 µs 来自另一次 `SF_NATIVE_PROFILE=1` 插桩运行，正式中位数不用那一次。

@@ -4,6 +4,20 @@
 
 `hmz` is a launcher written by someone else, used to drive a programming agent that is already logged in. Search writes kernels only through `hmz exec`, running one `kernel_once`. `--kernel-agent off` refuses to start. Changing the seed and confirmation stay in `taic`. Search no longer sends a separate planning request. `flame_chase` is `hmz`'s own two-agent rotation. This repository's search does not use it.
 
+> This page explains call relationships; it does not authorize a real run. `taic run` / `taic resume` incur paid model calls and may run a GPU. They require separate explicit authorization and a budget.
+
+## Terminology
+
+| Term | One-sentence meaning |
+| --- | --- |
+| `hmz` | The external launcher that starts the agent, applies the permission fence, and records the session. It neither writes kernels nor grades them |
+| `pi` | The coding-agent process started by `hmz`; the actual provider/model call happens here |
+| `kernel_once` | This repository's `hmz` flow: one `assistant` role finishes one kernel and stops |
+| Permission fence | OS isolation limiting what this session can read, write, and connect to. It is not a correctness check |
+| `epic` | The directory and event log for one `hmz` run. It is neither a candidate scorecard nor publication evidence |
+| Committee | A model-scheduling unit in the search process. `first` and `second` currently have one member each; rotation is not done inside `hmz` |
+| `flame_chase` | hmz's own two-agent rotation flow. This repository retains only a protocol label and does not use it to schedule a whole search |
+
 ## What this page is about
 
 - `hmz` is responsible only for **launch and the fence**: it does not write kernels, and it does not grade. Grading is in `taic`.
@@ -15,11 +29,11 @@
 
 ```mermaid
 flowchart LR
-  T["taic 搜索进程<br/>准备 TASK.md、判卷、换种子"] --> E["hmz exec -f kernel_once"]
-  E --> F["权限围栏<br/>可读/可写路径、可连主机"]
-  E --> P["pi --mode rpc<br/>代理会话"]
-  P --> M["模型<br/>provider/model[:effort]"]
-  P --> W["工作目录<br/>读 TASK.md、写交卷文件"]
+  T["taic search process<br/>prepare TASK.md, grade, change seeds"] --> E["hmz exec -f kernel_once"]
+  E --> F["Permission fence<br/>readable/writable paths and allowed hosts"]
+  E --> P["pi --mode rpc<br/>agent session"]
+  P --> M["Model<br/>provider/model[:effort]"]
+  P --> W["Working directory<br/>read TASK.md and write the submission"]
   E --> EP["epic<br/>~/.hmz/epics/.../epic.jsonl"]
 ```
 
@@ -31,18 +45,18 @@ Path A is production search. Path B is reserved for experiment scripts. Search w
 
 ```mermaid
 flowchart LR
-  subgraph A["路径 A · 生产搜索"]
+  subgraph A["Path A: production search"]
     T["taic"] --> H["hmz exec -f kernel_once"]
     H --> P["pi"]
-    P --> W["agent_work<br/>read 与 bash quick"]
-    H --> F["Seatbelt 或 Landlock"]
-    H --> R["JSON 回执"]
+    P --> W["agent_work<br/>read and bash quick"]
+    H --> F["Seatbelt or Landlock"]
+    H --> R["JSON receipt"]
   end
-  subgraph B["路径 B · 实验脚本"]
-    S["实验脚本"] --> L["taic/llm.py"]
-    L --> HTTP["一次 HTTP 流"]
-    HTTP --> N["工具最多 6 轮"]
-    HTTP --> Retry["断流则重发同一份消息"]
+  subgraph B["Path B: experiment script"]
+    S["Experiment script"] --> L["taic/llm.py"]
+    L --> HTTP["One HTTP stream"]
+    HTTP --> N["At most 6 tool turns"]
+    HTTP --> Retry["On a broken stream, resend the same messages"]
   end
 ```
 
@@ -68,17 +82,17 @@ sequenceDiagram
   participant Pi as pi
   participant Work as agent_work
   participant Runs as runs
-  Taic->>Guide: 冻住 device.md、experience.md、msl_reference.md
-  Taic->>Work: 写本场 TASK.md 和种子 kernel.metal
+  Taic->>Guide: Freeze device.md, experience.md, and msl_reference.md
+  Taic->>Work: Write this session's TASK.md and seed kernel.metal
   Taic->>Hmz: hmz exec -f kernel_once --json
-  Hmz->>Pi: 启动会话，套上 Seatbelt 或 Landlock
-  Pi->>Work: 读 TASK.md 和冻住的指导文件
-  Pi->>Work: read，以及 bash 执行任务书里的 quick
-  Pi->>Work: 写交卷文件、NOTES.md、FEEDBACK.md
-  Hmz-->>Taic: JSON 回执：花费、结束原因、工具次数
-  Taic->>Work: 读交卷文件
-  Taic->>Runs: 写入候选和记账事件
-  Note over Runs: 完整对话留在 hmz epic，不进入 runs
+  Hmz->>Pi: Start the session under Seatbelt or Landlock
+  Pi->>Work: Read TASK.md and the frozen guidance
+  Pi->>Work: Use read, and run the task book's quick command with bash
+  Pi->>Work: Write the submission, NOTES.md, and FEEDBACK.md
+  Hmz-->>Taic: JSON receipt: spend, end reason, tool counts
+  Taic->>Work: Read the submission
+  Taic->>Runs: Write the candidate and bookkeeping events
+  Note over Runs: The full conversation stays in the hmz epic, not runs
 ```
 
 Reading down in time:
@@ -102,16 +116,16 @@ One kernel-writing call is:
 
 ```text
 hmz exec -f taic/flows/kernel_once
-    -a assistant=pi/<provider>/<模型>[:effort]
-    -p turn_output_tokens=<这一场的输出 token>
-    -p turn_minutes=<主回合分钟>
-    -p wrap_output_tokens=<收尾回合的输出 token>
-    -p wrap_minutes=<收尾回合分钟>
-    -p submit_name=<交卷文件名>
+    -a assistant=pi/<provider>/<model>[:effort]
+    -p turn_output_tokens=<output tokens for this session>
+    -p turn_minutes=<minutes for the main turn>
+    -p wrap_output_tokens=<output tokens for wrap-up>
+    -p wrap_minutes=<minutes for wrap-up>
+    -p submit_name=<submission filename>
     -p seed_name=kernel.metal
-    -p budget.duration=<整场分钟>m
+    -p budget.duration=<whole-session minutes>m
     --json
-    -- "Read TASK.md in this directory and do it. Write the finished kernel to <交卷文件名>. The search does not read kernel.metal."
+    -- "Read TASK.md in this directory and do it. Write the finished kernel to <submission filename>. The search does not read kernel.metal."
 ```
 
 Parameter points:
@@ -147,7 +161,9 @@ KDA teaching Nsight is the same path. `skills/ncu-report-skill/SKILL.md` says me
 
 | Used | Not used |
 | --- | --- |
-| `hmz exec`, `kernel_once`, local `pi`, the permission fence, the agent session, the epic's four-line summary, the skill directory | Scheduling a whole search with `flame_chase`; using `hmz web` as the search board; Claude, Codex, Kimi Code, litellm; moving Humanize source into this repository |
+| `hmz exec`, `kernel_once`, local `pi`, the permission fence, the agent session, the epic's four-line summary, the skill directory | Scheduling a whole search with `flame_chase`; using `hmz web` as the main search board; using Claude, Codex, or Kimi Code as an agent CLI replacing `pi`, or litellm as the search transport; moving Humanize source into this repository |
+
+**“No Kimi Code CLI” does not mean the second committee has no Kimi model.** The current `taic.toml` sets `first` to `deepseek` / `deepseek-flash` and `second` to `kimi-code` / `k3.1-pro`. Both become `pi/<provider>/<model>` and are still launched by `hmz` through `pi`; no separate Kimi Code CLI is started. An explicit `--model` override follows that run's configuration instead.
 
 `taic/` does not import or call `flame_chase`. The `flame_chase_1` string above is not a call to it. Search is not scheduled with `flame_chase` because the two committees already rotate inside search. What the next session reads is a newly written `TASK.md`: the current kernel, the scorecard, and the previous session's failure feedback. If it scheduled the whole search, timing and seed changes would be handed back to the agent. The session that writes the kernel is not weaker: what takes the field is still `pi`. Grading is more than `flame_chase` does. It does not grade.
 

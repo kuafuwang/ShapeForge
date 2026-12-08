@@ -22,6 +22,28 @@ Date: 2026-10-27
 | It was useful once, so it should be kept forever | The model, compiler, hardware, baseline, and the policy frontier all change | A version fingerprint, re-verification, a removal test, retirement, quarantine, and rollback |
 | More entries make a better library | Noise, conflicts, and token cost also increase | The net benefit of accepting a candidate, the negative-transfer rate, retrieval precision, and maintenance cost |
 
+```mermaid
+flowchart LR
+  A["Raw sources: papers, code, runs, and passages"] --> B["Entry draft: content, scope, version, and evidence pointers"]
+  B --> C{"L0/L1: do source and content pass?"}
+  C -->|No| X["Keep unknown, quarantined, or returned; never active"]
+  C -->|Yes| D["L2: retrieval gold set and context acceptance"]
+  D --> E["L3: same-budget pairs verify net injection benefit"]
+  E --> F["Active: retrievable only inside the declared scope"]
+  F --> G["L4: reverify, narrow, withdraw, or retire after version changes"]
+  G --> B
+```
+
+| Term | One-sentence meaning |
+| --- | --- |
+| RAG | Retrieval-augmented generation: put retrieved material into context; similarity is neither factual correctness nor benefit |
+| Schema | The structural contract of entry fields, types, and required conditions; it does not prove field content is true |
+| Active | An entry has passed admission inside its currently declared scope; it is neither permanent nor an honor label |
+| Quarantine | Keep a suspect entry outside trusted retrieval pending review instead of deleting its history |
+| Gold set | An authoritatively confirmed set of queries and entries that should be returned or excluded, used to accept retrieval |
+| Injection | Actually deliver knowledge into a model input; delivery is neither understanding nor benefit |
+| Scope | The chip, version, operator, shape, and bottleneck range in which an entry applies |
+
 ### 0.2 A five-layer verification model
 
 ![知识库五层验证模型：来源、内容、检索、注入效果与生命周期](assets/kernelwiki-npu/01-five-layer-validation.svg)
@@ -1044,6 +1066,3 @@ This section is a conditional design script: the run, the revision, the measurem
 - What was done now is only read-only research. The KernelWiki validator, the project tests, a model, or a device were not run, so every "a test exists" and "the document claims" cannot be written as "verified and passed this round."
 
 **The final principle: the value of a knowledge base is not how much it remembers. It is whether the correct knowledge can be found in the correct scope, and whether independent evidence can prove it has a net benefit; when it cannot be proved, keeping unknown, narrowing the domain, or stopping is more trustworthy than continuing to expand.**
-
-
-

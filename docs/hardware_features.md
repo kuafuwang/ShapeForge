@@ -85,7 +85,15 @@ Table 3 later in this file is the per-task expectation matrix. An `R` or `r` mea
 | 6 | 一次快照的发现 | 快照会过期，不是当前 benchmark 结果 |
 | 7 | 限制 | 最重要的一条：存在性能验证，因果不能 |
 | 8 | 可选消融（描述，未运行） | 要独占显卡锁，所以没做 |
-| 9 | 接线：反馈进入搜索循环（可选开启） | 默认关，`--hw-feedback` 打开 |
+| 9 | 历史 v1 接线与当前限制 | v1 曾默认关、可用 `--hw-feedback` 打开；当前 v2 启动时直接拒绝 |
+
+| 术语 | 中文意思 | 读本文时的限制 |
+| --- | --- | --- |
+| AIR | Metal 编译器的中间表示文本 | 能看见选了哪些指令，不等于最终机器码或计时 |
+| roofline | 用计算量、字节量和硬件能力画出的性能边界模型 | 是模型边界，不是实测最优，也不证明因果 |
+| ablation / 消融 | 只去掉一个特性，其余条件不变再测 | 才能把一部分变化归给该特性；第 8 节尚未执行 |
+| naive | 同题的简单标量参考核 | 是测量对照，不是厂商库，也不是理论下限 |
+| snapshot | 某个日期、某批 run 的快照 | 后续新 run 不会自动更新本文历史数字 |
 
 Question this answers: can we tell whether the Metal text the model wrote uses the hardware features the paper credits, and the features this Apple GPU actually has?
 

@@ -27,6 +27,33 @@
 
 ---
 
+## What to read here, and what the abbreviations mean
+
+Read the term table and handoff diagram below, then the five-layer split in section 2. The core question is not “who has fewer parameters,” but who owns semantics, resources, scheduling, timing, and evidence.
+
+| Abbreviation or term | One-sentence meaning | Where it is used |
+| --- | --- | --- |
+| ABI | Application binary interface. This article also discusses adjacent contracts for task semantics, memory, delivery, and evidence | It compares boundaries throughout, without flattening five layers into one parameter list |
+| KDA | NVIDIA Kernel Design Agents. The review mainly examines the CUDA call and preparation lifecycle of its public KDA kernels | `prepare/run`, work items, and CUDA Graph |
+| CAKE2 / CANN | CAKE2 means Ascend CANNBot-CAKE; CANN is the Ascend software stack | `TilingData`, `TilingKey`, and native operator projects |
+| Host / Device | Host means CPU-side preparation and scheduling; Device means the actual GPU/NPU computation | It separates who partitions, who computes, and who owns timing |
+| Track | A route for candidate delivery, validation, build, execution, and evidence | ShapeForge's four available Metal Tracks and one `interface_only` version |
+| native64 C99 Host Program | The candidate's native 64-bit C99 scheduler running in a restricted worker today | It replaced historical Wasm and is not an interpreted virtual machine |
+
+> Snapshot note: external mechanisms apply only to the pinned source-review versions at the end; project facts were checked on 2026-11-26. Performance records and protocol states from different dates must not be stitched into a claim about “today.”
+
+```mermaid
+flowchart LR
+  A["Task semantics<br/>what to compute and what is correct"] --> B["External ABI<br/>how work is handed over"]
+  B --> C["Candidate internals<br/>algorithm, partitioning, resources"]
+  B --> D["Independent harness<br/>safety, timing, identity"]
+  C --> E["Build and independent acceptance"]
+  D --> E
+  E --> F{"Contract and evidence pass?"}
+  F -->|"Yes"| G["Keep a reproducible result"]
+  F -->|"No"| H["Reject or retain only a failure record"]
+```
+
 ## 1. Build the most important intuition first
 
 Think of one operator execution as "a restaurant asking an outside cook to make a dish."

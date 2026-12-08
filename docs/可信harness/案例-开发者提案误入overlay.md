@@ -5,6 +5,20 @@
 状态：**路由修复已在 2026-11-03 落地（见 §7）；`experience.md` 里的 b413 裸 bullet 仍在，删除仍留给一次性重签。** 本文是决策证据，不是新计划，也不是对原提案人/评审人的能力评价。
 核对日期：事实链观察于 2026-10-26；2026-11-03 按代码现状补了「历史盘上」与「今天重放」两层，并记下路由修复。未运行测试、模型或 GPU。`route_proposal`、`developer_queue` 与 `inherit_prompt` 已在代码里，不再是零命中的文档概念。
 
+## 路由对照速览
+
+同一个建议可能对开发者有用，却不适合注入写核任务。判断顺序应是“接收者能否在现有权限内执行”先于“内容是否有用”。
+
+```mermaid
+flowchart TD
+  Q["请求：给 tcenv.cli 增加 ab 子命令"] --> OLD["旧路由<br/>useful review 可推动激活"]
+  OLD --> H["历史记录<br/>reviewed_active + experience bullet"]
+  Q --> NEW["2026-11-03 新路由<br/>route_proposal 判定需要改仓库"]
+  NEW --> DQ["developer_queue"]
+  DQ --> Z["新决策零 overlay、零 inherit_prompt<br/>人审后才走 P2"]
+  H -. "保留作证据<br/>不等于今天重放仍激活" .-> Z
+```
+
 ## 1. 事实链
 
 提案：`b4131be13c4750c8`，来源 run

@@ -4,6 +4,20 @@
 
 Status: **staging filter implemented (2026-11-03), human deduplication inventory finished; the full lifecycle is archived.** Do not call a model or a GPU. Implementation and acceptance are in [经验盘点-2026-11-03.md](经验盘点-2026-11-03.md).
 
+## Flow at a glance
+
+**Staging** is the preparation step that copies a long-term experience file into a session. Filtering happens here. The run-level snapshot still keeps the original for audit; “not in the prompt” does not mean “the source was deleted.”
+
+```mermaid
+flowchart TD
+  E["Original experience.md"] --> F["filter_experience_for_prompt"]
+  F --> V{"Confidence: verified<br/>and not a bare harness bullet?"}
+  V -->|"No"| X["Not in staging / SkillIndex / TASK"]
+  V -->|"Yes"| S["Write the session experience copy"]
+  E --> A["Run-level snapshot keeps the original"]
+  P["On-the-spot reported proposal"] -. "plan-06's separate channel" .-> I["inherit_prompt review<br/>no write-back and no upgrade to verified"]
+```
+
 ## Implementation record (2026-11-03)
 
 - Added `taic/experience_prompt.py`: `filter_experience_for_prompt` keeps only the preface and `Confidence: verified` sections, excludes `reported`/`stale`/`retired`/unlabeled sections, and deletes bare `[harness …]` bullets.

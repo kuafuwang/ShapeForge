@@ -4,6 +4,34 @@
 
 状态：2026-10-30 只读调研备忘。本文依据**公众号 PDF、arXiv 原文、EAT 工程源码**，不把公众号转述当论文结论；没有运行模型、GPU/NPU 或 `taic`，没有安装依赖、执行任务或评测。本文是资料调研，**不改变当前 plan 的优先级、授权或代码**。
 
+## 这篇读什么，这些缩写是什么
+
+这篇把 EAT 的“改变团队工作方式”与“真的写出更好 kernel”分开审读：先看机制，再看实验样本和本仓库的信任边界。不要把它读成增加常驻 Agent 的授权。
+
+| 缩写或术语 | 一句话意思 |
+| --- | --- |
+| EAT | Evolving Agent Teams，按失败证据重组角色、协作协议和知识管理的外部系统 |
+| Agent harness | 模型外面的团队配置、工具、执行、状态和反馈系统 |
+| `R / Π / M` | 分别是角色、协作协议、知识管理；三者组成团队配置 `T=(R,Π,M)` |
+| profiling | 性能剖析，用计数器、时间线等证据定位瓶颈，不等于模型自报原因 |
+| provenance | 来源与沿革：一条角色变化或经验由哪轮、哪份报告、哪次测量支持 |
+| clean-room | 限制参考、网络、写入面和可见数据的隔离环境；不是只要目录名叫 cleanroom 就可信 |
+
+> 快照说明：论文与源码调研日期是 2026-10-30；本工程对照中的确认机制已按 2026-11-26 的代码更新。外部实验次数、性能数字和当时不可访问的仓库状态仍保留为历史快照。
+
+```mermaid
+flowchart LR
+  A["上一代输出、失败证据与成本"] --> B["监督者 REFLECT / EVOLVE"]
+  B --> C["生成团队配置<br/>R、Π、M"]
+  C --> D["宿主启动新团队"]
+  D --> E["团队改代码并留下 artifacts"]
+  E --> F["宿主独立 official eval"]
+  F --> A
+  F --> G["验证、成本与演化记录"]
+```
+
+图中的监督者主要生成配置；启动、计时、官方评分和记账由宿主确定性程序完成。
+
 ## 0. 一句话结论
 
 EAT 最有价值的不是“多开几个 Agent”，而是把优化对象拆成：
@@ -171,7 +199,7 @@ MLA decode 上，论文 Table 2：相同 Claude Opus 4.6、相同 $800 模型推
 
 - `verify_iter.py` 在指定 commit 的 worktree 中重跑三次 `eat/eval.sh`；
 - `curve_loop.sh` 在新 best 时调用它；
-- 这是“提交后重测”，不是搜索候选替代确认门；也没有本仓库的 `confirm_top/noise_z/confirm_batches` 语义。
+- 这是“提交后重测”，不是搜索候选替代确认门；也没有本仓库当前 `confirm_subject` 的 fresh 输入、身份核对和安静计时语义。`confirm_top` / `confirm_batches` 已只是遗留字段。
 
 ### 4.3 可核的 harness 优点
 
@@ -201,7 +229,7 @@ MLA decode 上，论文 Table 2：相同 Claude Opus 4.6、相同 $800 模型推
 | --- | --- | --- |
 | 官方 eval 与 Agent 自报分离 | `tcenv` 外层评估、`EvalReport`、自测不进种子 | 已有，保持 |
 | 同一任务内配对测量 | `tcenv/bench.py` 交错候选/基线、median/CV | 已有，不需要新增 A/B |
-| 搜索最优与确认胜者分开 | `confirm_top`、`confirm_batches=3`、`required_gain` | 已有；EAT 的迭代重测不是等价替代 |
+| 搜索最优与确认胜者分开 | 搜索期 `required_gain` 决定换种子；收尾只把当前优胜候选交给一次 `confirm_subject`（搜索种子 `reps=3` → fresh 种子 `reps=15`，再查身份和安静计时）；`confirm_top`、`confirm_batches` 是遗留字段 | 已有；EAT 的迭代重测不是等价替代 |
 | 阶段化任务/技能 | `SessionBrief`、seed report、`taic-tools`、`tcenv profile`（v2 可单跑）；`search.hw_feedback`/`profile_best`/`profile_poor` 在 v2 启动即 `RunStartError` | 已有部分；不必复制完整团队框架 |
 | 跨会话经验 | `NOTES.md`、`FEEDBACK.md`、`experience.md`、plan ledger | 已有记录，但准入和路由仍是缺口 |
 | 停止条件 | `patience`、`max_rounds`、预算、`stop_at_roofline` | 已有；EAT 的“永不接受平台期”不能覆盖它们 |

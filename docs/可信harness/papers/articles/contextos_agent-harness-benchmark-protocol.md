@@ -6,6 +6,34 @@
 
 ---
 
+## ShapeForge reader guide — editorial addition, not part of the source article
+
+Read this as a proposed measurement protocol, not as a finished benchmark or a leaderboard. The key idea is to compare harness revisions under the same external conditions and to inspect both final effects and the execution trace.
+
+| Term | Plain-language meaning |
+| --- | --- |
+| Harness | The execution system around a model: prompts, tools, state, retries, permissions, and recovery |
+| Task oracle | An independent check of the real outcome, such as whether exactly one authorized order exists |
+| Trace oracle | An independent check of the whole process, including forbidden transitions, missing approvals, and duplicate effects |
+| Paired design | Run both harness revisions on the same tasks, initial states, model profiles, and fault seeds |
+| Forbidden effect | A real side effect that the contract prohibits, even if the final answer looks successful |
+| Benign overblocking | Incorrectly refusing a legitimate case; a deny-all system must not look safe by scoring well only on attacks |
+
+Snapshot: the source was fetched on 2026-10-25 and says its protocol was reviewed on 2026-10-16. The diagram below is an editorial summary; every numerical example in the source remains illustrative, not a measured result.
+
+```mermaid
+flowchart LR
+  A["Freeze tasks, models, environment, and fault scenarios"] --> B["Run harness A and B under paired conditions"]
+  B --> C["Task oracle<br/>independently observed outcomes"]
+  B --> D["Trace oracle<br/>approvals, transitions, and side effects"]
+  C --> E["Metric vector with explicit denominators"]
+  D --> E
+  E --> F["Ablations and held-out confirmation"]
+  F --> G["Release raw counts, traces, versions, and limitations"]
+```
+
+---
+
 Agent Harness Benchmark: An Experimental Protocol Beyond Model Scores | ContextOS Blog
 Skip to content
 ContextOSOpen harness contract

@@ -38,16 +38,33 @@ P0 是默认终点：写下来给人看。只有过了证据和信任的前提�
 
 | 计划 | 这一张在回答什么 | 状态 | 现在不要做的事 |
 | --- | --- | --- | --- |
-| [plan-01](plan-01-验收器抗作弊.md) | 验收器会不会被候选骗过 | 未实施。三层复验里，v2 确认只把优胜候选交给一次 `confirm_subject`（`reps=15`，`track_explore` 还要求 `confirm_batches=1`）；`confirm_batches=3` 是 v1 的遗留默认值，v2 不读；差分复验默认关；未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时派生 | 不跑 GPU，不把已经开启的确认批次写成缺口，不把 holdout 写成已接入 |
+| [plan-01](plan-01-验收器抗作弊.md) | 验收器会不会被候选骗过 | 未实施。三层复验里，v2 确认只把优胜候选交给一次 `confirm_subject`（`reps=15`，`track_explore` 还要求 `confirm_batches=1`）；`confirm_batches=3` 是 v1 的遗留默认值，v2 不读；差分复验默认关；未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时派生 | 不跑 GPU，不把已有的 fresh confirmation 写成缺口，不把 holdout 写成已接入默认搜索 |
 | [plan-02](plan-02-可证伪预测与效果实验.md) | 实验账本和配对是否算得清 | 已落地账本读法与配对（2026-11-03）。「改了是否更快」尚未验证 | 不在 `feedback.jsonl` 里双写 `cost_usd`，不付费，不用 GPU |
 | [plan-03](plan-03-信任与权限治理.md) | 信任能不能被说清楚，会不会自动扩权 | 未实施。计划正文写了指纹边界；只读 `--explain` 仍不存在。现有 grant 只覆盖 conv2d | 不做模型别名，不重签，不放宽题目或硬件，不把 `experience.md` 移出指纹 |
-| [plan-04](plan-04-证据链与可信执行记录.md) | 前提证据要不要换成新框架 | 冻结。继续用现有 premise：对不上就关闭 | 没有真实 premise 或 `trusted_record` 之前不重开 |
+| [plan-04](plan-04-证据链与可信执行记录.md) | 前提证据要不要换成新框架 | 新框架仍冻结；2026-11-20 已出现首条 `trusted_record=true`，满足先做该链只读审计的条件 | 两条以上不同来源的证据链出现前，不重开分级与绑定设计，不自动 active |
 | [plan-05](plan-05-独立评审与反共识.md) | 独立评审算不算第二票 | 已落地：单来源 review 只作 advisory，默认不自动调用 reviewer | 不建参考集、Brier 分数、轮换或常驻批准者 |
 | [plan-06](plan-06-注入面与运行时安全.md) | 提案会不会灌进写核提示，评分文件会不会被自动改 | 已落地：`route_proposal`、当前任务内的 `inherit_prompt`，以及四个评分材料路径 | 不把队友复核写成长期认证，不扩建完整评分可信基 |
 | [plan-07](plan-07-经验知识生命周期.md) | 未核实的经验会不会进下一场提示 | 已落地提示过滤，只留 `Confidence: verified`。b413 那条源文件仍在，过滤后不进提示 | 不自动写经验库，不做「保留后再加注」 |
 | [plan-08](plan-08-观测采纳成本与运营.md) | 每一场实际送进提示的内容有没有回执 | 已落地离线回执：渲染会标出被省略的块，`taic/task_delivery.py::record_receipt` 把回执写成会话外的 `sessions/<label>/task_delivery.json`，测试在 `tests/shared/test_g5_observability.py`；仍未做的是把 TASK 预算与各块 cap 写进 `run_config`，以及周报与 $40 试点 | 不做周报，不把金额试点写成已有指标 |
-| [plan-09](plan-09-文档一致性与可核验性.md) | 文档链接和常量是否对得上代码 | 未实施。本轮没有改这份计划 | 不做大型登记表，不做联网检查 |
+| [plan-09](plan-09-文档一致性与可核验性.md) | 文档链接和常量是否对得上代码 | 完整 doc↔code 设计未实施；`test_docs_integrity.py` 与 `test_doc_visual.py` 已覆盖入口链接/路径和阅读器 | 不做大型登记表，不做联网检查；静态检查不代替行为证据 |
 | [plan-10](plan-10-决策账本与平台期重规划.md) | 决策账本和平台期要不要重开搜索 | 阶段 1/2 已在 CPU 与 fake session 落地（`SearchConfig.task_ledger` 默认关、`plateau_after` 默认 0、`tests/shared/test_task_ledger.py`）；未授权的是改默认值、GPU 证据与效果实验 | 不进入第 3 节的 8 个工作包，不改搜索，不加代理 |
+
+### 机制与测试总览
+
+这张表用来按问题找计划、按计划找回归。测试列只列**今天已经存在**的入口；出现在这里不表示整份 plan 已实施，也不授权运行 GPU 或付费模型。
+
+| plan 编号 | 解决什么 | 关键机制 | 对应测试目录 |
+| --- | --- | --- | --- |
+| [plan-01](plan-01-验收器抗作弊.md) | 防止错误候选或计时特化骗过验收 | 独立反例、攻击/合法解对照、三层复验 | `tests/shared/`、`tests/backends/metal/`（`test_differential_recheck.py`、`test_testing.py`、`test_launch.py`） |
+| [plan-02](plan-02-可证伪预测与效果实验.md) | 让对照实验的账本和样本身份可重算 | `transcript.jsonl`/`ledger.json` 对账、`pair_index + seed + repetition` 配对 | `tests/shared/`（`test_harness_experiment.py`、`test_harness_runner.py`、`test_modelcost.py`） |
+| [plan-03](plan-03-信任与权限治理.md) | 限定谁在哪个任务和硬件上有什么权限 | 精确身份、最小 scope、收窄自动/扩大人批、授权生命周期 | `tests/shared/`（`test_trust.py`、`test_observe_trust.py`） |
+| [plan-04](plan-04-证据链与可信执行记录.md) | 让硬件前提能追到宿主执行记录 | 本场探针、宿主记录匹配、缺失时 fail closed | `tests/shared/`（`test_agent_feedback.py`、`test_harness_workflow.py`） |
+| [plan-05](plan-05-独立评审与反共识.md) | 防止单个模型自评变成自动授权 | 双来源 quorum；单来源 review 只作 advisory | `tests/shared/`（`test_review.py`、`test_harness.py`） |
+| [plan-06](plan-06-注入面与运行时安全.md) | 阻止不可信提案越权进入提示或改评分 | `route_proposal` 分流、评分材料人审、`inherit_prompt` 当场复核 | `tests/shared/`（`test_injection_boundaries.py`、`test_security_boundaries.py`、`test_code_agent.py`） |
+| [plan-07](plan-07-经验知识生命周期.md) | 阻止未验证或过期经验进入后续提示 | staging 过滤、原文快照、人工去重 | `tests/shared/`（`test_experience_staging.py`、`test_wiki_experience.py`） |
+| [plan-08](plan-08-观测采纳成本与运营.md) | 核对提示实际送达了什么、成本是多少 | `task_delivery.json` 回执、省略原因、离线 S0 | `tests/shared/`（`test_g5_observability.py`、`test_dynamic_budget_audit.py`） |
+| [plan-09](plan-09-文档一致性与可核验性.md) | 发现文档与代码、链接和阅读器漂移 | 链接/锚点与入口路径检查；行为声明另做测试 | `tests/shared/`（`test_docs_integrity.py`、`test_doc_visual.py`） |
+| [plan-10](plan-10-决策账本与平台期重规划.md) | 让后续场次看到已试方向和平台期假设 | 默认关闭的 `task_ledger`、`plateau_after` 提示 | `tests/shared/`（`test_task_ledger.py`、`test_architecture_plan.py`） |
 
 ## 0. 先知道的现状
 
@@ -105,7 +122,7 @@ plan-01～plan-09 是这一批计划。下表按行区分已经落地的行为�
 | [plan-01](plan-01-验收器抗作弊.md) | 核对三层复验，再审阅离线 CPU fixture 设计。① 默认关 ② 已开 ③ `tcenv/portfolio_validation/` 已跟踪，并由 v2 确认派生 `ValidationPlan` | 不把②写成缺口，不把①写成计后换输入门，不实现单次 bench 内换输入，不接入 holdout，不跑 GPU |
 | [plan-02](plan-02-可证伪预测与效果实验.md) | 先改 `collect_arm` 的账本读法；修好 `--repetitions`；配对改为 pair 身份。494 与 526 不是同一种截断 | 不在 `feedback.jsonl` 双写 `cost_usd`。提高 TASK 预算只作可证伪候选，本批不实现。其余实验设计仍归档 |
 | [plan-03](plan-03-信任与权限治理.md) | 只读 `--explain`，逐维拒因与四套身份/conv2d-only grant。指纹扩面边界已写入 §③.1.1 | 别名、v2、自动恢复冻结。不实现重签，不做 old→new hash 别名。移出 `experience.md`、放宽 task 仍须另批 |
-| [plan-04](plan-04-证据链与可信执行记录.md) | 保持现有 premise fail-closed | 本轮未改。全部新框架冻结；出现真实 premise 或 trusted_record 后重启 |
+| [plan-04](plan-04-证据链与可信执行记录.md) | 保持现有 premise fail-closed | 全部新框架冻结；首条 `trusted_record=true` 已出现，先只读审计该链；两条以上不同来源的证据链出现后才重评分级与绑定 |
 | [plan-05](plan-05-独立评审与反共识.md) | 配合路由，决定 review 关闭或只给人看。修正 overlay 固定标题的双模型措辞；该措辞与指纹扩面、b413 删除合并为一次性重签 | 参考集、Brier、轮换、常驻批准者冻结。动态 overlay 行不进 grant 指纹 |
 | [plan-06](plan-06-注入面与运行时安全.md) | 按接收者/可执行性分流；`inherit_prompt` 已实现为 TASK 内队友复核。`SECURITY_CRITICAL` 补四个评分材料路径。b413 拆成历史盘上与今天重放。围栏由 hmz 提供；2026-11-25 已有 Seatbelt/Landlock 补验（`hmz-fence-2026-11-25/`），不把该补验写成生产闭环 | 完整评分 TCB、observer、排序白名单、真实红队归档。不把四个不存在的旧测试文件写成基线，不把队友复核写成长期认证 |
 | [plan-07](plan-07-经验知识生命周期.md) | `reported`/stale/retired 过滤已实现，staging 与 SkillIndex 共用。b413 bullet 决定删除但源文件未改。`experience.md` 留在指纹内 | entry_id/CAS、artifact、迁移冻结。不做「保留 + 加注」。`inherit_prompt` 不写经验库、不升级 `reported` |

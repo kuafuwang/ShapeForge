@@ -10,6 +10,21 @@
 
 **当前状态（2026-11-21）**：H0 已完成，见 [H0 数据盘点与口径冻结](harness-scorecard-H0-2026-11-21.md) 和 [当次 inventory](harness-scorecard-inventory-2026-11-21.json)。H1/H2 已完成只读实现与自然 run 基线，见 [H1/H2 四张表与基线](harness-scorecard-H1-H2-2026-11-21.md) 和 [计分卡快照](harness-scorecard-2026-11-21.json)；`publication_allowed=false`，自然 run 前后差异不是因果。H3 的唯一已登记测量候选已在用户授权后完成：16 vs 64 轮、两对固定 SHA、AB/BA 共 8 cell，结论 `inconclusive`、`adopt_protocol=false`，见 [H3 结果](h3-measurement-window-result-2026-11-22.json)。没有其他 H3 候选或 speedup 效果实验被启动。
 
+## 计分流程速览
+
+H0–H3 是四个连续阶段：先冻结统计口径，再实现只读表，再描述自然运行的基线，最后才考虑另行授权的受控实验。**run root** 是一场独立运行的根目录；**cohort** 是它的分组，例如自然运行或受控实验。
+
+```mermaid
+flowchart LR
+  R["runs/ 原始文件<br/>targets/ 当前授权"] --> H0["H0：识别 run root<br/>冻结 cohort、分母与缺失规则"]
+  H0 --> H1["H1：生成四张只读表<br/>不重写历史 run"]
+  H1 --> H2["H2：描述自然 run 基线<br/>关联不等于因果"]
+  H2 --> Q{"确有值得测的候选？"}
+  Q -->|"没有"| N["停止或补自然观测<br/>不为了出数凑实验"]
+  Q -->|"有"| H3["H3：另行授权的受控实验<br/>本计划本身不授权"]
+  H1 --> M["缺失写 null / unavailable<br/>speedup 不跨任务求平均"]
+```
+
 ## 非目标
 
 - 不用 conv2d 或任何单一算子的结果代表 harness 收益。

@@ -2,6 +2,29 @@
 
 # conv2d small: single-stage F(4×4) MMA and the headroom decision
 
+> **Snapshot scope**: this is the P2-J measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md).
+
+## Read first: why a single stage was chosen
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| `F(4×4)` | One Winograd convolution-transform configuration | A candidate algorithm that reduces multiplies on a small group of outputs |
+| MMA | A matrix multiply-accumulate instruction, here `simdgroup_float8x8` | Uses the matrix unit instead of per-thread scalar computation |
+| headroom | Room still available under the baseline and launch-floor constraints | Chooses the single-stage route first; not a guaranteed speedup |
+| launch floor | The time lower bound from launching one or two stages | The two-stage floor already crosses the 1.10 latency gate |
+| fresh | An independent remeasurement with a fresh seed | Reported separately from the search-side 3.4349 µs |
+| `1.10` latency gate | The regression constraint `candidate / baseline <= 1.10` | Passing neither beats the best baseline nor permits publication |
+
+```mermaid
+flowchart TD
+  base["small fastest baseline: MLX 3.1786 µs"] --> gate["1.10 gate at about 3.4964 µs"]
+  gate --> floor["measure the launch floor first"]
+  floor --> two["two stages without fill: 6.1287 µs<br/>stop the global-U route"]
+  floor --> one["one stage without fill: 1.6904 µs<br/>continue implementation and tuning"]
+  one --> fresh["final fresh: 3.2373 µs<br/>identity match"]
+  fresh --> limit["passes the 1.10 gate but does not beat the best baseline<br/>no production publication"]
+```
+
 This note records the small-only variant from P2-J. The P2-I candidate tree, documents, and 71-file manifest stay unchanged. The new candidate tree is `tests/support/golden/metal/conv2d_small_mma/`. It contains MMA variants with exact guards for small and paper, plus an independent general fallback.
 
 ## Measure the launch floor before writing a large kernel

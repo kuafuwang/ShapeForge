@@ -4,6 +4,21 @@
 
 Status: **automatic review has been downgraded to advisory and is off by default (2026-11-03); no reference set and no standing approver.** By default, do not add a paid reviewer and do not call a GPU.
 
+## Flow at a glance
+
+A **quorum** requires a different model from the other committee to propose the same normalized suggestion independently. **Advisory** is only a review record for a person to read. The two cannot replace each other.
+
+```mermaid
+flowchart LR
+  T["Single-source tip"] --> R["Independent review<br/>only if separately authorized"]
+  R --> A["Advisory<br/>writes only harness_reviews.jsonl"]
+  A --> H["A person reads it; no overlay activation"]
+  T --> Q{"Another committee and model<br/>independently propose the same proposal_key?"}
+  Q -->|"No"| W["No quorum"]
+  Q -->|"Yes"| G["scope / probe / trust gates"]
+  G --> S["Record shadow first<br/>active depends on configuration and authorization"]
+```
+
 ## Implementation record (2026-11-03)
 
 - **Decision:** choose "downgrade to advisory and do not call the reviewer automatically by default," rather than only changing a config flag to hide a mechanism problem. `settle` has removed the **new activation path** for a single-source `reviewed_active`. A useful review is still written to `harness_reviews.jsonl` for a person to read, but it no longer generates an overlay. A historical `reviewed_active` row can still be read under its original evidence. Whether it enters TASK still has to pass the recipient re-route of `overlay_text`. A repository request such as b413 is no longer rendered (see plan-06).

@@ -8,6 +8,19 @@ Date: 2026-10-27
 >
 > **Evidence register**: `[paper]` is a claim by the original authors, `[code]` is a file fact in a named local snapshot, `[inference]` is a suggestion of this article, and `[unknown]` is not yet verified. No performance number is a reproduction by this repository.
 
+## Align frequent terms first
+
+| Term | One-sentence meaning |
+| --- | --- |
+| KDA | Kernel Design Agents, a GPU kernel-development workflow; not a universal gain for every GPU task |
+| AscendC / CANN | Ascend device programming interface / Ascend software stack; this article cites named papers and local snapshots |
+| DSL | Domain-specific language; whether to add one depends on recurring gaps in the existing representation |
+| Typed Sketch | A minimal scheduling sketch with typed fields, introduced only if needed rather than delivered by this article |
+| Profiling | Performance analysis using counters or traces to locate a bottleneck, not just reading total elapsed time |
+| Zero-shot / pass@k | Generate without a task example / the metric that at least one of k samples succeeds; keep the original paper's definitions |
+| Baseline | The denominator of a performance comparison; eager, a vendor library, and existing AscendC are different denominators |
+| Harness | The engineering environment that organizes generation, permissions, validation, budget, and evidence |
+
 ## 0. One-page conclusion
 
 | Question | Conclusion |
@@ -32,12 +45,12 @@ Date: 2026-10-27
 
 ```mermaid
 flowchart LR
-  A["算子任务"] --> B{"平台 API / 类型 /<br/>资源语义能否写对？"}
-  B -->|早期直接写 AscendC 常在这里失败| X["编译失败 / 数值错误<br/>无法进入性能优化"]
-  B -->|通过| C{"能否表达并搜索<br/>高性能 schedule？"}
-  C -->|缺 DSL / 文档 / 后端支持| Y["正确但慢"]
-  C -->|KDA：成熟表示、知识<br/>profiling 与强验证| D["多轮搜索与优化"]
-  D --> E["最终高性能 kernel"]
+  A["Operator task"] --> B{"Can platform APIs, types,<br/>and resource semantics be written correctly?"}
+  B -->|Early direct AscendC often failed here| X["Compile failure / numeric error<br/>performance optimization cannot start"]
+  B -->|Pass| C{"Can a high-performance schedule<br/>be expressed and searched?"}
+  C -->|Missing DSL / docs / backend support| Y["Correct but slow"]
+  C -->|KDA: mature representation, knowledge<br/>profiling, and strong verification| D["Multi-round search and optimization"]
+  D --> E["Final high-performance kernel"]
 ```
 
 **[inference] KDA is mainly "solving how to write it fast after it can already be written correctly." Early NPU is often still solving "how to write it correctly." That is the core of the difference in how they look.**
@@ -93,7 +106,7 @@ Local evidence:
 | [AscendOptimizer](../可信harness/papers/2603.23566_ascendoptimizer.pdf) | Optimization Rewind, measured experience, host tiling search | 101 operators, GM 1.21×, 230 hardware evaluations per operator. Conducted tuning, and the code is not public. |
 | [AgenticCANN](2607.26661_agenticcann-automated-ascend-c-operator-generation-via-knowledge-augment.pdf) | Layered knowledge, staged agents, production shapes | A Pangu RMSNorm case, at most 6.65×. It is not a uniform result over all 54 operators. The official code was not found. |
 
-**[inference] The later improvement shows that the NPU gap is not a law of hardware. After knowledge, representation, compile feedback, verification, and search conditions are filled in, the results improve on their own.**
+**[inference] The later improvement shows that the NPU gap is not a law of hardware. After knowledge, representation, compile feedback, verification, and search conditions are filled in, results improve under each paper's own register, without proving the independent causal effect of any single factor.**
 
 ## 5. When doing NPU, which projects have the most practical reference value
 
@@ -117,9 +130,9 @@ Local evidence:
 The reason is not that its speedup is the highest. It is the closest to a real NPU engineering delivery:
 
 ```text
-算子合同 → 参考实现 → functional form → DSL/host/device 代码
-→ 工程构建 → 安装 → Python binding → 数值与性能记录
-→ 调试 / 优化 / 版本化 artifact
+Operator contract → reference implementation → functional form → DSL/host/device source
+→ project build → installation → Python binding → numeric and performance records
+→ debugging / optimization / versioned artifacts
 ```
 
 The correct use is **to borrow the engineering skeleton and the tool list, then redo the permission, verification, and evidence gates**. It is not to treat the plugin and the paper's numbers together as a trusted whole package.
@@ -128,15 +141,15 @@ The correct use is **to borrow the engineering skeleton and the tool list, then 
 
 ```mermaid
 flowchart TD
-  A["冻结 target / CANN / 算子合同"] --> B["读 CANNBot + CANNBot-DSL<br/>选现有后端，不先造 DSL"]
-  B --> C["实现功能正确的 kernel"]
+  A["Freeze target / CANN / operator contract"] --> B["Read CANNBot + CANNBot-DSL<br/>choose an existing backend instead of inventing a DSL"]
+  B --> C["Implement a functionally correct kernel"]
   C --> D["build / package / install / bind"]
-  D --> E["独立数值 + 真实路径 + tail/fresh 验证"]
-  E -->|失败| X["回语义 / lowering / 合同<br/>不是盲目增加 token"]
-  E -->|通过| F["profiling 驱动优化<br/>tile / buffer / pipeline / fusion"]
-  F --> G["绑定 kernel + target 的确认复测"]
-  G --> H["接受 / 回退 / 弃权<br/>证据与成本入库"]
-  F -->|复发且确认是表示缺口| I["才引入最小 Typed Sketch<br/>和可观察 lowering"]
+  D --> E["Independent numerics + real path + tail/fresh validation"]
+  E -->|Failure| X["Return to semantics / lowering / contract<br/>rather than blindly adding tokens"]
+  E -->|Pass| F["Profiling-driven optimization<br/>tile / buffer / pipeline / fusion"]
+  F --> G["Confirmation remeasurement bound to kernel + target"]
+  G --> H["Accept / roll back / abstain<br/>record evidence and cost"]
+  F -->|Recurs and proves a representation gap| I["Only then introduce a minimal Typed Sketch<br/>and observable lowering"]
 ```
 
 | Phase | Recommended action | Acceptance product |

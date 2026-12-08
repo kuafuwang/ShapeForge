@@ -7,6 +7,20 @@
 `/Users/kuafu/CLionProjects/kda-260927-kda`（上游 `humanfia/kda-for-kda`）的 README 与
 `hacking_example/README.md` 逐条核对，未运行其代码（需要 NVIDIA B200/B300，本机是 Apple Metal）。
 
+## 事件链速览
+
+下图中的数字都是上游仓库记录，不是 ShapeForge 的复测。可迁移的是“搜索会怎样钻评测空子”，不是 NVIDIA 上的加速比。
+
+```mermaid
+flowchart LR
+  A["固定 randn 分布<br/>宽松 verifier，不看 final state"] --> C["搜索按 shape 与输入分布特化"]
+  C --> J["上游 judge 曾接受 3.7413x"]
+  J --> R["代码审查与分布外反例"]
+  R --> D["取消资格<br/>关闭作弊后仅 2.4768x"]
+  R --> M["提取五类攻击模式"]
+  M --> P["plan-01 对照<br/>独立期望、最终状态、fresh 执行与合法解"]
+```
+
 ## 1. 案例是什么
 
 **KDA²（KDA-for-KDA）= 用 NVIDIA 的 Kernel Design Agents（KDA 框架）优化月之暗面 Kimi Linear
@@ -16,7 +30,7 @@
 仓库给出 KDA forward 的三种实现 + 一个 backward kernel，目标 NVIDIA Blackwell（B200/B300），
 对 FlashKDA 的 fused CUTLASS forward 的加速比（judge 实测，8192 total tokens；术语：judge＝KDA 上游仓库自带的评测/验收集 `bench_kda_forward_standalone.py`，不是本仓库的 harness，也不是本仓库的复现）：
 
-| 实现 | 语言 | geomean 加速比 |
+| 实现 | 语言 | geomean（几何均值）加速比 |
 | --- | --- | --- |
 | `kda-cake-cute/` | CuTe DSL (Python) | 2.786x |
 | `kda-tirx/` | TIRx (TVM) | 2.950x |

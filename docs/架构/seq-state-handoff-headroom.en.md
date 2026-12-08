@@ -2,6 +2,33 @@
 
 # Cost and boundary of causal state handoff across stages (SEQ)
 
+> **Snapshot scope**: this is the P2-Q measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md).
+
+## Read first: what SEQ means here
+
+**SEQ** is this note's class name for causally ordered state passed across stages, not a new `ScratchSpec` type. After one piece finishes, the next piece must receive the state it handed off; their order cannot be swapped.
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| stage | One ordered phase of a candidate execution | Stages are ordered by serial encoding and barriers |
+| piece | One segment cut from a recurrence chain | This note compares three segments with one |
+| handoff | Write the previous segment's state, then read it in the next segment | Adds traffic, initialization, and scheduling |
+| barrier | A memory-ordering barrier between phases | Provides ordering, not parallelism |
+| workspace | A named work tensor declared by the OpSpec task contract | `handoff_states` remains here |
+| scratch | A device temporary buffer declared by the candidate | Changing buffer ownership does not remove the existing costs |
+| headroom | Cost room that could still be recovered | This note finds that adding scratch cannot recover it |
+
+```mermaid
+flowchart LR
+  p0["piece 0<br/>read initial_state"] --> h0["write handoff state"]
+  h0 --> b0["serial encoder + buffer barrier"]
+  b0 --> p1["piece 1<br/>read the previous state"]
+  p1 --> h1["write the next handoff state"]
+  h1 --> b1["serial encoder + buffer barrier"]
+  b1 --> p2["piece 2<br/>write final_state"]
+  p2 --> serial["pieces run sequentially without overlap<br/>splitting the chain adds no concurrency"]
+```
+
 This document answers the Plan 2C question: **when must causally ordered state be handed across stages, is the existing protocol safe, and is the handoff write/read plus scheduling cost actually worth paying.** Conclusion first: the existing SEQ protocol is safe, and the write-back and state checks are sufficient. Under the allowed synchronization model (serial encoder + buffer barrier), splitting a chain **does not add concurrency**, so its cost is pure expenditure. `handoff_states` stays in the OpSpec workspace. **This phase does not add a ScratchSpec**, and it does not change any ABI.
 
 The evidence package has left the working tree. Files that tests still parse are in `tests/support/golden/shared/acceptance-epochs/fixtures/p2q`. The restore command for the whole package is `git checkout 8b648df70cda1d46e725fc0c19f03f31103e2880 -- tests/support/golden/shared/shape-portfolio-阶段验收/P2-Q`. Every number was measured on this Apple M4 Max. `publication_allowed=false`. This is not a speedup publication.

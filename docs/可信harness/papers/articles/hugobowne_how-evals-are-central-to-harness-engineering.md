@@ -6,6 +6,35 @@
 
 ---
 
+## ShapeForge reader guide — editorial addition, not part of the source article
+
+The article argues that evaluation is the feedback mechanism for harness design. Read it as practitioner guidance: its recommendations are not independent measurements from this repository, and a model-based judge still needs validation against human labels.
+
+| Term | Plain-language meaning |
+| --- | --- |
+| Eval | A repeatable check of whether behavior matches an explicit expectation |
+| Harness eval | A check of the system around the model, rather than a generic score for the model alone |
+| Trace | The sequence of context, actions, tool results, recovery, and final state in one run |
+| Error analysis | Reading real traces to name recurring failures before choosing metrics |
+| LLM judge | Another model used to grade behavior; it is another fallible component until validated against human labels |
+| Regression case | A previously fixed failure kept in the evaluation suite so a later harness change cannot silently reintroduce it |
+| Criteria drift | The grading criteria themselves change as people inspect behavior and better understand the task |
+
+Snapshot: the source was fetched on 2026-10-25 and is dated 2026-09-01. The diagram below is an editorial summary of the article's proposed loop, not evidence that the loop improves ShapeForge.
+
+```mermaid
+flowchart LR
+  A["Observed agent behavior"] --> B["Read traces"]
+  B --> C["Label failure modes with domain review"]
+  C --> D["Build targeted evals and validate judges"]
+  D --> E["Make one bounded harness change"]
+  E --> F["Run outcome and regression checks"]
+  F --> A
+  F --> G["Keep raw outcomes, costs, and criteria versions"]
+```
+
+---
+
 How Evals Are Central To Harness Engineering
 ## Vanishing Gradients
 SubscribeSign in

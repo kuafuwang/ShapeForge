@@ -6,6 +6,33 @@ P2-U records the experience-overlay pairing that has already been run. The task 
 
 Under this gemm_silu/fp16/small, two-pair, frozen protocol, there was no gain. This is not a general proof that "experience is never useful." The treatment group (the side with the change under test) has a higher `lift_median`. The primary metric still failed. A secondary metric cannot rewrite `verdict=no_gain`. This Plan 3 experiment has been executed and did not pass. Plan 4 has not started. The NPU is still simulation-only.
 
+## Read first: how this negative result enters the lifecycle
+
+> This is the historical result snapshot of the **2026-11-14 live pairing**, checked against the archive on 2026-11-26. It is neither the current default policy nor a production publication. For current status see [AGENTS.md](../../AGENTS.md).
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| overlay | Frozen experience text appended to the treatment group | It is model input, **not hardware evidence**; evidence comes from the real runs it cites and from this remeasurement |
+| pair | One control / treatment pair with the same task, seed, and protocol | Compares confirmed differences rather than subtracting unrelated runs |
+| δ | The minimum meaningful gain approved before the run | The primary metric must cross it; it cannot be lowered afterward |
+| `lift_median` | Median improvement of each group relative to its own init | A secondary metric that cannot overturn the paired confirmed difference |
+| `no_gain` | No sufficient gain was measured under this frozen protocol | Implies only `adopt_overlay=false`, not that every lesson is always useless |
+| retirement | Stop an obsolete lesson from entering new sessions | `stale`/`retired` entries are filtered; rejecting this overlay does not rewrite the source lesson's state |
+
+```mermaid
+flowchart TD
+  frozen["reviewed and frozen overlay"] --> inject["control 0 copies / treatment exactly 1"]
+  inject --> run["2026-11-14: two controlled live pairs"]
+  run --> fresh["four fresh confirmations<br/>identity match"]
+  fresh --> metric["primary metric: median paired confirmed difference<br/>-0.14975539813859062"]
+  metric --> verdict["verdict=no_gain<br/>δ=0.01, allowed_regression=0"]
+  verdict --> adopt["adopt_overlay=false<br/>do not install as default experience"]
+  adopt --> retain["retain cell, cost, and recovery-chain evidence<br/>publication_allowed=false"]
+  verdict -->|a secondary metric cannot overturn it| secondary["a higher lift_median still does not pass"]
+```
+
+In the lifecycle this is “reviewed for effect and not adopted,” not automatic `retired` status for the original lesson. If a global lesson later becomes obsolete, human review marks it `stale`/`retired` so the new-session filter excludes it. The old overlay and this run remain unchanged; deleting history is not retirement.
+
 Acceptance is recomputed from the run files in `runs/p2u-experience-overlay-paid-20261114`. `summary.json` is only a cross-check. It cannot stand as the conclusion by itself. The P2-I through P2-T manifests keep their original bytes. This document does not change the historical documents of P2-S or P2-T.
 
 ## Four-cell subject

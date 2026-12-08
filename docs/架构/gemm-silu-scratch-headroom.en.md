@@ -2,6 +2,32 @@
 
 # gemm_silu: stop conclusion for REG fusion versus global scratch
 
+> **Snapshot scope**: this is the P2-O measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md); for performance semantics see [评测.md](评测.md).
+
+## Read first: why using scratch is not inherently better
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| `REG` | Apply SiLU directly on the register fragments after GEMM accumulation | The single-stage route retained |
+| `GLOBAL` | Write an fp32 global intermediate, then read it back and activate in a second kernel | The two-stage route rejected by floor and traffic analysis |
+| headroom | Time that could theoretically still be recovered relative to a bound | Not a guaranteed gain and not a ban on studying a different algorithm |
+| probe | An incomplete diagnostic kernel for a local cost such as launch or data movement | `not_a_candidate=true`; not correctness or candidate-performance evidence |
+| roofline | A model that estimates a performance boundary from work and hardware capability | This note considers compute, memory, and launch floors together |
+| fresh | The independent confirmation side using a newly derived seed | Prevents a search-time best from standing in for remeasurement |
+
+```mermaid
+flowchart TD
+  task["C = silu(A @ B)"] --> reg["REG: activate on accumulator fragments"]
+  task --> glob["GLOBAL: write and read fp32 scratch"]
+  reg --> compare["compare full cost"]
+  glob --> compare
+  compare --> small["small: the two-stage launch floor is already higher"]
+  compare --> paper["paper: required stage-2 traffic exceeds the fusion saving"]
+  small --> stop["stop GLOBAL implementation and keep REG"]
+  paper --> stop
+  stop --> boundary["the negative result covers only this snapshot's algorithms and shapes"]
+```
+
 P2-O answers one question: should the multiply-add and the activation intermediate of `C = silu(A @ B)` stay in registers/fragments, or be written to a global fp32 scratch and, after a barrier, read back and activated by a second kernel? This stage measured the full cost on real Metal. The conclusion is **keep REG**. The GLOBAL two-stage path has no compensable compute saving. On small it cannot even clear the two-stage launch floor. On paper, the required traffic of stage 2 alone exceeds the whole fusion cost by more than an order of magnitude. Therefore no GLOBAL candidate was implemented, and no known-slower kernel was written in order to use `ScratchSpec`.
 
 `publication_allowed=false`. Every microsecond number below is evidence from this stage, not a production speedup publication.
@@ -94,7 +120,7 @@ The fully serialized `8*M*N / peak` number is kept as a reference estimate (pape
 | `small` | 1.8252 µs | 0.8752 µs | 8.7713 µs | **8.7713 µs** | 11.7960 µs | **4.806×** | 6.463× |
 | `paper` | 1160.868 µs | 52.9730 µs | 9.9254 µs | **1211.4809 µs** | 1240.6939 µs | **1.0436×** | 1.0688× |
 
-`paper`'s conservative lower bound is `REG + 52.97 µs − 2.36 µs fusion cost = 50.61 µs`, that is 1.0436×. If no credit is given for the fusion cost, it is 1.0456×. If credit is given by the independent flop lower bound of 1.42 µs, it is 1.0444×. The producer write and texture inefficiency were not treated as necessary conditions. The measured texture-probe extrapolation of 1240.69 µs (1.0688×) is higher than this lower bound, which matches the expectation. `small`'s conservative lower bound is the two-stage floor itself, already 4.8 times REG. The probe extrapolation of 11.7960 µs is above the floor of 8.7713 µs. Both are far above REG, so the conclusion is not held up by extrapolation.
+`paper`'s conservative lower bound adds `52.97 µs − 2.36 µs fusion cost = 50.61 µs` to REG, so the total floor is `1160.868 + 50.61 = 1211.4809 µs`, that is 1.0436×. If no credit is given for the fusion cost, it is 1.0456×. If credit is given by the independent flop lower bound of 1.42 µs, it is 1.0444×. The producer write and texture inefficiency were not treated as necessary conditions. The measured texture-probe extrapolation of 1240.69 µs (1.0688×) is higher than this lower bound, which matches the expectation. `small`'s conservative lower bound is the two-stage floor itself, already 4.8 times REG. The probe extrapolation of 11.7960 µs is above the floor of 8.7713 µs. Both are far above REG, so the conclusion is not held up by extrapolation.
 
 Both tiers satisfy `global_would_win=false`. The full derivation, every level of the numbers, and the stop reason are in [`evidence/decision.json`](../../tests/support/golden/shared/acceptance-epochs/fixtures/p2o/evidence/decision.json), computed by the recording script from the fresh subject, the control, and the probe, and recomputed field by field by the verifier.
 

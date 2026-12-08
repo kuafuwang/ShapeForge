@@ -4,6 +4,36 @@
 
 Date: 2026-11-17
 
+> **Snapshot note**: this is the original incident record of 2026-11-17. The added guide does not modify historical numbers; the contradiction around “about 10 minutes” is handled separately in the 2026-11-26 recheck.
+
+## Guide: from a GPU page fault to a frozen desktop
+
+| Term | One-sentence meaning |
+| --- | --- |
+| BIF0 page fault | A page-access error reported by the GPU bus interface; the key field in this record is a read of `0x0` |
+| GPU reset | The driver/hardware resets the GPU to recover from a fault; it affects the shared display path and does not itself prove permanent hardware damage |
+| WindowServer | The macOS process responsible for desktop composition and display; watchdog termination appears as graphical-interface failure |
+| Spindump | Samples of thread call stacks over a period, used to locate where a thread is stuck |
+| CDM Kill timeout | A separate fault class in which a compute queue does not finish on time, booked separately from a BIF0 page fault |
+| Metal validation layer | A debugging facility that helps detect Metal API misuse, not the whole guarantee of real-device safety. The original §5's absolute promise that it “will not crash the GPU” is **unverified**; concurrency, time-limit, and stop-after-fault rules still apply |
+
+```mermaid
+flowchart LR
+  A["Python submits a candidate kernel"] --> B["The GPU reads 0x0 and reports a BIF0 page fault"]
+  B --> C["GPU hardware reset"]
+  C --> D["The WindowServer main thread blocks on the GPU submit path"]
+  D --> E["No watchdog check-in for 80 seconds"]
+  E --> F["WindowServer is killed and the desktop freezes"]
+  G["20-way concurrency and immediate reruns"] -. "amplify exposure; not the sole proven root cause" .-> C
+```
+
+| Time | How to read it in this guide | Where the detailed evidence sits |
+| --- | --- | --- |
+| 10:03:41 through 14:29:54 | Five GPU faults were recorded that day, rather than one sudden final event | The fault table in §1 and GPU-event fields in §2.3 |
+| 14:45:11 / 14:45:21 | WindowServer watchdog timeouts | Watchdog records in §2.1 |
+| 14:45:51 | WindowServer crash record, and also the last disk-write anchor | §2 and the 11-26 timeline recheck |
+| 14:48 | A reboot was already recorded; “about 10 minutes” can no longer be treated as a reliable observation | The 11-26 timeline recheck |
+
 > Timeline recheck (2026-11-26): [gpu_bif0_freeze-timeline-20261126.md](gpu_bif0_freeze-timeline-20261126.md). The original sentences "waited about 10 minutes" and "restarted at 14:48" cannot both hold. The recheck changes only the reading of that sentence. The causal chain and the handling conclusion are unchanged.
 
 ## 1. Symptom

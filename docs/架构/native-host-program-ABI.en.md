@@ -22,6 +22,20 @@ CPU/protocol/negative cases are **128 passed**. The Host wall median of three in
 the Wasm/first native comparison are in `docs/架构/native-host-program-数据流耗时报告.md`. That result covers only the current
 small fixture. It is not a speedup publication. The correctness gate of the V6 six tiers is `tests/backends/metal/test_varlen_v6_chunked_gpu.py`. The multiple boundary is in `AGENTS.md`. P2-F's F.md left the working tree with the P2 package. The restore command is `git checkout 8b648df70cda1d46e725fc0c19f03f31103e2880 -- tests/support/golden/shared/shape-portfolio-阶段验收/P2`.
 
+> The pass counts and microseconds in this page are snapshots of that acceptance run, not a live test report or a general performance promise. For current task-pack closure and prompt identity, see [live_anchors.json](../../tests/support/live_anchors.json).
+
+## Terminology
+
+| Term | One-sentence meaning |
+| --- | --- |
+| ABI (application binary interface) | The structs, fields, symbols, and call rules that both sides of the C boundary must follow; it is not the candidate algorithm |
+| Host Program | The candidate's `host/tiling.c`, which derives scheduling and valid workspace contents from this call's inputs |
+| native64 | Native 64-bit code compiled and executed on the worker's host; neither Wasm nor a statement about NPU bit width |
+| Bounded worker | A separate worker process with time, resource, and permission limits; candidate native code can be loaded and executed only here |
+| Guard band | Reserved memory around a buffer, filled with known sentinel bytes to expose out-of-bounds writes |
+| Valid span | The `offset + count` element range actually published by the candidate. Only this range is committed; it is not the whole workspace capacity |
+| Resolved scalar | A scalar determined by this call's real inputs or shape. The actual value is read back through the ABI and entered into evidence |
+
 ## Architecture and the trust boundary
 
 The control process receives only structured results: digests, spans, errors, and timings. Compilation, loading, and execution of the candidate `.dylib` all happen inside the bounded v2 worker. The control process does not `dlopen`, and it does not receive a native pointer. The `.dylib` does not enter `ArtifactBundle.entries`.
@@ -32,19 +46,19 @@ After a return of 0, the worker checks the pointers, capacity, `elem_nbytes`, sh
 
 ```mermaid
 flowchart TB
-  ctrl["控制进程<br/>只交换结构化 JSON<br/>不 dlopen，不持有指针"]
+  ctrl["Control process<br/>structured JSON only<br/>no dlopen and no native pointers"]
   worker["bounded v2 worker"]
-  clang["系统 Clang<br/>host_contract.h + host/tiling.c<br/>编成 worker 本地 .dylib"]
-  invoke["sf_native_invoke<br/>C 内部传入 inputs, shapes, target, workspaces, resolved"]
-  layout["结构体布局由 C 编译器决定<br/>Python 只用生成的 accessor"]
-  gate{"返回值是 0<br/>且 guard、span、只读输入、<br/>指针与形状仍与调用前一致?"}
-  drop["丢弃全部 span 与 resolved scalar<br/>真实 Metal buffer 保持原字节"]
-  metal["复制有效 span<br/>编码 Metal CommandBuffer"]
+  clang["System Clang<br/>host_contract.h + host/tiling.c<br/>compiled to a worker-local .dylib"]
+  invoke["sf_native_invoke<br/>C passes inputs, shapes, target, workspaces, resolved internally"]
+  layout["The C compiler owns struct layout<br/>Python uses only generated accessors"]
+  gate{"Return 0, and guard, spans, read-only inputs,<br/>pointers, and shapes are unchanged and valid?"}
+  drop["Discard every span and resolved scalar<br/>real Metal buffers keep their original bytes"]
+  metal["Copy valid spans<br/>encode the Metal CommandBuffer"]
 
-  ctrl -->|"摘要、错误、计时"| worker
+  ctrl -->|"Digests, errors, timing"| worker
   worker --> clang --> invoke --> layout --> gate
-  gate -->|否| drop
-  gate -->|是| metal
+  gate -->|"No"| drop
+  gate -->|"Yes"| metal
 ```
 
 The field-level contract is in sections 3–7. The time split of one call is in `docs/架构/native-host-program-数据流耗时报告.md`.
@@ -62,23 +76,23 @@ Each workspace has exactly one initialization policy on the Host Program path. A
 `host` and `device_zero` cannot land on the same block. For `host/tiling.c`, this block is either initialized by the Host Program, or handed to the device fill by the geometry's `zero` declaration. The two ownerships are mutually exclusive. This combination is refused when the Host Program is called: at the start of the call the timing path intersects the workspaces referenced by the candidate source with the blocks declared `zero`. A nonempty intersection is `host_program_invalid`. Every path checks again from the actual span after the call returns. Both checks sit after allocation and before any span is copied into the real buffer. The envelope cannot refuse this combination at build time. Only the check at call time can stop the later writer from covering the earlier writer. An existing `host/tiling.json` linear plan still follows the original order of “fill first, then the host writes,” and it is not under this mutual-exclusion constraint. The same candidate also cannot deliver both host files.
 
 ```text
-同一块 workspace，Host Program 路径上三选一
+One workspace, exactly one choice on the Host Program path
 
 host
-  CPU   [ 已写 span | 未按容量整块清掉的尾部 ]
-  GPU   不对这块 fill
+  CPU   [ written span | tail not cleared as a whole block up to capacity ]
+  GPU   does not fill this block
 
 device_zero
-  CPU   这块的 span 为空
-  GPU   清零和后续 kernel 在同一个 CommandBuffer
+  CPU   this block's span is empty
+  GPU   the clear and later kernels share one CommandBuffer
 
 none / poison
-  CPU   不清理
-  GPU   poison 字节留着；依赖未初始化内容的试验会失败
+  CPU   no clearing
+  GPU   poison bytes remain; a trial that depends on uninitialized content fails
 
-host 写  +  geometry 把同一块声明为 zero
-  Host Program 调用时拒绝（调用前检查 + 调用后 span 复查）
-  真实设备上不会出现「先写 plan，再被 device 清零盖掉」
+Host writes + geometry declares the same block zero
+  Refused at the Host Program call (a pre-call check + a post-call span recheck)
+  A real device never sees “write the plan, then overwrite it with a device clear”
 ```
 
 ### Minimal and representative verification evidence
@@ -290,6 +304,36 @@ The three Host initialization states:
 A conflict of a Host write and `device_zero` on the same block is refused when the Host Program is called: the timing path checks the candidate-source reference set first, and every path checks the actual nonempty span again after the return.
 
 ## 7. Call and atomic commit
+
+The diagram separates “call the candidate” from “allow real buffers to change.” The key order is **execute and validate everything first, then copy any valid span**. No failure path leaves a partial commit.
+
+```mermaid
+sequenceDiagram
+  participant Ctrl as Control process
+  participant Worker as bounded v2 worker
+  participant Native as native shim / .dylib
+  participant Candidate as candidate host_tiling
+  participant Metal as Metal workspace / CommandBuffer
+  Ctrl->>Worker: Evaluation request, frozen ABI, and identity
+  Worker->>Worker: Compile or reuse .dylib, then restore contract, target, and resolved scalars
+  Worker->>Worker: Bind this call's inputs and capture contract and input snapshots
+  Worker->>Native: sf_native_invoke()
+  Native->>Candidate: Pass five strongly typed structs
+  Candidate-->>Native: Return 0 or nonzero
+  Native-->>Worker: Return status
+  alt Nonzero, native trap, or worker timeout
+    Worker-->>Ctrl: Typed error, discarding all spans and resolved scalars
+  else Return 0
+    Worker->>Worker: Recheck pointers, capacity, shapes, guards, read-only inputs, and all spans
+    alt Every check passes
+      Worker->>Metal: Copy valid spans
+      Worker->>Metal: Encode CommandBuffer
+      Worker-->>Ctrl: Structured summary and HostRunEvidence
+    else Any check fails
+      Worker-->>Ctrl: Typed error, with real buffers keeping their original bytes
+    end
+  end
+```
 
 The order of each call:
 

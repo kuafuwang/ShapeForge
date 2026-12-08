@@ -2,6 +2,39 @@
 
 # Cursor Agent `[unavailable] PING timed out` investigation (2026-11-22)
 
+> **Snapshot note**: this is the network investigation of 2026-11-22. The added guide does not change that day's CLI version, proxy state, or failure attribution; the conclusion that no single responsible party was identified remains intact.
+
+## Guide: a successful short request does not prove a healthy long-lived connection
+
+| Term | One-sentence meaning |
+| --- | --- |
+| HTTP/2 | A network protocol that interleaves streams on one persistent connection; this issue concerns long-connection liveness, not whether an ordinary page opens |
+| PING / keepalive | A control frame that checks whether a connection is alive / the mechanism that maintains and detects long-lived connections |
+| Worker bridge | The bridge between the Cursor CLI and the background agent worker |
+| `ECONNRESET` | A low-level error in which the peer or an intermediary resets a connection abnormally |
+| ACP | Agent Communication Protocol; this note records a long-connection retry gap, not a proven root cause |
+| RLAR | A loop where an actor writes and a reviewer reviews read-only each round; a network failure is not a completed review |
+
+```mermaid
+flowchart TD
+  A["The actor produces no answer for a long time"] --> B["Save PING timeout, reset, and request id"]
+  B --> C["Confirm login, model catalog, and ordinary HTTPS work"]
+  C --> D["Upgrade and fully restart the CLI and worker"]
+  D --> E{"Does the long connection still fail?"}
+  E -->|No| F["Before recovery, still require one complete review artifact"]
+  E -->|Yes| G["Try HTTP/1.1 under official guidance; shorten turns and reduce parallelism"]
+  G --> H{"Does it still reproduce?"}
+  H -->|Yes| I["Contact Cursor support with logs and the time window; no answer is not a pass"]
+  H -->|No| F
+```
+
+| Investigation order | Observation at the time | What was excluded or kept open |
+| --- | --- | --- |
+| Check account and model first | Login, subscription, model name, and ordinary HTTP 200 were normal | These shallow causes were excluded, but long-stream health was not proved |
+| Read worker logs next | Repeated PING timeout, HTTP/2 reset, and reconnection | Attention moved to the persistent HTTP/2 bridge without assigning one network owner |
+| Compare versions | The local CLI predated the keepalive improvement | Upgrade was the first response, not a verified fix |
+| Handle the task last | Long turns and parallelism could increase exposure | Shorter turns and less parallelism reduce exposure but do not repair networking |
+
 ## Symptom
 
 When `cursor-agent/grok-4.7-high-fast` was used as the RLAR actor, the actor failed several times during long reviews and produced no answer that could be handed to the reviewer. hmz only showed `Error: [unavailable]`.

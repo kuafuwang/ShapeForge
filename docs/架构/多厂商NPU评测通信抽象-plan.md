@@ -2,14 +2,19 @@
 
 # 多厂商 NPU 评测通信抽象计划
 
-状态：设计计划，2026-10-27。依据清微 TX81/TX82 的厂商资料（**不入仓库**，本地留在 `docs/tsm/`；本页只引用结论与页码）与当前
-`tcenv.remote.v1` 实现整理。**本计划不授权安装 SDK、访问真实设备、运行 GPU/NPU 或产生
-性能/发布结论。** 当前先确定抽象与验收；任何真实站点接入都要另行授权并重新登记
-site/device/evaluator epoch。
+状态：原始设计日期为 2026-10-27，后文保留分阶段实施记录。当时依据清微 TX81/TX82 的厂商资料
+（**不入仓库**，本地留在 `docs/tsm/`；本页只引用结论与页码）与当时的 `tcenv.remote.v1` 实现整理。
+**本计划不授权安装 SDK、访问真实设备、运行 GPU/NPU 或产生性能/发布结论。** 计划先确定抽象与验收；
+任何真实站点接入都要另行授权并重新登记 site/device/evaluator epoch。
+
+> **当前快照（2026-11-26）：**生产执行仍只有 Apple GPU / `metal`。清微 NPU 只有离线协议与数据模拟，
+> 始终 `simulated=true`、`publication_allowed=false`；真实清微设备验收 **NPU-P0 仍 blocked**。
+> 本文 §8 的 P0 是 fake vendor 的 source-only 协议闭环，不是 NPU-P0；本文 P4 指“第二家真实厂商与多机扩展”，
+> 也不是 shape-portfolio 已完成的离线模拟 P4。当前总状态见 [shape-portfolio实施计划.md](shape-portfolio实施计划.md)。
 
 ## 0. 核心结论
 
-多厂商适配不是把每家厂商的 CLI、SDK 或 shell 再包一层 RPC，而是把通道拆成两层：
+多厂商适配不是把每家厂商的 CLI、SDK 或 shell 再包一层 RPC，而是把通道按职责拆成三个平面：
 
 1. **统一控制面**：继续使用现有 gRPC + TLS + Protobuf 六 RPC、mTLS、每 RPC grant、
    持久 job/attempt、lease fence、Submit/GetJob/Watch/Cancel/Retry、结果签名和 outbox。
@@ -29,6 +34,25 @@ vendor shell、路径、MPI 命令或裸设备地址。**通信统一的是请�
 工件，产出相同的 `ArtifactBundle`、`BuildProvenance` 和 `BuildEvidence`。local Metal 与
 远程 NPU 不再各写一套“先编译再执行”的隐式流程；传输与设备执行分别交给
 ArtifactTransport 和 VendorDriver。
+
+### 六 RPC 与常见术语
+
+**RPC**（remote procedure call，远程过程调用）就是控制机请求设备站点做一件事。下表是 Evaluator 服务既有的六个入口；
+`GetCapabilities` 先问“能做什么”，`Submit` 才提交任务，`GetJob`/`Watch` 分别用快照和事件流观察，
+`Cancel` 是显式取消，`Retry` 是人工或上层明确发起的恢复，绝不是失败后自动重跑。
+
+| RPC | 一句话作用 | 不能把它当成什么 |
+| --- | --- | --- |
+| `GetCapabilities` | 核验设备组、工件形式、启动方式、计时来源和当前可用性 | 候选已可运行，或真实设备性能已验收 |
+| `Submit` | 按请求身份创建或幂等取回一个 job | 任意 vendor shell、设备路径或裸地址的入口 |
+| `GetJob` | 读取某一时刻的持久 job/attempt 快照 | 已完成，或设备资源已清理的证明 |
+| `Watch` | 流式观察 job 事件；断流后仍要和 `GetJob` 对账 | 结果签名、设备计时或清理证据本身 |
+| `Cancel` | 显式请求取消，并保留取消与清理结果 | 自动释放所有资源，或把取消写成候选 `ok` |
+| `Retry` | 对允许恢复的 interrupted attempt 显式创建新 attempt，使用新 capability/fence | 自动重跑、覆盖终态或复用旧 fence |
+
+其他常见词：**lease** 是设备组的占用租约；**fence** 是随 attempt 前进的代际标记，用来拒绝旧操作；
+**outbox** 是宿主侧持久化的评测结果收发记录；**content-addressed** 指用内容摘要定位 blob，同一字节内容得到同一身份。
+这些定义只解释现有协议。**六 RPC 名称、field number、HMAC 与 BlobChannel 都是冻结契约，不能为了新厂商改名、重编号或改写语义。**
 
 ## 1. 清微资料揭示的实际形态
 
@@ -70,6 +94,8 @@ host 交互；最终操作驱动和物理 NPU 的仍是 host 上的运行时与�
 
 ## 2. 现有通道保留什么，缺什么
 
+本节是 2026-10-27 的设计时盘点；其中“目前”“还缺”描述当时起点，是否已落地要看 §8 的对应实施记录，不能把这些缺口当成今天的待办清单。
+
 ### 2.1 直接保留并冻结语义
 
 - 六 RPC、`JobStore`/`JobEngine`、单写者 SQLite、attempt/fence、quota、终态不可变、
@@ -98,30 +124,32 @@ host 交互；最终操作驱动和物理 NPU 的仍是 host 上的运行时与�
 
 ## 3. 目标架构
 
-```text
-control_host（编译服务器）
-  LLM / pi / hmz / taic / git / 编译工具链
-  SourceBundle → ArtifactBuilder → ArtifactBundle + BuildProvenance
-  taic / GrpcEvaluatorFactory / outbox / publication gate
-                 │  同一 tcenv.remote.v1（或兼容扩展）
-                 ▼
-设备站点 single-active frontend + 受信设备控制区
-  auth → JobEngine → attempt/fence → AttemptSupervisor
-                 │ 私有 worker 协议          │ typed + fence 绑定
-                 ▼                          ▼
-受信 worker                         DeviceController / Reconciler（worker 外）
-  request/artifact 校验                probe / health / cancel / cleanup proof
-       → VendorDriver（设备语义）                │
-           ├─ ArtifactCodec / LaunchAdapter      │
-           └─ TimingProvider / EvidenceMapper    │
-                 └──────────────┬─────────────────┘
-                                ▼
-                  厂商 runtime / driver / device group
-
-独立 blob 数据面（P0b，与控制面并列、不共享消息）
-  agent ──gRPC BlobChannel（grant 绑定、分块、content-addressed）──▶ BlobStore（单写者 state 目录）
-                                                                        ▲
-                                          受信 worker 按 content id 分块读取 ┘
+```mermaid
+flowchart TB
+  subgraph control["control_host：源码、构建与发布策略"]
+    source["SourceBundle"] --> builder["ArtifactBuilder"]
+    builder --> artifact["ArtifactBundle<br/>BuildProvenance + BuildEvidence"]
+    artifact --> host["taic / GrpcEvaluatorFactory<br/>outbox / publication gate"]
+  end
+  subgraph site["设备站点：统一控制面"]
+    auth["认证、mTLS、每 RPC grant<br/>固定六 RPC"] --> jobs["JobEngine<br/>job / attempt / lease fence"]
+    jobs --> supervisor["AttemptSupervisor<br/>只管理 worker 生命周期"]
+  end
+  subgraph execution["受信设备执行面"]
+    worker["worker + VendorDriver<br/>校验、加载、执行、同步、计时"]
+    controller["DeviceController / Reconciler<br/>worker 外探测、取消与清理证明"]
+    vendor["厂商 runtime / driver / device group"]
+    worker --> vendor
+    controller --> vendor
+  end
+  subgraph data["独立 BlobChannel 数据面"]
+    blob["grant 绑定、分块传输<br/>content-addressed blob"] --> store["BlobStore<br/>单写者 state 目录"]
+  end
+  host -->|"六 RPC：控制元数据"| auth
+  host -->|"BlobChannel：大工件字节"| blob
+  supervisor -->|"私有 worker 协议"| worker
+  supervisor -->|"typed + fence 绑定"| controller
+  store -->|"worker 按 content id 分块读取"| worker
 ```
 
 - control_host 同时是编译服务器：LLM、git、源码管理、编译与打包都留在富环境一侧；NPU

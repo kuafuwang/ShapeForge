@@ -4,6 +4,20 @@
 
 状态：**本批只做渲染时回执与离线 S0；周报和 $40 试点冻结。** 默认不调用模型、不使用 GPU。
 
+## 流程速览
+
+**delivery receipt（送达回执）**记录实际组装出的任务书包含什么、省略什么；它能证明送达，不能证明模型已经理解，更不能单独证明搜索收益。**S0** 是不调用模型或 GPU 的确定性渲染检查。
+
+```mermaid
+flowchart TD
+  R["render_contract 组装 TASK"] --> C["_cap_task / omitted / reason"]
+  C --> W["task_delivery.record_receipt"]
+  W --> O["sessions/&lt;label&gt;/task_delivery.json<br/>预算、字节、SHA 与省略原因"]
+  O --> S{"离线 S0<br/>treatment 含目标，control 不含？"}
+  S -->|"否"| F["检查失败<br/>不补造 events.jsonl"]
+  S -->|"是"| D["只证明送达<br/>不证明理解或收益"]
+```
+
 ## 当前决定
 
 - **输入**：`render_contract` 的实际 TASK/overlay 组装结果、`TASK_MAX_BYTES` 与各块 cap、run 配置、proposal key 与 `omitted` 列表。`_cap_task` 只负责截断，省略清单在 `render_contract` 生成。

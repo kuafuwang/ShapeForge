@@ -21,6 +21,35 @@
 
 ---
 
+## 这篇读什么，这些缩写是什么
+
+读这篇时始终问两件事：准备工作是否依赖本次输入，以及它有没有进入计时时钟。下表先统一说法，下图再并排比较三套机制。
+
+| 缩写或术语 | 白话意思 |
+| --- | --- |
+| Host | CPU 一侧，负责解析输入、分块、填表和发起执行 |
+| Kernel | GPU/NPU 上真正做计算的一段程序 |
+| Host Tiling | Host 根据形状和属性计算分块与启动参数 |
+| CTA / threadgroup | CUDA 的协作线程块 / Metal 的协作线程组；不要把两者的调度保证画等号 |
+| CUDA Graph / replay | 先记录一张启动图，之后重复提交；replay 时间不含此前的准备 |
+| E2E | 端到端，从拿到本次输入到完成全部声明工作；本文 ShapeForge 的发布计时口径 |
+
+> 快照说明：KDA 与 CAKE2 的机制按文中固定上游版本阅读；native64 微秒数只是指定 fixture 的实测快照，不是 P2/V6 发布结论。历史 V3 Wasm 数字保留用于成本归因，不代表现行路径。
+
+```mermaid
+flowchart TB
+  subgraph kda["KDA：先准备，再重放"]
+    A["prepare<br/>切分、填表、建立启动计划"] --> B["计时 replay<br/>准备不在该时钟内"]
+  end
+  subgraph cake["CAKE2：原生算子工程"]
+    C["原生 Host Tiling"] --> D["Ascend Device Kernel"]
+  end
+  subgraph sf["ShapeForge：输入相关工作计入 E2E"]
+    E["native64 Host Program<br/>读取本次输入并提交几何"] --> F["Metal Device stages"]
+    F --> G["端到端计时<br/>包含声明的 Host 与 Device 工作"]
+  end
+```
+
 ## 一、先把问题说成人话
 
 可以把一次算子执行想象成“让厨房做菜”：

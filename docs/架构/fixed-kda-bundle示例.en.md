@@ -2,6 +2,19 @@
 
 # Fixed-length KDA standard task and a complex msl-bundle example
 
+## Terminology
+
+**KDA** in this page means **Kimi Delta Attention**, the operator in the task formula. It does not mean the upstream Kernel Design Agents search process. This example concerns only candidate splitting and state recurrence for a fixed-length sequence.
+
+| Term | Meaning in this page |
+| --- | --- |
+| `piece` | One contiguous token segment split from length `N` by the planner; at most 3 pieces |
+| `stage` | One separately encoded Metal kernel dispatched in order. This example always launches 3, but a stage whose piece is absent returns immediately |
+| `work_items` | The `[begin, count]` work table written by the candidate into OpSpec workspace, not a global scheduler table in the harness |
+| `handoff_states` | The fp32 recurrent state passed across piece boundaries. It is task-declared OpSpec workspace, **not candidate scratch** |
+| Buffer barrier | A barrier in the serial Metal encoder that makes one stage finish its state writes before the next reads them. It does not make pieces concurrent |
+| `taic-launch` | A comment block in device source that cross-audits math and workspace. Actual dispatch follows `execution_geometry.json` |
+
 ## How the three-stage bundle executes
 
 This example is the candidate's own three-stage pipeline. It is not a KDA scheduler inside the harness. The Host splits only from the static `N`. The device recurses from the split result. The figure below describes the data flow in the source. It is not one GPU trace. The same planner and device bytes later ran correctness and fresh timing on real Metal; see [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md). A paid search has still not been run.
@@ -12,13 +25,13 @@ All three Metal kernels are launched. When the piece count in `item_counts[0]` i
 
 ```mermaid
 flowchart TB
-  planner["kda_fixed_planner.c<br/>pieces = min of 3 and N<br/>均衡切分静态 N"]
-  spans["写出有效 span<br/>work_items: 每段 begin, count<br/>item_counts 0 = pieces"]
-  s0["Stage 0 kda_piece0<br/>从 initial_state 开始"]
-  bar01["串行 encoder 的 buffer barrier"]
-  s1["Stage 1 kda_piece1<br/>从 handoff_states 继续<br/>piece 数小于 2 时直接返回"]
+  planner["kda_fixed_planner.c<br/>pieces = min(3, N)<br/>split static N evenly"]
+  spans["Publish valid spans<br/>work_items: begin and count per piece<br/>item_counts 0 = pieces"]
+  s0["Stage 0 kda_piece0<br/>start from initial_state"]
+  bar01["Buffer barrier in the serial encoder"]
+  s1["Stage 1 kda_piece1<br/>continue from handoff_states<br/>return immediately if fewer than 2 pieces"]
   bar12["buffer barrier"]
-  s2["Stage 2 kda_piece2<br/>piece 数小于 3 时直接返回<br/>只有最后一段写 final_state"]
+  s2["Stage 2 kda_piece2<br/>return immediately if fewer than 3 pieces<br/>only the last piece writes final_state"]
   planner --> spans --> s0 --> bar01 --> s1 --> bar12 --> s2
 ```
 
@@ -38,8 +51,8 @@ The `paper` tier is `N=256`, `H=8`, `D=64`. The same formula yields 3 pieces. Th
 | Sequence boundary | No `cu_seqlens`, no varlen case-domain, no capacity / resolved | `cu_seqlens` is a runtime input. Other legal splits of L1 are Evaluation Cases. L2 changes this call's total/count within capacity |
 | What this page's example does | A native64 planner splits static `N` into at most 3 pieces. Three Metal piece stages hand off through `handoff_states` | Dyn-0's `prep_chain.metal` and `piece_handoff.metal` have been accepted on real Metal. V6's `chunked_gform.metal` is msl-single |
 | Whether the Host reads this call's split | This planner reads only the static shape. It does not read a variable-length boundary | The L1/L2 Host Program may read this call's `cu_seqlens` and then write the work list |
-| Already accepted | The task contract, the planner bytes, and the bundle preflight. 12 focused CPU tests passed | The V0–V6 mechanism and the V6-scale acceptance are in `docs/架构/varlen支持计划.md` |
-| Conclusions this page cannot support | Real Metal correctness, fresh performance, a paid search | V6's 8.72×–10.38× is only versus naive Torch-MPS. It does not belong to the fixed-length bundle on this page |
+| This page's original CPU acceptance | The task contract, planner bytes, and bundle preflight. Twelve focused CPU tests passed at that time | The V0–V6 mechanism and the V6-scale acceptance are in `docs/架构/varlen支持计划.md` |
+| Conclusions this page itself does not publish | Later real-Metal correctness and fresh timing are in [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md). A paid search has still not run, and this page publishes no number of its own | V6's 8.72×–10.38× is only versus naive Torch-MPS. It does not belong to the fixed-length bundle on this page |
 
 ## Current conclusion
 
@@ -90,6 +103,8 @@ The Harness did not add a KDA-specific planner, a task-name registry, or a sched
 all belong to the candidate.
 
 ## Non-GPU acceptance that has been run
+
+The node counts below are acceptance snapshots from when this page was completed, not live test counts.
 
 `tests/shared/test_kda_fixed.py` and `tests/backends/metal/test_kda_bundle.py` together are **12 passed**:
 

@@ -21,6 +21,23 @@ The rest of this page uses the words below in these senses. Multi-DSL means seve
 | Fallback | An input that no specialized variant covers runs on a separately validated general implementation | Its correctness and its time stay on that implementation's own account |
 | Search Best vs Published Speedup | Search best is the fastest observation seen while searching. Published speedup is a number remeasured after search | Publication also requires a fresh input batch, matching source and evaluation identity, quiet timing, and the single publication predicate |
 | Two accounts (`specialized_hit` vs `effective_end_to_end`) | `specialized_hit_speedup` counts shards a generated variant handled. `effective_end_to_end_speedup` counts all real work, including fallback | Every shard meets the frozen latency-ratio policy on its own. A geomean is descriptive |
+| ABI | Application binary interface: buffer order, names, dtypes, access rights, scalar arguments, and launch geometry expected by the evaluator | The harness checks it; the candidate must match it rather than change it |
+| Shard | One required task instance or portfolio slice with its own correctness and latency verdict | A shard is judged independently; a good average cannot cancel a local regression |
+| EvalReport | The schema-4 result of one evaluation: `status`, stopping `stage`, correctness, timing when requested, and evaluation identity | `--quick` stops before benchmark timing; read `status` and `stage` before any speed number |
+| Fresh confirmation | Current v2 rechecks the winner on the search seed with `reps=3`, then remeasures it on a fresh seed with `reps=15` | It binds the same candidate; it is separate from search best and still subject to the publication gate |
+
+## New here? Choose one path
+
+You do not need to read the whole architecture before doing useful work. Pick the row that matches your goal; each tutorial points back to the authoritative contract instead of creating a second one.
+
+| I want to… | Start with | A useful first result |
+| --- | --- | --- |
+| Make a small repository change with a coding agent | [Agent beginner lesson one](docs/教程/Agent-新手第一课.md), then `CONTRIBUTING.md` | A scoped diff, the exact checks run, and any remaining unknowns |
+| Write my first Metal candidate | [Kernel generation beginner lesson one](docs/教程/Kernel-生成新手第一课.md) | A correct candidate, its EvalReport, and notes explaining the next change |
+| Understand a timing or confirmation result | [Kernel measurement and evidence primer](docs/教程/Kernel-测量与证据入门.md) | A claim labelled correctly as quick, timed, `ab`, fresh confirmation, or not publishable |
+| Add a task, review evidence, or attach a backend | [The tutorial directory](docs/agent-skills.en.md#work-packets-for-specialists) | The specialist checklist for that exact job |
+
+Reading documents and running the safe CPU tests do not require paid-model or GPU experiments. The commands below are marked where they do touch the GPU.
 
 ## What ShapeForge does
 
@@ -45,6 +62,7 @@ The harness owns the task contract, ABI, safety, measurement boundary and eviden
 | P3-B second tiled GEMM task | Complete: fresh `fp16/small/benchmark` latency ratio 0.836 and `fp16/paper/benchmark` 1.004, both inside the frozen 1.10 gate |
 | P3-C finite-domain performance evidence | Complete: both finite-domain tasks archived with the two accounts, per-shard device/dispatch identity and a live-versus-archived check |
 | Qingwei NPU | Offline simulation only; NPU-P0 remains blocked |
+| P4 Qingwei offline protocol boundary | Complete for offline simulation only; this does not unblock NPU-P0 |
 
 The P3 ratios are the fresh per-shard `latency_ratio` values archived in `tests/support/golden/shared/acceptance-epochs/fixtures/p3/evidence/` (the `shape-portfolio-阶段验收/P3/` package was moved out of the working tree; its restore command is in `tests/support/golden/shared/retired.json`), not search bests. A good individual measurement alone still does not close a phase.
 
@@ -76,7 +94,8 @@ flowchart TD
   single --> gate["Harness: five stages<br/>1 compile, 2 ABI<br/>3 safety, 4 correctness, 5 timing"]
   bundle --> gate
   tile --> gate
-  gate --> hit{"Does this shape hit a specialized variant?"}
+  gate --> report["EvalReport<br/>status, stage, correctness, timing, identity"]
+  report --> hit{"Does this shape hit a specialized variant?"}
   hit -->|at most one hit| exact["Exact dispatch"]
   hit -->|not covered| fall["Independent fallback<br/>its own correctness and time"]
   exact --> fresh["Fresh confirmation<br/>remeasure on a new input batch"]
@@ -152,12 +171,14 @@ uv run python -m taic.cli brief RUN_DIR
 
 ### What success looks like
 
-| Command | Expected output |
-| --- | --- |
-| `scripts/doctor.py` | eleven `[PASS]` lines when every check passes, then a summary line; `Next:` only for WARN or FAIL; exit code 0 |
-| `tcenv.cli tasks` | one line per **v2** task with `dtype=`, `size=`, `inputs=`, `flops=` (`--legacy` no longer exists: `tcenv.cli tasks` only accepts `--size`, and the retired v1 registry is not listed at all; v1 fixtures live under `tests/support/golden/shared/v1-track/`) |
-| `tcenv.cli eval-v2 kda tasks/kda/known_good.metal --quick` | a `STATUS:` line and per-case correctness; `--quick` stops before the benchmark, so microseconds and the speedup only appear in a full run whose status is `ok` |
-| `taic.cli brief RUN_DIR` | the search best and the confirmation number, kept separate |
+| Command | What it runs | Expected output |
+| --- | --- | --- |
+| `scripts/doctor.py` | Local environment checks; it asks Metal for the default device but does not evaluate a candidate or call a model | Eleven `[PASS]` lines when every check passes, then a summary line; `Next:` only for WARN or FAIL; exit code 0 |
+| `tcenv.cli tasks` | CPU-side discovery of standard task directories | One line per **v2** task with `dtype=`, `size=`, `inputs=`, `flops=` (`--legacy` no longer exists: `tcenv.cli tasks` only accepts `--size`, and the retired v1 registry is not listed at all; v1 fixtures live under `tests/support/golden/shared/v1-track/`) |
+| `tcenv.cli eval-v2 kda tasks/kda/known_good.metal --quick` | Real Metal evaluation, without paid-model calls; `--quick` stops before benchmark timing | A `STATUS:` line and per-case correctness; microseconds and the speedup only appear in a full or `--timed` run whose status is `ok` |
+| `taic.cli brief RUN_DIR` | Read-only rendering of an existing run summary | The search best and the confirmation number, kept separate |
+
+The full candidate path is: read the task, submit source through a Track, evaluate it, read the EvalReport, and only then consider another change or fresh confirmation. A self-check report is evidence for that measurement; it is not, by itself, permission to publish a speedup.
 
 ### If something fails
 

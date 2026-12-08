@@ -5,6 +5,32 @@
 Search and collation date: 2026-10-25. **These notes rely only on publisher/aggregator metadata and the full abstract. The full text has not been read.**
 Anywhere a claim, proof, or experimental detail from the body is involved, it is marked "abstract-level." It cannot be cited as verified content.
 
+## What to read here, and what the abbreviations mean
+
+These notes primarily record what was found, what the abstract says, and why the full text still cannot be cited. Section 4 is abstract-level interpretation only; section 6 covers neighboring materials, not content from this paper's body.
+
+| Abbreviation or term | One-sentence meaning |
+| --- | --- |
+| LLM | Large language model. The article discusses behavior produced jointly with an external execution system in an agent |
+| Harness | The execution layer that assembles context, exposes tools, manages state and retries, and checks intermediate results |
+| Trajectory | The complete run from context, actions, and tool results to final state, not just the final answer |
+| Paired contrast | Compare two harnesses on the same tasks, model, environment, and budget |
+| Pareto profile | Report correctness, efficiency, safety, and other dimensions side by side instead of one leaderboard score |
+| Preprint / DOI | Preprint / digital object identifier. Having a DOI does not imply peer review |
+
+> Snapshot note: metadata, citation count, and PDF availability are snapshots from 2026-10-25. The diagram below is an editorial sketch of the measurement idea in the abstract, not an experimental flow copied from the full text.
+
+```mermaid
+flowchart LR
+  F["Fix model, task distribution, environment, budget, and evaluator"] --> A["Harness A"]
+  F --> B["Harness B"]
+  A --> R["Paired runs on the same tasks"]
+  B --> R
+  R --> O["Independently evaluate outcomes and full trajectories"]
+  O --> V["Compute paired differences per metric"]
+  V --> P["Report a multidimensional Pareto profile<br/>not one aggregate score"]
+```
+
 ## 1. How I learned of it
 
 While searching the literature for this repository's "trusted harness" direction, the first-round query

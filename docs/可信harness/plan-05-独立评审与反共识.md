@@ -4,6 +4,21 @@
 
 状态：**自动评审已降为 advisory 并默认关闭（2026-11-03）；不建参考集、不建常驻批准者。** 默认不新增付费 reviewer、不调用 GPU。
 
+## 流程速览
+
+**quorum（双来源一致）**要求另一个委员会的不同模型独立提出同一个规范化建议；**advisory（参考意见）**只是给人看的评审记录，两者不能互相替代。
+
+```mermaid
+flowchart LR
+  T["单来源 tip"] --> R["独立 review<br/>若另行授权调用"]
+  R --> A["advisory<br/>只写 harness_reviews.jsonl"]
+  A --> H["人工阅读，不激活 overlay"]
+  T --> Q{"另一委员会、不同模型<br/>独立提出同一 proposal_key？"}
+  Q -->|"否"| W["不形成 quorum"]
+  Q -->|"是"| G["scope / probe / trust 门"]
+  G --> S["先记 shadow<br/>active 另看配置与授权"]
+```
+
 ## 实施记录（2026-11-03）
 
 - **决定**：选择“降级为 advisory + 默认不自动调用 reviewer”，不是只改配置掩盖机制问题。`settle` 已移除单来源 `reviewed_active` 的**新激活路径**；有用 review 仍写入 `harness_reviews.jsonl` 供人阅读，但不再生成 overlay。历史 `reviewed_active` 行仍可按原证据读取；进不进 TASK 还要过 `overlay_text` 的接收者重路由，b413 这类仓库请求已不再渲染（见 plan-06）。

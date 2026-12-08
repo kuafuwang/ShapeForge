@@ -6,6 +6,20 @@
 
 新题不是一次性能实验。没有明确授权时，只做离线/CPU 验证；真实 Metal、fresh confirmation、付费搜索和 publication 另行立项。
 
+### 任务作者术语表
+
+| 术语 | 白话意思 |
+| --- | --- |
+| loader | 读取 `opspec.json` 与 `reference.py`、校验闭集合同并创建具体任务实例的代码 |
+| oracle | 用于正确性的独立数学参考。在 v2 中位于 `reference.py`；计时 baseline 不是 oracle |
+| instance | 一个解析完符号和 attrs 的具体 `(dtype, size)` 组合 |
+| case | 一种声明的输入条件，例如 `normal`、`ieee` 或边界用例；它不是 size 档名 |
+| ABI | 从合同和候选交付生成的缓冲区、参数与几何接口 |
+| workspace | 任务声明的临时 ABI 缓冲。不进 reference 输入和结果差分，但 poison/zero 初始化与声明生命周期仍会检查 |
+| scratch | 候选声明、拥有独立生命周期的中间存储；不要与任务 workspace 混用这个词 |
+| pack digest | 任务包闭集输入的身份摘要。相关任务字节变了它会变；它不是性能结果 |
+| typed refusal | 对缺文件、坏维度等情况给出稳定合同错误，而不是无解释崩溃 |
+
 ## 完成定义
 
 一道新题达到可评审状态，至少满足八条：
@@ -61,14 +75,14 @@ flowchart TD
 - `attrs` 是任务的整数或枚举参数，例如 `SEG`、`BASE`、`STEP`。
 - 不要为了让候选好写而把本该是 attrs 的东西伪装成形状符号。
 
-每个符号给 `min`；每个 attr 给 `dtype`、`default` 和 `domain`。attrs 与 reference/baseline 的重复常量必须由测试钉住，防止两份文本漂移。
+每个符号给 `min`。每个 attr 给 `dtype`、`default`；需要进一步限制合法取值时再给 `domain`。attrs 与 reference/baseline 的重复常量必须由测试钉住，防止两份文本漂移。
 
 ### 3. 张量与 workspace
 
 每个张量写清 `role`、`dims`、`dtype`、`layout`、`strides`、`space`、`access`。
 
 - `global` 是普通 ABI 输入/输出；
-- `workspace` 是候选/任务声明的临时存储，不进 oracle 输入，也不作为结果差分；
+- `workspace` 是候选/任务声明的临时存储，不进 oracle 输入，也不作为结果差分；正确性仍用 zero/poison 初始内容发现未声明依赖，计时则按候选声明的 `zero` 规则清理；
 - `read_write` 是会被候选原地修改的合同状态，correctness 必须检查最终状态。
 
 以 `tasks/affine_ramp` 为例：`x` 是 global input，`y` 是 global output，`scale_tab` 是 workspace output。baseline 只能拿 `contract.inputs`，自己重算 ramp，不能读候选 workspace。
@@ -111,11 +125,11 @@ oracle 拥有数学定义；候选、harness 和 baseline 都不能替它作证�
 
 - 不 import 候选、harness、`tcenv` 或 baseline；
 - 不把候选源码、报告或运行目录当输入；
-- 确定输出 dtype 和舍入；必要时在 fp64 中计算；
+- 按数值合同选择 oracle 精度，通常用 fp64 计算；除非合同明确要求，不要提前舍入到候选输出 dtype，输出舍入和比较归 harness 的数值边界；
 - 不把 baseline 输出复制成 reference；
 - 不读取环境变量、当前时间或运行目录状态。
 
-`known_good.metal` 只是可选的完整 v2 自检核。没有它时要明确“无参考内核”，不能静默跳过。
+`known_good.metal` 只是可选的完整 v2 自检核。没有它时要明确“无 known_good 自检核”，不能静默跳过。必需的独立 oracle 仍然是 `reference.py`。
 
 ## baseline 不是 oracle
 
@@ -174,7 +188,7 @@ baseline 只能回答“候选相对它多快”，不能回答“候选是否�
 [ ] reference 不 import harness、候选或 baseline
 [ ] case 覆盖 normal、边界、特殊值和至少一个会失败的方向
 [ ] baseline 不参与 correctness，runner 与登记闭集一致
-[ ] workspace/read_write 的最终状态检查有测试
+[ ] `read_write` 终值比较，以及 workspace 初始化/清理生命周期，都有测试
 [ ] 没有 v1 标记文件混入
 [ ] CPU 测试通过；GPU/付费/fresh/publication 状态明确未授权或另列
 [ ] 新文档写清适用 shape、target、backend 和不能外推的范围

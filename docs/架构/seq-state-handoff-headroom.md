@@ -2,6 +2,33 @@
 
 # 因果状态跨 stage 传递（SEQ）的代价与边界
 
+> **快照说明**：这是 2026-11-26 归档核对时的 P2-Q 测量快照，不是当天重新测量。历史数字保持原样；当前状态见 [AGENTS.md](../../AGENTS.md)。
+
+## 先读：SEQ 在说什么
+
+**SEQ** 是本文对“有因果顺序的状态跨 stage 传递”的分类名，不是新增的 `ScratchSpec` 类型。一个 piece 算完后，下一个 piece 必须拿到它交出的状态，不能交换顺序。
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| stage | 一次候选执行里的一个有序阶段 | stage 间用串行编码和 barrier 定序 |
+| piece | 一条递推链被切出的一段 | 本文比较三段与一段的成本 |
+| handoff | 把上一段的状态写出，再让下一段读入 | 需要额外流量、初始化和调度 |
+| barrier | 阶段之间的内存顺序屏障 | 提供顺序，不会制造并行 |
+| workspace | OpSpec 任务合同声明的命名工作张量 | `handoff_states` 继续留在这里 |
+| scratch | 候选自己声明的设备临时缓冲 | 改变缓冲归属不会减少现有成本 |
+| headroom | 还可回收的成本空间 | 本文发现它不是靠新增 scratch 就能回收 |
+
+```mermaid
+flowchart LR
+  p0["piece 0<br/>读 initial_state"] --> h0["写 handoff state"]
+  h0 --> b0["串行 encoder + buffer barrier"]
+  b0 --> p1["piece 1<br/>读上一段状态"]
+  p1 --> h1["写下一段 handoff state"]
+  h1 --> b1["串行 encoder + buffer barrier"]
+  b1 --> p2["piece 2<br/>写 final_state"]
+  p2 --> serial["piece 顺序执行，不重叠<br/>切链不增加并发"]
+```
+
 这份文档回答 Plan 2C 的问题：**什么时候有因果顺序的状态必须跨 stage 传递，现有协议是否安全，这笔 handoff 写读加调度成本是否真的值得付。** 结论先行：现有 SEQ 协议安全，回写与状态的检查点足够；在允许的同步模型下（串行 encoder + buffer barrier）切链**不会增加并发**，所以它的成本是纯支出，`handoff_states` 继续留在 OpSpec workspace，**本阶段不新增 ScratchSpec**，也不改任何 ABI。
 
 证据包已移出工作区。测试仍解析的文件在 `tests/support/golden/shared/acceptance-epochs/fixtures/p2q`，整包恢复命令是 `git checkout 8b648df70cda1d46e725fc0c19f03f31103e2880 -- tests/support/golden/shared/shape-portfolio-阶段验收/P2-Q`。所有数字都是本机 Apple M4 Max 上的实测，`publication_allowed=false`，不是 speedup 发布。

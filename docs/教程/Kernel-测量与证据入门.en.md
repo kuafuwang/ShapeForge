@@ -6,11 +6,28 @@ This article is for someone reading a ShapeForge scorecard for the first time. I
 
 Remember one sentence first: **measurement, search selection, confirmation, and publication are four different things.** A number from an earlier gate does not automatically upgrade into evidence for a later gate.
 
+### Reading vocabulary
+
+The object being read is normally a schema-4 EvalReport, often saved as `report.json`, or a search/confirmation document derived from it. It records one evaluation; it is not a publication certificate.
+
+| Term | Plain meaning |
+| --- | --- |
+| `status` / `stage` | The verdict for this mode and the last stage reached. Read these before any speed field |
+| SHA | The content identity of exact candidate bytes. It tells you what was measured, not whether the measurement is publishable |
+| `reps` | Repeated timing rounds in the stated protocol, not the number of independent machines or fresh inputs |
+| `cv` | Coefficient of variation, a spread measure for repeated timings; lower does not repair incorrect output |
+| `cache_hit` | A previously recorded result was reused. It is not a fresh execution |
+| Quiet timing | A measurement window whose noise and environment checks are good enough for the stated decision; it is not merely a small-looking median |
+| Ablation | Change or remove one mechanism while holding the rest fixed, then compare in the same window |
+| Roofline | A model based on declared work and measured device limits; it is not proof that a candidate is optimal |
+| Shard | One portfolio slice judged independently. An average cannot hide its local regression |
+| `publication_allowed` | The external publication boundary. `false` means a search or confirmation number still must not be presented as published |
+
 ## What each of the four numbers can say
 
 | Number | Where it comes from | How it may be used | What it cannot say |
 | --- | --- | --- | --- |
-| quick result | One correctness check | Decide whether this version is worth continuing | It cannot be treated as performance |
+| quick result | One evaluation through compile, ABI, safety, and correctness, stopping before benchmark timing | Decide whether this version is worth continuing | It cannot be treated as performance |
 | timed self-check | Correctness and timing inside this session's window | Decide how to change the next version | It cannot be said to have been published |
 | ab comparison | Two or more candidates timed by interleaving inside the same GPU window | Do an ablation or pick the next version | It cannot be treated as publication evidence |
 | fresh confirmation | A recheck on the search seed, then a remeasurement on a fresh seed | Necessary evidence for entering a confirmation conclusion | It still does not mean unconditional production authorization |
@@ -30,15 +47,15 @@ Do not look for the largest speedup first. Read in this order:
 
 ```mermaid
 flowchart TD
-  A["一次测量"] --> B{"候选与报告身份一致?"}
-  B -->|否| C["不能引用"]
-  B -->|是| D{"同一窗口或可直接比较?"}
-  D -->|否| E["只作下一次实验线索"]
-  D -->|是| F{"计时安静、非缓存、覆盖足够?"}
-  F -->|否| G["标不确定或 unknown"]
-  F -->|是| H{"fresh confirmation 绑定同一候选?"}
-  H -->|否| I["只作搜索/消融观察"]
-  H -->|是| J["进入确认结论候选；仍看发布谓词"]
+  A["One measurement"] --> B{"Do the candidate and report identities match?"}
+  B -->|no| C["Do not quote it"]
+  B -->|yes| D{"Same window or otherwise directly comparable?"}
+  D -->|no| E["Use only as a clue for the next experiment"]
+  D -->|yes| F{"Quiet timing, no cache reuse, sufficient coverage?"}
+  F -->|no| G["Mark uncertain or unknown"]
+  F -->|yes| H{"Does fresh confirmation bind the same candidate?"}
+  H -->|no| I["Keep as a search or ablation observation"]
+  H -->|yes| J["Candidate for a confirmation conclusion; still check the publication predicate"]
 ```
 
 ## Correctness before timing
@@ -64,11 +81,11 @@ The same kernel can differ by a few percent across two independent runs. Other p
 4. add a same-byte control (terminology: start the same candidate once more) to estimate the smallest difference this window can resolve;
 5. if the A/B difference is smaller than what this window can resolve, mark it "not enough to decide." Do not force a claim that A is faster.
 
-`tcenv ab` is the read-only tool for this kind of ablation. It does not write the self-check ledger, does not spend the timed quota, and does not produce a `promotable` result.
+`tcenv ab` is read-only **with respect to candidate bytes, the self-check ledger, and promotion state**: it still launches work on the real Metal GPU. It does not write the self-check ledger, does not spend the timed quota, and does not produce a `promotable` result. GPU authorization is still required.
 
 ## A roofline is not a slogan about "how many times short of peak"
 
-A roofline first asks: how many FLOPs does this work theoretically have to compute at minimum, and how many bytes does it have to move at minimum.
+A roofline first uses the task's `work_accounting` to ask how many FLOPs and bytes the **declared reference algorithm** assigns to this work. Those are model assumptions, not an algorithm-independent mathematical minimum over every possible implementation.
 
 - When it is compute-bound, look at how close it is to the measured matrix or FMA peak;
 - when it is memory-bound, look at how close it is to the measured bandwidth;
@@ -96,7 +113,7 @@ Current v2 confirmation targets only the winning candidate: first a recheck on t
 | This kernel is fast | There is no identity, shape, baseline, or timing window | Write the task, dtype, size, SHA, baseline, median, and cv |
 | A cached report equals a remeasurement | A cache hit is not a new execution | Write `cache_hit`. Rerun when fresh is required |
 | A simulated NPU is the same as the real device | Simulation cannot prove real-device correctness or performance | Write `simulated=true` |
-| A geometric mean of 1.10× means the whole domain passed | A geometric mean can hide a regression on one shard | Each shard passes the gate on its own, then talk about the aggregate |
+| A geometric-mean `latency_ratio` of 1.05 means the whole domain passed | An average can hide one shard above the frozen 1.10 limit | Check every shard's `latency_ratio <= 1.10` independently, then describe the aggregate |
 
 ## Ten questions before reading a conclusion
 
@@ -116,13 +133,13 @@ If one of these cannot be answered, downgrade the conclusion. Do not fill in a s
 ## The minimum format of one recheckable piece of evidence
 
 ```text
-Claim: <只写一句话命题>
-Candidate: <任务/dtype/size/track/SHA>
-Baseline/control: <比较对象与 SHA>
-Measurement: <命令、reps、窗口、cache_hit、timing_uncertain>
-Result: <中位数、cv、逐轮比或身份状态>
-Counterexample: <失败 case、误差或 unknown>
-Boundary: <不能外推到什么 shape、target、task、backend>
+Claim: <one sentence only>
+Candidate: <task/dtype/size/track/SHA>
+Baseline/control: <comparison target and SHA>
+Measurement: <command, reps, window, cache_hit, timing_uncertain>
+Result: <median, cv, per-round ratios, or identity state>
+Counterexample: <failing case, error, or unknown>
+Boundary: <shapes, targets, tasks, and backends to which this does not generalize>
 ```
 
 If one item is missing, mark unknown. `unknown` is not a failure. Forging a complete evidence chain is the failure.

@@ -6,6 +6,20 @@ This page is for a professional contributor adding an OpSpec v2 task under `task
 
 A new task is not a performance experiment. Without explicit authorization, do only offline/CPU verification; real Metal, fresh confirmation, paid search, and publication are separate projects.
 
+### Task-author vocabulary
+
+| Term | Plain meaning |
+| --- | --- |
+| Loader | The code that reads `opspec.json` and `reference.py`, validates their closed contract, and creates a concrete task instance |
+| Oracle | The independent mathematical reference used for correctness. In v2 it lives in `reference.py`; a timing baseline is not an oracle |
+| Instance | One resolved `(dtype, size)` combination with concrete symbols and attrs |
+| Case | A declared input condition such as `normal`, `ieee`, or a boundary case; it is separate from the size label |
+| ABI | The buffer/argument/geometry interface generated from the contract and candidate delivery |
+| Workspace | A task-declared temporary ABI buffer. It is excluded from reference inputs and result diffing, but its poison/zero initialization and declared lifecycle are still checked |
+| Scratch | Candidate-declared intermediate storage with its own lifecycle; do not use the word interchangeably with task workspace |
+| Pack digest | An identity over the closed task-package inputs. It changes when relevant task bytes change; it is not a performance result |
+| Typed refusal | A stable rejection such as a contract error for a missing file or invalid dimensions, rather than an unexplained crash |
+
 ## Definition of done
 
 A new task reaches a reviewable state only when it meets at least these eight:
@@ -36,12 +50,12 @@ The same directory must not also contain `task.py`, `track.json`, `kernel_triton
 
 ```mermaid
 flowchart TD
-  spec["opspec.json<br/>语义与实例"] --> contract["load_task_contract"]
-  ref["reference.py<br/>独立 oracle"] --> contract
-  base["baselines.*<br/>比较对象"] --> contract
-  display["display.json<br/>展示文本"] --> contract
-  known["known_good.metal<br/>可选自检"] --> contract
-  contract --> tests["任务自己的固定测试"]
+  spec["opspec.json<br/>semantics and instances"] --> contract["load_task_contract"]
+  ref["reference.py<br/>independent oracle"] --> contract
+  base["baselines.*<br/>comparison targets"] --> contract
+  display["display.json<br/>display text"] --> contract
+  known["known_good.metal<br/>optional self-check"] --> contract
+  contract --> tests["The task's own fixed tests"]
   tests --> discovery["discover_standard_tasks"]
 ```
 
@@ -61,14 +75,14 @@ For example, ReLU's boundaries include: non-positive values write `+0`, NaN prop
 - `attrs` are the task's integer or enum parameters, for example `SEG`, `BASE`, `STEP`.
 - Do not disguise something that should be an attr as a shape symbol so that a candidate is easier to write.
 
-Every symbol gets a `min`; every attr gets `dtype`, `default`, and `domain`. Duplicate constants between attrs and the reference/baseline must be pinned by tests, so the two texts do not drift.
+Every symbol gets a `min`. Every attr gets `dtype` and `default`; add `domain` when its legal values need further restriction. Duplicate constants between attrs and the reference/baseline must be pinned by tests, so the two texts do not drift.
 
 ### 3. Tensors and workspace
 
 Every tensor states `role`, `dims`, `dtype`, `layout`, `strides`, `space`, and `access`.
 
 - `global` is an ordinary ABI input/output;
-- `workspace` is temporary storage declared by the candidate/task; it does not enter oracle inputs and is not a result diff;
+- `workspace` is temporary storage declared by the candidate/task; it does not enter oracle inputs and is not a result diff. Correctness still uses zero/poison initialization to expose undeclared dependencies, and timing clears a workspace when the candidate declares `zero`;
 - `read_write` is contract state the candidate modifies in place; correctness must check the final state.
 
 Take `tasks/affine_ramp` as the example: `x` is a global input, `y` is a global output, and `scale_tab` is a workspace output. A baseline may take only `contract.inputs` and recompute the ramp itself; it must not read the candidate workspace.
@@ -111,11 +125,11 @@ The oracle owns the mathematical definition; the candidate, the harness, and the
 
 - Do not import the candidate, the harness, `tcenv`, or a baseline;
 - Do not take candidate source, a report, or a run directory as input;
-- Fix the output dtype and rounding; compute in fp64 when necessary;
+- Use the precision required by the numerical contract, often fp64 for the oracle. Do not pre-round to the candidate output dtype unless the contract explicitly requires it; output rounding and comparison belong to the harness's numerical boundary;
 - Do not copy a baseline output into the reference;
 - Do not read environment variables, the current time, or run-directory state.
 
-`known_good.metal` is only an optional complete v2 self-check kernel. When it is absent, state "no reference kernel" explicitly; do not skip silently.
+`known_good.metal` is only an optional complete v2 self-check kernel. When it is absent, state "no known-good self-check kernel" explicitly; do not skip silently. The required independent oracle is still `reference.py`.
 
 ## A baseline is not an oracle
 
@@ -124,10 +138,10 @@ The oracle owns the mathematical definition; the candidate, the harness, and the
 A baseline can answer only "how much faster is the candidate relative to it," not "whether the candidate is correct." If the baseline and the reference need the same constants, a deliberate duplicate is allowed, but a test must prove the two copies agree.
 
 ```text
-正确性：reference.py + tolerances + scaled_error
-计时比较：baselines.json + baselines.py
-自检：known_good.metal（可选）
-发布：fresh confirmation + publication 谓词
+Correctness: reference.py + tolerances + scaled_error
+Timing comparison: baselines.json + baselines.py
+Self-check: known_good.metal (optional)
+Publication: fresh confirmation + publication predicate
 ```
 
 ## Shape combinations and variable length are not the default
@@ -169,15 +183,15 @@ Changing `opspec.json`, `reference.py`, a baseline, display, or known_good can c
 ## Checklist before submit
 
 ```text
-[ ] opspec/reference 是本题唯一语义来源，没有第二份手写合同
-[ ] 所有 dtype/size 都有实例化测试
-[ ] reference 不 import harness、候选或 baseline
-[ ] case 覆盖 normal、边界、特殊值和至少一个会失败的方向
-[ ] baseline 不参与 correctness，runner 与登记闭集一致
-[ ] workspace/read_write 的最终状态检查有测试
-[ ] 没有 v1 标记文件混入
-[ ] CPU 测试通过；GPU/付费/fresh/publication 状态明确未授权或另列
-[ ] 新文档写清适用 shape、target、backend 和不能外推的范围
+[ ] opspec/reference are the only semantic sources for this task, with no second handwritten contract
+[ ] Every dtype/size has an instantiation test
+[ ] reference does not import the harness, a candidate, or a baseline
+[ ] Cases cover normal, boundaries, special values, and at least one direction that must fail
+[ ] Baselines do not participate in correctness, and runner and registration closed sets match
+[ ] read_write final-state comparison and workspace initialization/clearing lifecycle have tests
+[ ] No v1 marker file is mixed in
+[ ] CPU tests pass; GPU/paid/fresh/publication status is explicitly unauthorized or listed separately
+[ ] The new document states applicable shapes, target, backend, and limits on generalization
 ```
 
 ## Keep reading

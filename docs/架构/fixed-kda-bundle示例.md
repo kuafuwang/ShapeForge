@@ -2,6 +2,19 @@
 
 # 固定长度 KDA 标准任务与复杂 msl-bundle 示例
 
+## 术语速查
+
+本文的 **KDA** 是任务公式里的 **Kimi Delta Attention**，不是上游的 Kernel Design Agents 搜索流程。这个示例只讨论固定长度序列的候选切分与状态递推。
+
+| 术语 | 在本文里的意思 |
+| --- | --- |
+| `piece` | planner 从长度 `N` 切出的一段连续 token；至多 3 段 |
+| `stage` | 单独编码、按顺序 dispatch 的一个 Metal kernel；本例固定发射 3 个，但没有对应 piece 的 stage 会直接返回 |
+| `work_items` | 候选写入 OpSpec workspace 的 `[begin, count]` 工作表，不是 harness 的全局调度表 |
+| `handoff_states` | piece 边界传递的 fp32 递推状态；它是任务声明的 OpSpec workspace，**不是候选 scratch** |
+| buffer barrier | 串行 Metal encoder 中隔离相邻 stage 的屏障，让前段状态写完后后段再读；它不带来 piece 并行 |
+| `taic-launch` | device 源里的注释块，只交叉审计 math 与 workspace；真正 dispatch 以 `execution_geometry.json` 为准 |
+
 ## 三阶段 bundle 怎么执行
 
 这个示例是候选自己的三阶段管线，不是 harness 里的 KDA 调度器。Host 只根据静态 `N` 切分；device 按切分结果递推。下图描述的是源码里的数据流，不是一次 GPU 轨迹。同一份 planner 和 device 字节后来已在真实 Metal 上跑过正确性与 fresh 计时，见 [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md)；付费搜索仍未跑。
@@ -38,8 +51,8 @@ flowchart TB
 | 序列边界 | 没有 `cu_seqlens`，没有 varlen case-domain，没有 capacity / resolved | `cu_seqlens` 是运行时输入。L1 的其他合法切分是 Evaluation Case；L2 在容量内改变本次 total/count |
 | 本页示例在做什么 | native64 planner 按静态 `N` 切成至多 3 段，三个 Metal piece stage 用 `handoff_states` 交接 | Dyn-0 的 `prep_chain.metal` 与 `piece_handoff.metal` 已在真实 Metal 上验收；V6 的 `chunked_gform.metal` 是 msl-single |
 | Host 是否读取本次分段 | 这个 planner 只读静态形状，不读取变长边界 | L1/L2 的 Host Program 可以读取本次 `cu_seqlens` 再写 work list |
-| 已验收 | 任务合同、planner 字节和 bundle 预检。CPU 聚焦测试 12 条通过 | V0–V6 的机制与 V6 规模验收另见 `docs/架构/varlen支持计划.md` |
-| 还不能从本页推出的结论 | 真实 Metal 正确性、fresh 性能、付费搜索 | V6 的 8.72×–10.38× 只相对朴素 Torch-MPS，不属于本页这个固定长度 bundle |
+| 本页最初的 CPU 验收 | 任务合同、planner 字节和 bundle 预检。当时 CPU 聚焦测试 12 条通过 | V0–V6 的机制与 V6 规模验收另见 `docs/架构/varlen支持计划.md` |
+| 本页自身不发布的结论 | 后续真实 Metal 正确性与 fresh 计时见 [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md)；付费搜索仍未跑，本页不自行给发布数 | V6 的 8.72×–10.38× 只相对朴素 Torch-MPS，不属于本页这个固定长度 bundle |
 
 ## 当前结论
 
@@ -91,6 +104,8 @@ Harness 没有新增 KDA 专用 planner、任务名注册表或调度规则；�
 都属于候选。
 
 ## 已执行的非 GPU 验收
+
+下列节点数是本页完成时的验收快照，不是当前实时测试计数。
 
 `tests/shared/test_kda_fixed.py` 与 `tests/backends/metal/test_kda_bundle.py` 共 **12 passed**：
 

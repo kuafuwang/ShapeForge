@@ -28,29 +28,63 @@ The Harness generates the parent-pack manifest. The candidate provides the entri
 
 ```mermaid
 flowchart LR
-  subgraph src["候选目录"]
-    host["host/tiling.c 或 host/tiling.json<br/>二者只留一个"]
+  subgraph src["Candidate directory"]
+    host["host/tiling.c or host/tiling.json<br/>exactly one of the two"]
     geo["host/execution_geometry.json"]
-    dev["device/*.metal<br/>至少一个"]
+    dev["device/*.metal<br/>at least one"]
   end
-  env["taic-envelope 1<br/>清单与路径 base64，正文明文<br/>最多 1000000 字节、64 条"]
-  parent["Harness 父包<br/>manifest 由 harness 生成"]
-  pre["预检<br/>launch 唯一、workspace 字节、span"]
-  eval["评测与确认<br/>dispatch 读 ExecutionGeometry"]
+  env["taic-envelope 1<br/>manifest and paths in base64, bodies in plaintext<br/>at most 1000000 bytes and 64 entries"]
+  parent["Harness parent pack<br/>the harness generates the manifest"]
+  pre["Preflight<br/>unique launch, workspace bytes, spans"]
+  eval["Evaluation and confirmation<br/>dispatch reads ExecutionGeometry"]
   src --> env --> parent --> pre --> eval
 ```
 
 ```text
 taic-envelope 1
 taic-track msl-bundle
-taic-track-version <正整数>   （可选；只有版本化 Track 交付才写）
-taic-manifest <候选清单 manifest_bytes 的 base64>
-taic-file <路径的 base64> <role> <media type 的 base64> <字节数> <sha256>
-<恰好这么多字节的明文正文>
+taic-track-version <positive integer>   (optional; written only for a versioned Track delivery)
+taic-manifest <base64 of the candidate manifest_bytes>
+taic-file <base64 path> <role> <base64 media type> <byte count> <sha256>
+<exactly that many bytes of plaintext body>
 taic-end-file
-... 每个条目重复 taic-file ... taic-end-file ...
+... repeat taic-file ... taic-end-file for every entry ...
 taic-end-envelope
 ```
+
+## Geometry relationships among bundle, worker, and scratch
+
+Separate three levels first: the **envelope** only transports multiple files; **ExecutionGeometry** is the candidate's static execution declaration; **ResolvedGeometry** is the geometry document evaluated and frozen by the harness for this instance. The worker must rebuild the latter field by field from the frozen document, including scratch `numel` and `nbytes`. It cannot infer another copy from candidate source.
+
+| Object | Plain-language meaning | Identity and boundary |
+| --- | --- | --- |
+| OpSpec `workspace` | A named writable intermediate tensor in the task contract, shared by Host and device under that contract | Capacity enters the ABI. The Host submits only a valid `offset/count` span rather than writing arbitrarily up to maximum capacity |
+| Candidate `scratch` | Candidate-declared device intermediate storage used by one or more stages | It is neither an OpSpec workspace nor a reference input. Capacity and `init_policy` enter geometry identity |
+| Bounded worker | A separate execution process with time, resource, and permission limits | It parses or executes Host Tiling, rebuilds geometry, and runs device work. The control process never loads the candidate `.dylib` |
+| `ExecutionGeometry` → `ResolvedGeometry` | From “what the candidate declared” to “how this instance actually launches” | The frozen document enters bundle/artifact/native identity. A worker rebuild mismatch is refused rather than silently repaired |
+
+```mermaid
+flowchart TB
+  subgraph candidate["Candidate bundle"]
+    entries["device/*.metal<br/>host/tiling.c or host/tiling.json"]
+    geometry["host/execution_geometry.json<br/>stages, grid, threads, workspace<br/>optional scratch"]
+  end
+  resolve["The Harness evaluates for this instance<br/>producing ResolvedGeometry and lifecycle"]
+  frozen["The control machine freezes the geometry document<br/>non-empty scratch includes numel and nbytes"]
+  rebuild["The bounded worker rebuilds field by field<br/>without guessing scratch byte counts again"]
+  same{"Are the worker and frozen documents<br/>exactly equal?"}
+  reject["TaskContractError<br/>no real execution"]
+  host["Execute Host Tiling<br/>the C version is first compiled to a .dylib in the worker"]
+  spans["Commit valid workspace spans only after all checks<br/>initialize scratch by init_policy"]
+  dispatch["Dispatch each stage from frozen geometry<br/>taic-launch is only a cross-audit"]
+  metal["Metal execution and evidence collection"]
+  geometry --> resolve --> frozen --> rebuild --> same
+  same -->|"No"| reject
+  same -->|"Yes"| host --> spans --> dispatch --> metal
+  entries --> dispatch
+```
+
+See [中间结果复用与Scratch Workspace.md](<中间结果复用与Scratch Workspace.md>) for the complete scratch fields and lifecycle, and [bundle-scratch-worker-geometry.md](bundle-scratch-worker-geometry.md) for the fix where the worker omitted scratch and drifted the identity.
 
 ## B0–B6 at a glance
 
@@ -66,6 +100,8 @@ All eight phases are implemented. The numbers are not the construction order. Th
 | B3 | Sentences that replace the bundle statement and conflict with the single-file statement. The signature skeleton keeps workspace. The trusted surface is registered and re-signed | Implemented. The replacement sentences land inside an already-hashed function body |
 | B5 | The new problem `tasks/affine_ramp`, plus a real Host run, multi-stage, and a real Metal self-check | The mechanism and the self-check are implemented. The published speedup of a paid search plus confirmation was not run. `stage_3_search.status = not_run` |
 | B6 | Reason codes and five documents aligned with the code closed set (term: only the values or types listed item by item are allowed. Anything outside the list is refused. There is no guess and no downgrade): `v2协议参考.md`, `搜索-v2接线.md`, this note, `experience.md`, `数据层.md` | Implemented |
+
+**Do not confuse B4's counts with timing repetitions.** “One search plus at most three confirmations” describes the `confirm_subject` call/retry limit; it does not mean `reps=3`. The current v2 confirmation first rechecks with the search seed at `reps=3`, then remeasures with a fresh seed at `reps=15`. `confirm_batches` and `confirm_top` are legacy fields that v2 does not read. See [搜索.md](搜索.md) for the confirmation contract.
 
 One run has only one delivery. The track priority of a new run is the CLI `--track`, then `[search].track` in `taic.toml`, then `msl-single`. The current registry also has `tilelang-pipeline`. That Track's delivery shape is in `docs/架构/多DSL-Track实施计划.md`. It is not in this plan's B0 pack script.
 

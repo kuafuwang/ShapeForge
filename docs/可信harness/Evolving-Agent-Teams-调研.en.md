@@ -4,6 +4,34 @@
 
 Status: a read-only survey note from 2026-10-30. This document is based on **the public-account PDF, the arXiv original, and the EAT project source**, and does not treat the public-account paraphrase as a paper conclusion; no model, GPU/NPU, or `taic` was run, and no dependency was installed, no task was executed, and no evaluation was run. This is a literature survey and **does not change the priority, authorization, or code of the current plans**.
 
+## What to read here, and what the abbreviations mean
+
+This review separates EAT's “change how the team works” from “actually produce a better kernel”: first inspect the mechanism, then the sample size and this repository's trust boundary. It is not authorization to add resident Agents.
+
+| Abbreviation or term | One-sentence meaning |
+| --- | --- |
+| EAT | Evolving Agent Teams, an external system that reorganizes roles, coordination, and knowledge management from failure evidence |
+| Agent harness | The team configuration, tools, execution, state, and feedback system around the model |
+| `R / Π / M` | Roles, coordination protocol, and knowledge management; together they form team configuration `T=(R,Π,M)` |
+| Profiling | Performance analysis with counters, timelines, or other evidence to locate bottlenecks. It is not a model's self-reported cause |
+| Provenance | Origin and history: which round, report, or measurement supports a role change or experience item |
+| Clean room | An isolated environment that restricts references, network, write surfaces, and visible data. A directory named cleanroom is not sufficient by itself |
+
+> Snapshot note: the paper and source survey is dated 2026-10-30; the project-side confirmation description was updated against code on 2026-11-26. External experiment counts, performance figures, and repository availability remain historical snapshots.
+
+```mermaid
+flowchart LR
+  A["Previous generation output, failures, and cost"] --> B["Supervisor REFLECT / EVOLVE"]
+  B --> C["Generate team configuration<br/>R, Π, M"]
+  C --> D["Host launches the new team"]
+  D --> E["Team edits code and leaves artifacts"]
+  E --> F["Independent official eval on the host"]
+  F --> A
+  F --> G["Verification, cost, and evolution records"]
+```
+
+The supervisor mainly generates configuration; deterministic host programs launch, time, score officially, and keep the ledger.
+
 ## 0. One-sentence conclusion
 
 What is most valuable in EAT is not "opening a few more Agents." It is splitting the optimization object into:
@@ -171,7 +199,7 @@ The local project is small, mainly shell, Python, and prompts:
 
 - `verify_iter.py` reruns `eat/eval.sh` three times in the worktree of a specified commit;
 - `curve_loop.sh` calls it when there is a new best;
-- This is "remeasure after commit," not a search-candidate substitute for the confirmation gate; it also does not have this repository's `confirm_top/noise_z/confirm_batches` semantics.
+- This is "remeasure after commit," not a search-candidate substitute for the confirmation gate. It does not have the fresh inputs, identity comparison, and quiet-timing semantics of this repository's current `confirm_subject`; `confirm_top` and `confirm_batches` are only legacy fields.
 
 ### 4.3 Checkable harness advantages
 
@@ -201,7 +229,7 @@ The local project is small, mainly shell, Python, and prompts:
 | --- | --- | --- |
 | Official eval separated from the Agent's self-report | Outer `tcenv` evaluation, `EvalReport`, self-tests do not enter the seed | Already present; keep it |
 | Paired measurement inside the same task | `tcenv/bench.py` interleaves candidate/baseline, median/CV | Already present; no new A/B is needed |
-| Search best separated from the confirmed winner | `confirm_top`, `confirm_batches=3`, `required_gain` | Already present; EAT's iterative remeasurement is not an equivalent substitute |
+| Search best separated from the confirmed winner | `required_gain` controls seed replacement during search. At the end, only the current winner goes through one `confirm_subject` (search seed `reps=3`, then fresh seed `reps=15`, followed by identity and quiet-timing checks). `confirm_top` and `confirm_batches` are legacy fields | Already present; EAT's iterative remeasurement is not an equivalent substitute |
 | Staged tasks/skills | `SessionBrief`, seed report, `taic-tools`, `tcenv profile` (v2 can run it alone); `search.hw_feedback`/`profile_best`/`profile_poor` are `RunStartError` as soon as v2 starts | Partly present; do not copy the full team framework |
 | Cross-session experience | `NOTES.md`, `FEEDBACK.md`, `experience.md`, plan ledger | Records exist, but admission and routing are still gaps |
 | Stop conditions | `patience`, `max_rounds`, budget, `stop_at_roofline` | Already present; EAT's "never accept a plateau" cannot override them |

@@ -8,6 +8,28 @@ Date: 2026-10-27
 >
 > **One-sentence conclusion**: prefer "an existing DSL + a frozen contract + a minimal Typed Sketch + observable lowering + layered external acceptance," rather than first inventing a shorter language. What is most suitable to share across backends is mathematical intent and auditable artifacts. Tile, storage, synchronization, instructions, and performance conclusions must be reconfirmed by a target-specific layer.
 
+## A 60-second layer diagram and glossary
+
+```mermaid
+flowchart TD
+  A["Mathematical intent and a frozen contract"] --> B["A human DSL or an agent-editable IR"]
+  B --> C["Typed Sketch: key decisions become typed fields"]
+  C --> D["Observable lowering: produce target code and diagnostics layer by layer"]
+  D --> E["Target-specific compiler and runtime"]
+  E --> F["Independent numeric, safety, path, and performance acceptance"]
+  G["Routing, permissions, versions, and the evidence ledger"] -. "owned by the harness, not DSL syntax" .-> F
+```
+
+| Term | One-sentence meaning |
+| --- | --- |
+| DSL | Domain-specific language: a programming representation for a class of operators or hardware |
+| IR | Intermediate representation used for analysis, checks, and transformation; it need not be a separate file or lower-level than a DSL |
+| Typed Sketch | A scheduling sketch with typed fields; mostly a design proposal here, not a current ShapeForge API |
+| Lowering | Transform one representation into another closer to the target device, without automatically proving semantic equivalence |
+| Tail | The boundary remainder when a shape is not divisible into whole tiles; it must be handled explicitly |
+| Target | The specific chip, backend, and toolchain combination to which a performance conclusion is bound |
+| Artifact | A preservable, checkable intermediate product such as a Sketch, source, log, or report |
+
 ## 0. Evidence marks and boundaries
 
 - **[Paper]**: a claim of the original paper. A number belongs only to that paper's model, task, baseline, budget, and target. It is not a reproduction by this repository.
@@ -165,18 +187,18 @@ The figure below puts "multiple representation routes" and "a shared harness" in
 
 ```mermaid
 flowchart LR
-  subgraph H["共享 harness：归因时不能忽略的变量"]
-    F["Humanize flow<br/>生成 / 审查 / 搜索"]
-    W["KernelWiki<br/>DSL 与专家知识"]
-    P["Profiling<br/>瓶颈反馈"]
-    V["独立验证<br/>数值 / 路径 / 性能"]
+  subgraph H["Shared harness: variables that attribution cannot ignore"]
+    F["Humanize flow<br/>generation / review / search"]
+    W["KernelWiki<br/>DSL and expert knowledge"]
+    P["Profiling<br/>bottleneck feedback"]
+    V["Independent validation<br/>numerics / path / performance"]
   end
-  R{"表示与编译 track"}
+  R{"Representation and compilation track"}
   C["CuTe DSL"]
   T["TIRx"]
-  X["CAKE-PTX<br/>交付 static PTX"]
-  M["最终 kernel 指标<br/>正确性 / 确认性能 / 成本"]
-  N["访谈中的最终加速比<br/>不是 DSL 独立消融"]
+  X["CAKE-PTX<br/>delivers static PTX"]
+  M["Final kernel metrics<br/>correctness / confirmed performance / cost"]
+  N["Final speedup in the interview<br/>not an isolated DSL ablation"]
   F --> R
   W --> R
   R --> C
@@ -188,7 +210,7 @@ flowchart LR
   V --> P
   P --> F
   V --> M
-  V -.->|修复证据| F
+  V -.->|repair evidence| F
   N -.-> M
 ```
 
@@ -213,18 +235,18 @@ The premise needs a correction: **a DSL/IR is not important merely because it ex
 
 ```mermaid
 flowchart LR
-  A["冻结合同"] --> B["LLM 提出候选"]
-  B --> C{"表示选择"}
-  C --> D["现有目标 DSL / 源码"]
+  A["Frozen contract"] --> B["The LLM proposes a candidate"]
+  B --> C{"Representation choice"}
+  C --> D["Existing target DSL / source"]
   C --> E["Typed Sketch / IR"]
-  D --> F["厂商 compiler / runtime"]
-  E --> G["确定性或 LLM lowering"]
+  D --> F["Vendor compiler / runtime"]
+  E --> G["Deterministic or LLM lowering"]
   G --> F
-  F --> H["binary / 可执行物"]
-  H --> I["数值 + 真实路径 oracle"]
-  I --> J["性能测量与确认"]
-  J -->|失败证据| B
-  J --> K["接受 / 停止 / 弃权"]
+  F --> H["Binary / executable artifact"]
+  H --> I["Numeric and real-path oracle"]
+  I --> J["Performance measurement and confirmation"]
+  J -->|failure evidence| B
+  J --> K["Accept / stop / abstain"]
 ```
 
 Token max mainly increases the number of proposals, repairs, and searches. If lowering also uses an LLM, it also increases conversion cost. It cannot automatically raise conversion fidelity, verification coverage, measurement trust, or human maintenance ability.
@@ -277,22 +299,22 @@ The decision figure below changes "keep adding tokens" into a rule that first lo
 
 ```mermaid
 flowchart TD
-  A["准备新增 token / 搜索预算"] --> B{"漏斗损失主要在哪一层？"}
-  B -->|提案 / API| C["补当前知识 / schema<br/>必要时增加搜索"]
-  B -->|Lowering| D["修转换器、来源映射<br/>生成物与诊断"]
-  B -->|数值| E["修 golden、tail<br/>fresh cases 与容差"]
-  B -->|正确但慢| F["补性能控制<br/>profiling 与优化经验"]
-  B -->|假加速 / 路径不明| G["停止搜索<br/>先修独立验收与权限"]
-  B -->|人工规则维护| H["缩减 IR / 复用现有 DSL<br/>或删除中间层"]
-  C --> I["同模型、同题、同预算复测"]
+  A["Considering more tokens / search budget"] --> B{"Where does the funnel lose most candidates?"}
+  B -->|Proposals / API| C["Add current knowledge / schema<br/>increase search only if needed"]
+  B -->|Lowering| D["Repair conversion, source maps<br/>products, and diagnostics"]
+  B -->|Numerics| E["Repair golden, tail<br/>fresh cases, and tolerance"]
+  B -->|Correct but slow| F["Add performance control<br/>profiling, and optimization experience"]
+  B -->|False speedup / unclear path| G["Stop search<br/>repair independent acceptance and permissions first"]
+  B -->|Human rule maintenance| H["Shrink the IR / reuse an existing DSL<br/>or remove the middle layer"]
+  C --> I["Remeasure with the same model, task, and budget"]
   D --> I
   E --> I
   F --> I
   H --> I
-  G --> L["停止 / 弃权 / 缩合同"]
-  I --> J{"新增可验证收益<br/>大于新增全链路成本？"}
-  J -->|是| K["才继续 token max"]
-  J -->|否或 unknown| L
+  G --> L["Stop / abstain / narrow the contract"]
+  I --> J{"Is new verifiable benefit<br/>greater than new full-chain cost?"}
+  J -->|Yes| K["Only then continue increasing tokens"]
+  J -->|No or unknown| L
 ```
 
 **[Inference] Token max is reasonable only when "the new verifiable benefit brought by the new tokens > the new full-chain cost."** When stuck on model proposals, search can be increased. When stuck on lowering, repair the compiler. When stuck on numbers, repair the oracle. When stuck on correct but slow, add performance feedback. When stuck on humans filling in rules, shrink or delete the middle layer. The bottleneck is not "whether there is a DSL/IR." It is how much trusted improvement each unit of tokens can be converted into.
@@ -316,7 +338,7 @@ flowchart LR
   H --> X["AI-generated mapping<br/>placement / scheduling / pipelining<br/>collective orchestration"]
   X --> O["Optimized kernel<br/>/ execution block"]
   O --> V["E2E validation on chip"]
-  V --> R["证据与反馈"]
+  V --> R["Evidence and feedback"]
   R -.-> H
 ```
 

@@ -5,6 +5,38 @@
 状态：2026-10-29 只读调研备忘。**不改变 plan-01～plan-09 的授权、优先级或配置**，也不是论文复现。
 本文没有运行模型、GPU、NPU 或 `taic`，没有修改代码。所有“文章说”与“本仓库已有”分开写。
 
+## 这篇读什么，这些缩写是什么
+
+这篇把论文作者主张、源码可核实程度和本仓库现状分三栏阅读。重点学习“架构决策可重开、经验要有测量证据”，不是照搬双 Agent 或自动晋升。
+
+| 缩写或术语 | 一句话意思 |
+| --- | --- |
+| ForgeKernel | 本文调研的匿名双盲投稿系统；不要与同名的推理 megakernel、操作系统内核或 Kernel Forge 混淆 |
+| campaign | 针对一个算子、形状和参考的一次完整优化过程；本文保留英文以免误解成普通一轮 |
+| 架构 Agent / 编码 Agent | 前者分析参考并维护里程碑，后者实现 kernel；分工不等于独立评审 |
+| probe-certified | 经验条目在目标硬件上经探针测量后才准入；仍是系统自己的认证，不是第三方证明 |
+| NCU / msprof | NVIDIA / 昇腾的性能剖析工具；Metal 没有可直接照搬的同等级计数器接口 |
+| scope / provenance | 经验的适用范围 / 来源与测量沿革；两者决定它能否安全复用 |
+| roofline | 由算力与带宽估计性能边界的参考模型，不是物理最优的实测证明 |
+
+> 快照说明：论文与源码调研日期是 2026-10-29；本工程对照中的确认机制已按 2026-11-26 的代码更新。论文性能、成本和“未找到官方代码”等表述仍是当时快照，不被改写成本仓库结果。
+
+```mermaid
+flowchart TB
+  A["密封参考 kernel"] --> B["NCU、msprof 或时间线探针"]
+  B --> C["架构 Agent<br/>建立或重开里程碑课程"]
+  C --> D["编码 Agent<br/>逐行实现架构决策"]
+  D --> E["独立正确性、配对计时与机制门"]
+  E --> F{"结果怎样？"}
+  F -->|"实现失败"| D
+  F -->|"架构平台期"| C
+  F -->|"接受"| G["封存为下一代参考"]
+  G --> A
+  E --> H["探针认证的配方与否定记录"]
+  H --> I["带 scope 和 provenance 的知识库"]
+  I --> C
+```
+
 ## 0. 一句话结论
 
 ForgeKernel 值得借鉴的不是“再加一个更聪明的常驻 Agent”，而是三件事：
@@ -64,7 +96,7 @@ ForgeKernel 值得借鉴的不是“再加一个更聪明的常驻 Agent”，�
 
 | ForgeKernel 的点 | 本仓库现状（只读核对） | 判断 |
 | --- | --- | --- |
-| 同一任务内配对计时 | `tcenv/bench.py` 已按 A/B 交错测量候选与基线，报中位数、CV 和逐次样本；确认阶段另有 `confirm_batches=3` | **已有，不需要新增** |
+| 同一任务内配对计时 | `tcenv/bench.py` 已按 A/B 交错测量候选与基线，报中位数、CV 和逐次样本；收尾确认只走一次 `confirm_subject`（搜索种子 `reps=3` → fresh 种子 `reps=15`），`confirm_batches=3` 不是现行机制 | **已有，不需要新增** |
 | 噪声门与确认 | `taic/policy.py` 的 `required_gain` 同时用 `min_improvement` 和 `noise_z`；默认 `min_improvement=1.005`、`noise_z=2.0`；搜索最优与确认胜者分开 | **已有，且比文章的 1%–5% 口径更明确** |
 | roofline 停机 | `search.stop_at_roofline=True`；种子进入 roofline 噪声门且无基线更快时停止 | **已有**；它是启发式，不是物理最优证明 |
 | profiler 证据 | `profile_best` 在结尾追赢家；`profile_poor` 在种子慢于基线时追 Instruments；`hw_feedback` 是静态硬件特征，默认关。这三项只服务已退役的 v1 路径；v2 搜索在 `taic/orchestrator.py` 启动时就抛 `RunStartError`（`a v2 search does not support hw_feedback or Instruments profiling yet`） | **部分已有**；Metal 没有 NCU 计数器，不能照搬“机制计数器门” |

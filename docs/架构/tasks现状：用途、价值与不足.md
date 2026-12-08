@@ -8,6 +8,19 @@
 >
 > **本文状态（2026-10-28 快照）**：正文描述的是迁移前的 `task.py` / `kernel_triton.py` 布局。现行题面是 `tasks/<op>/opspec.json` + `reference.py`。preserved v1 只在 `tests/support/golden/shared/v1-track/`。下面的分析保留作当时的不足记录，不要当成当前目录结构。第 4 节已按现行 v2 CLI 更新，其余各节仍是当时的事实。
 
+### 先看历史快照与现行差异
+
+| 当时的不足或计划 | 当前事实（以代码为准） |
+| --- | --- |
+| `task.py` / `kernel_triton.py` 是题面 | 现行生产题面只有 OpSpec v2 目录；v1 文件仅是测试夹具 |
+| 还没有独立 OpSpec 与 typed schema | `opspec.json` 已有结构 schema 和语义校验器；`load_task_contract` 是唯一装载入口 |
+| shape 与默认 `threads` 藏在 builder | 几何改由候选的 `/* taic-launch */` / `execution_geometry.json` 声明；没有逐题 LoweringProfile 兜底 |
+| 还计划 `BuildProfile` / `lower(instance, build_profile)` | 这是历史方案名，不是现行任务目录或新增注册表的要求；当前候选拥有几何 |
+| 还计划 shape dispatcher / fallback | exact dispatch 与独立 fallback 机制已实现；缺的是生产 binding、灰度、回滚等部署层，不是机制本身 |
+| NPU 只能设计参考 | 清微离线协议与数据模拟已完成；真实 NPU 设备验收 NPU-P0 仍阻断，不能写真机正确性或性能 |
+
+因此 §5–§8 是**当时的不足与迁移方案**，不是当前迁移待办。表中旧名 `OpSpec.json`、`numerics.tolerance_policy` 也不要当成现行文件名或字段名；实际是 `opspec.json`、`numerics.tolerances`。
+
 ## 0. 先回答“有没有用”
 
 | 问题 | 答案 |
@@ -16,7 +29,7 @@
 | 它是不是玩具？ | 若误当工业产品，确实像玩具；若当**写核 Agent 的题目、标准答案、基线和自检材料**，它是实用工具。 |
 | 它对谁有用？ | 写核 Agent、评测器、性能/验证工程师、做搜索与回归实验的人。 |
 | 它能直接部署吗？ | 不能。缺少生产 binding、注册、dispatcher、发布证据包、灰度和回滚。 |
-| 对 NPU 有用吗？ | 目前只有设计和模拟参考价值；真实实现仍是 Metal，NPU backend/设备未实现。 |
+| 对 NPU 有用吗？ | 有离线协议与数据模拟的参考价值；真实生产实现只有 Apple Metal。清微 NPU 真机后端/设备未接入，NPU-P0 仍阻断。 |
 
 ## 1. 当前这套 `tasks/` 到底是什么
 
@@ -35,7 +48,7 @@ flowchart LR
 
 | 信息 | 2026-10-28 的承载 | 现行承载 |
 | --- | --- | --- |
-| 题面 | `kernel_triton.py` | `opspec.json` + `reference.py`；Triton 文本只留在 golden 与 R0 draft-files |
+| 题面 | `kernel_triton.py` | `opspec.json` + `reference.py`；Triton 文本只留在 golden 与 R0（早期构建身份阶段）留存的 draft-files |
 | 启动/ABI 合同 | `Contract` | OpSpec v2 合同，由 `load_task_contract` 装载 |
 | 标准答案 | `reference` | `reference.py` |
 | 自检核 | `naive.metal` / `reference_sources` | 可选 `known_good.metal` |
@@ -98,12 +111,12 @@ flowchart LR
 
 - 不同模型/委员会生成的候选；
 - 不同 tile、线程组、buffer、流水或算法变体；
-- 候选与 naive、厂商库和编译基线的性能；
+- 当时可比较候选与 naive、厂商库和编译基线；现行只比较 `baselines.json` 登记的实现（Triton→Metal 编译基线已退役）；
 - 搜索最好值与后续独立确认值。
 
 ### 3.5 做回归与实验
 
-`Task` 同时被 `taic.orchestrator` 和 `tcenv.evaluate` 使用，搜索和判卷共享同一题面与合同。`task_fingerprint` 让缓存、运行和确认能够绑定任务身份，减少“拿另一道题的证据冒充本题”的风险。
+当时 `Task` 同时被 `taic.orchestrator` 和 `tcenv.evaluate` 使用；现行则由 `TaskBinding` / `TaskContract` 把同一题面交给搜索与 `V2LocalEvaluator`，worker 内再投影成评测 `Task`。`task_fingerprint` 让运行和确认绑定任务身份，减少“拿另一道题的证据冒充本题”的风险；不要再把已删除的外层 `evaluate()` 当成当前入口。
 
 ## 4. 现在怎样实际使用
 
@@ -135,7 +148,7 @@ uv run python -m tcenv.cli eval-v2 kda tasks/kda/known_good.metal --quick
 uv run python -m tcenv.cli eval-v2 rmsnorm /path/to/kernel.metal --quick
 ```
 
-`eval-v2` 的参数是 `<task> <kernel.metal|envelope>` 加 `--quick` / `--timed`（另有 `--dtype` / `--size`，以及 `--seed` / `--reps` / `--json`）。`--dtype` 默认 `fp16`（只接受 `fp16` / `bf16`）；`--size` 未给时，题里声明了 `paper` 档就用 `paper`，否则用它的默认档（`discovery.default_instance.size`；文档没写 `discovery` 时取第一个声明的档）。`--quick` 只做编译、ABI、安全和数值；`--timed` 加计时。两个开关都不给时走 `full`：编译、ABI、安全和数值之后还会跑计时，并先跑一遍着色器校验子进程；评测 envelope 必须显式加 `--track`：`msl-bundle` 的包用 `--track msl-bundle`，TileLang 的包用 `--track tilelang-pipeline`（选它已验收的最高版本）；默认的 `msl-single` 按单文件 MSL 交付，不会按文件内容自动切换。
+`eval-v2` 的参数是 `<task> <kernel.metal|envelope>` 加 `--quick` / `--timed`（另有 `--dtype` / `--size`，以及 `--seed` / `--reps` / `--json`）。`--dtype` 默认 `fp16`（只接受 `fp16` / `bf16`）；`--size` 未给时，题里声明了 `paper` 档就用 `paper`，否则用它的默认档（`discovery.default_instance.size`；文档没写 `discovery` 时取第一个声明的档）。`--quick` 只做编译、ABI、安全和数值；`--timed` 加计时。两个开关都不给时走 `full`，同样在正确性后跑计时；现行 v2 的 `full` 不再附带 tight 着色器校验，本地与远程生产适配器都拒绝 `mode=validate`；评测 envelope 必须显式加 `--track`：`msl-bundle` 的包用 `--track msl-bundle`，TileLang 的包用 `--track tilelang-pipeline`（选它已验收的最高版本）；默认的 `msl-single` 按单文件 MSL 交付，不会按文件内容自动切换。
 
 ### 4.4 让模型搜索（需要另行明确模型费用与 GPU 授权）
 
@@ -147,9 +160,9 @@ uv run python -m tcenv.cli eval-v2 rmsnorm /path/to/kernel.metal --quick
 
 **以上命令都只是使用示例，本文没有执行。**
 
-## 5. 为什么当前还不够
+## 5. 2026-10-28 看到的不足（历史）
 
-### 5.1 它是 MSL 专用题夹具，不是中立语义合同
+### 5.1 当时是 MSL 专用题夹具，不是中立语义合同
 
 | 问题 | 具体表现 | 后果 |
 | --- | --- | --- |
@@ -179,8 +192,8 @@ uv run python -m tcenv.cli eval-v2 rmsnorm /path/to/kernel.metal --quick
 | --- | --- |
 | 候选 `best.metal` | 可部署包、binding、安装与版本注册 |
 | `result.json` / `confirm_report.json` | 签名 release manifest、证据包和发布 owner |
-| target/backend 记录 | 明确的 site/epoch allowlist 与生产环境绑定 |
-| 搜索与确认结果 | 按 shape/target 的 dispatcher、显式 fallback、灰度与回滚 |
+| `execution.json` 的 site/epoch allowlist（运行证据） | 生产环境的部署绑定、发布 owner 与运营许可 |
+| exact dispatch / fallback 机制与搜索确认结果 | 生产 binding、服务化 dispatcher、灰度与回滚 |
 | 反馈与经验文本 | 有来源、实测、版本、适用域、退役条件的知识生命周期 |
 
 ### 5.4 只有 Metal 真实实现
@@ -194,9 +207,11 @@ uv run python -m tcenv.cli eval-v2 rmsnorm /path/to/kernel.metal --quick
 
 **不能用 Metal 的任务证据宣称 NPU 已支持或已提速。**
 
-## 6. 从当前 Task 到目标结构的映射
+## 6. 当时从 Task 到目标结构的映射（历史方案）
 
-| 当前 `tasks/` 字段/文件 | 未来归属 |
+这张表保留当时的规划语言；它已经指导过 v2 迁移，不是让现行目录再迁移一次。
+
+| 当时 `tasks/` 字段/文件 | 当时设想的归属 |
 | --- | --- |
 | `formula`、Triton 语义、dtype/layout/acc、容差政策、用例域 | **OpSpec.json**：唯一语义事实源 |
 | `SHAPES` | OpSpec `sizes`，并增加 `usage = golden / benchmark`，避免 tail 自动进入性能域 |
@@ -211,7 +226,9 @@ uv run python -m tcenv.cli eval-v2 rmsnorm /path/to/kernel.metal --quick
 | 候选源码 | candidate artifact + `candidate_sha256` |
 | `result.json` / `confirm_report.json` | BuildEvidence + release manifest + dispatcher 输入 |
 
-## 7. 推荐的演进方式
+## 7. 当时推荐的演进方式（不要当成新待办）
+
+下图是 2026-10-28 的迁移顺序。OpSpec v2、候选几何和统一构建/确认门已经落地；它用于解释当时怎样降低迁移风险，不要求恢复 `lower` 或逐题 BuildProfile。
 
 ```mermaid
 flowchart LR
@@ -251,5 +268,7 @@ flowchart LR
 | 作为 NPU 实现 | **尚未成立**：当前真实实现是 Metal，NPU 仍需独立后端与真机验收 |
 
 **所以最准确的定位是：保留 `tasks/` 作为真实评测与回归材料，同时用 OpSpec/BuildProfile 把它们升级成可复用、可校验、可发布的工业合同，而不是把当前 tasks 全删掉或继续当生产库使用。**
+
+这句是当时的结论。放到当前，应读成：OpSpec v2 迁移与候选几何已经完成，shape 分派/fallback 机制已经存在；仍不能把 `tasks/` 当生产算子库，也仍缺生产部署、灰度、回滚与真实 NPU 验收。
 
 相关设计：[`构建与评测身份.md`](构建与评测身份.md)。

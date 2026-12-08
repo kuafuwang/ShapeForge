@@ -6,6 +6,30 @@ P2-R 只修一件事：`msl-bundle` 带 Host Program、并且几何里有非空 
 
 `publication_allowed=false`。NPU 仍是 simulation-only。提示面和 trust 没有改。
 
+> **历史快照：**P2-R 是“修复 bundle + Host Program + 非空 scratch 的 worker 几何重建”阶段，P2-Q 是它之前的 scratch/SEQ 验收阶段。本文的 79 文件、摘要、测试计数和旧 verifier 行为都只对当时成立，不回改旧证据。当前任务包闭包是 **78 个文件**，当前摘要与提示指纹见 [live_anchors.json](../../tests/support/live_anchors.json)。
+
+## 先看身份在哪里断
+
+| 术语 | 一句话意思 |
+| --- | --- |
+| `ResolvedGeometry` | 按本次实例求值后的实际启动几何，包含已经算出的 scratch 元素数与字节数 |
+| `CandidateLifecycle` | 这份候选在实际执行中拥有哪些 Host/Device 工作、资源和初始化责任 |
+| `scratch` | 候选几何声明的中间缓冲，不是 OpSpec workspace，也不是参考输入 |
+| `document()` | 用于身份比较的规范结构化文档；两边字段不同就不是同一份执行身份 |
+| epoch | 一次有独立身份和证据边界的验收代次；新修复进新代次，不回填旧包 |
+
+```mermaid
+flowchart LR
+  candidate["候选 ExecutionGeometry<br/>可含 scratch 声明"] --> resolve["控制机按实例求值<br/>ResolvedGeometry + lifecycle"]
+  resolve --> frozen["冻结 document<br/>保留 scratch.numel / nbytes"]
+  frozen --> rebuild["worker 从同一 document 重建<br/>逐字段恢复 scratch"]
+  rebuild --> compare{"重建文档与<br/>求值几何一致？"}
+  compare -->|"否"| reject["TaskContractError<br/>不同 resolved geometry，不执行"]
+  compare -->|"是"| next["身份门通过<br/>继续其他正确性与安全检查"]
+```
+
+P2-R 修的是 `rebuild` 这一步漏掉 `scratch`，不是删掉 `compare` 这道保护门。
+
 ## 根因
 
 控制机按求值后的几何登记 `CandidateLifecycle`。`ResolvedGeometry.document()` 只在 scratch 非空时写出 `scratch` 键，每个 stage 同样。worker 收到这份冻结文档后，`tcenv/v2_worker.py::_lifecycle_from_document` 原来重建 `ResolvedGeometry` 和 `ResolvedStage` 时不读这个键。

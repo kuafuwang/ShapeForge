@@ -6,6 +6,30 @@ P2-R fixes one thing: when `msl-bundle` carries a Host Program and the geometry 
 
 `publication_allowed=false`. NPU remains simulation-only. The prompt surface and trust were not changed.
 
+> **Historical snapshot:** P2-R was the phase that fixed worker geometry reconstruction for bundle + Host Program + non-empty scratch; P2-Q was the preceding scratch/SEQ acceptance phase. The 79 files, digests, test counts, and old-verifier behavior in this page apply only to that time. Old evidence was not rewritten. The current task-pack closure is **78 files**; see [live_anchors.json](../../tests/support/live_anchors.json) for the current digest and prompt identity.
+
+## Where the identity broke
+
+| Term | One-sentence meaning |
+| --- | --- |
+| `ResolvedGeometry` | The actual launch geometry evaluated for this instance, including resolved scratch element and byte counts |
+| `CandidateLifecycle` | The Host/Device work, resources, and initialization responsibilities owned by this candidate during real execution |
+| `scratch` | Candidate-geometry intermediate storage, not an OpSpec workspace and not a reference input |
+| `document()` | The canonical structured document used for identity comparison. Different fields mean different execution identities |
+| Epoch | One acceptance generation with its own identity and evidence boundary. A new fix enters a new generation instead of rewriting an old package |
+
+```mermaid
+flowchart LR
+  candidate["Candidate ExecutionGeometry<br/>may declare scratch"] --> resolve["The control machine evaluates this instance<br/>ResolvedGeometry + lifecycle"]
+  resolve --> frozen["Freeze the document<br/>preserve scratch.numel / nbytes"]
+  frozen --> rebuild["The worker rebuilds from that document<br/>restoring scratch field by field"]
+  rebuild --> compare{"Does the rebuilt document match<br/>the evaluated geometry?"}
+  compare -->|"No"| reject["TaskContractError<br/>different resolved geometry; do not execute"]
+  compare -->|"Yes"| next["The identity gate passes<br/>continue with other correctness and safety checks"]
+```
+
+P2-R fixed `rebuild` omitting `scratch`. It did not remove the `compare` guard.
+
 ## Root cause
 
 The control machine registers `CandidateLifecycle` from the evaluated geometry. `ResolvedGeometry.document()` writes the `scratch` key only when scratch is non-empty, and each stage does the same. After the worker receives this frozen document, `tcenv/v2_worker.py::_lifecycle_from_document` used to rebuild `ResolvedGeometry` and `ResolvedStage` without reading that key.

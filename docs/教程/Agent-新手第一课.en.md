@@ -4,7 +4,7 @@
 
 This is for someone using a coding agent in ShapeForge for the first time. After this page you should be able to answer three things: whether you are changing a candidate or the harness; which files you must not touch; and how to leave a minimal change that someone else can review.
 
-If you are only changing the repository, and you are not starting a search, you do not need GPU or model permission. The default is a read-only investigation and CPU tests. A real GPU, a paid model, `taic run`, and `taic resume` all require the user to ask for them explicitly.
+Editing repository files does not itself require GPU or model authorization. The default is read-only investigation and CPU tests. Any real GPU check, paid model, `taic run`, or `taic resume` still requires the user to ask for it explicitly; not starting a search is not permission to run a GPU test.
 
 ## Separate the two kinds of work first
 
@@ -14,6 +14,17 @@ The easiest mistake in ShapeForge is mixing "make this kernel faster" with "chan
 | --- | --- | --- |
 | Candidate work | Algorithm, fusion, tiling, Host Tiling, execution geometry, candidate source | The task contract, ABI, and the safety and measurement boundary |
 | Harness work | Task loading, evaluation, dispatch, evidence, the index, the publication gate, docs, and tests | The repository's fixed tests, historical evidence, and a human authorization |
+
+### Words you will meet immediately
+
+| Term | Plain meaning here |
+| --- | --- |
+| ABI | The application binary interface: buffer slots, dtypes, access rights, scalar arguments, and launch geometry expected by the evaluator |
+| EvalReport | The schema-4 evaluation result. `status` says whether this mode passed; `stage` says where it stopped; correctness and timing details are separate fields |
+| SHA / digest | A content-derived identity for exact bytes or a proposition. Matching it supports identity; it does not prove that code ran |
+| Artifact | A concrete recorded object such as candidate source, a bundle entry, frozen geometry, or a report—not a vague claim that "something was produced" |
+| Epoch | A named evidence boundary. A closed epoch is not edited to accommodate a new result |
+| Typed failure | A stable `code=` or testable refusal that tells you what was rejected and what to inspect next |
 
 A newcomer should remember this: **do not change the harness just to make an evaluation turn green.** If the candidate is wrong, fix the candidate. If the evidence is insufficient, mark it `unknown`, `blocked`, or "not authorized." Do not move the gate.
 
@@ -45,14 +56,14 @@ If you cannot write those down, stay read-only. Putting "I am not sure yet" in t
 
 ```mermaid
 flowchart TD
-  A["确认工作边界"] --> B["读权威源与相关测试"]
-  B --> C["列出不许动的证据面"]
-  C --> D["做最小编辑"]
-  D --> E["跑直接相关的 CPU 测试"]
-  E --> F{"改动是否改变行为或证据身份?"}
-  F -->|否| G["报告只改了说明或排版"]
-  F -->|是| H["补固定测试或另获授权"]
-  G --> I["给 diff、检查和不确定项"]
+  A["Confirm the work boundary"] --> B["Read authoritative sources and related tests"]
+  B --> C["List the evidence surfaces that must not change"]
+  C --> D["Make the smallest edit"]
+  D --> E["Run directly related CPU tests"]
+  E --> F{"Does the edit change behavior or evidence identity?"}
+  F -->|no| G["Report an explanation or formatting-only change"]
+  F -->|yes| H["Add fixed tests or obtain separate authorization"]
+  G --> I["Provide the diff, checks, and uncertainties"]
   H --> I
 ```
 
@@ -73,6 +84,14 @@ flowchart TD
 If those surfaces need to change, stop and tell the user why, and which fingerprints will move. Do not edit first and ask later.
 
 ## Checks you will use
+
+| I need to… | Command | May it use a GPU or paid model? |
+| --- | --- | --- |
+| List current v2 tasks | `uv run python -m tcenv.cli tasks` | No; CPU-side discovery |
+| Run the standard safe suite | `uv run pytest -q -m 'not gpu and not llm and not slow'` | No; CPU only |
+| Check documentation | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | No; CPU only |
+| Evaluate a candidate, even with `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | Real Metal GPU; explicit authorization required |
+| Start or resume a search | `taic run` / `taic resume` | Can use both a paid model and the GPU; explicit authorization required |
 
 The safe CPU suite:
 

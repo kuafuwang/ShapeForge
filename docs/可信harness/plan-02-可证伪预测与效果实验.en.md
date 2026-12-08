@@ -4,6 +4,22 @@
 
 Status: **this batch's cost ledger, repetitions, and pair identity are implemented (2026-11-03), and the offline tests pass. No real experiment was run, and the effect is not verified.** The rest of the design is archived. By default no model is called and no GPU is used. Raising the TASK budget is registered only as a falsifiable candidate. This batch does not implement it.
 
+## Flow at a glance
+
+A **paired experiment** compares the control and treatment on the same pre-frozen seeds. `repetitions` repeat measurement of the same seed pair; they do not increase the number of independent pairs.
+
+```mermaid
+flowchart TD
+  A["Freeze the change, configuration, and<br/>pair_index + seed + repetition"] --> B["Control and treatment"]
+  B --> C["Collect each side's<br/>transcript.jsonl / ledger.json"]
+  C --> D{"Ledger reconciliation and pair identities complete?"}
+  D -->|"No"| X["ExperimentError or inconclusive<br/>never fill zero or pair by array position"]
+  D -->|"Yes"| E["Fold repetitions inside each pair<br/>then compute the paired effect"]
+  E --> F["A named person reviews the effect<br/>this is not kernel publication"]
+```
+
+What is complete now is the ledger and identity rules plus offline tests, not a real effect result from this figure.
+
 ## Review repair (2026-11-03)
 
 The two reconciliation holes found by the independent review are fixed. When `ledger.json` is missing or `requests` is empty, an unvouchered difference is no longer recorded as a non-session review cost. When `transcript.jsonl` has no billed session, `ExperimentError` is raised even if `spent=0`. Two regressions were added. The original error order of "transcript total greater than ledger" and "ledger has an extra session" is kept. `unaccounted` produced by a historical resume is still treated fail-closed. The old ledger was not loosened for compatibility.

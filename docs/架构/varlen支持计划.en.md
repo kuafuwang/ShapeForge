@@ -2,7 +2,7 @@
 
 # varlen and an input-driven Host Program: a GPU / NPU cross-backend implementation plan
 
-The three sections below are the summary table, the vocabulary, and the memory figure for a first-time reader. The status paragraph after them and sections 0–10 are the original construction record. The wording is kept as it was.
+The three sections below are the summary table, vocabulary, and memory figures for a first-time reader. The status paragraph after them and sections 0–10 retain the construction record. Outdated wording that conflicts with current code is corrected explicitly; historical measurements are not rewritten.
 
 ## V0–V6 evolution and the current-status summary
 
@@ -10,7 +10,7 @@ Variable-length sequences in this repository are split into three shape tiers, a
 
 | Phase | The problem it solves | Current status | The boundary when reading the numbers |
 | --- | --- | --- | --- |
-| V0 | Correct the contract: v1 does not accept `seq_lens`. Fixed-tier identity stays unchanged. An illegal varlen ABI gets a typed refusal | Finished (CPU). The affected P2 evidence was later re-recorded in P2-F | A compatibility baseline. This phase does not yet have "the same total length, any legal segmentation" |
+| V0 | Correct the contract: the v1 of that time did not accept `seq_lens`. Fixed-tier identity stays unchanged. An illegal varlen ABI gets a typed refusal | Finished (CPU). The affected P2 evidence was later re-recorded in P2-F | A compatibility baseline. This phase does not yet have "the same total length, any legal segmentation" |
 | V1 | **L1**: this tier's `total_tokens` and `num_seqs` are fixed. The legal cuts of `cu_seqlens` may change. Semantic instance, workload profile, and this-call input are three separate identities | Finished (CPU + real Metal, GPU 11/11) | permuted / skewed / fresh and so on are Evaluation Cases. They are replayed by `evaluation_input_digest`. They do not open a new domain point |
 | V2 | **Dyn-0**: the grid and the stage list are fixed at build time. Extra threadgroups exit after reading the runtime count. The two device fixtures are in the table below | Finished. CPU + real Metal. The conclusion is that the mechanism is correct | Empty threadgroups are still launched. This phase does not claim KDA performance, and it does not depend on Wasm |
 | V3 | The candidate uses restricted C99 to generate the work list from this call's inputs, then hands it to the device | Mechanism acceptance is finished. **The current executor is native64** | The V3 body in section 8 records the Wasm of that time (`wasm-ld` + `wasmtime`). That paragraph is kept as history. The current build does not take that toolchain |
@@ -28,10 +28,14 @@ Whether SEQ's causal state is handed across stages, and what that cost is worth,
 
 | Term | What it refers to |
 | --- | --- |
-| Fixed length (fixed) | `N`, `H`, and `D` of each call are written dead by the tier. There is no `cu_seqlens`, and there is no capacity / resolved. `tasks/kda` is this class |
+| Fixed length (fixed) | `N`, `H`, and `D` of each call are fixed by the tier. There is no `cu_seqlens`, and there is no capacity / resolved. `tasks/kda` is this class |
 | L1, any legal segmentation | The tier uses `seq_lens` to declare one canonical segmentation, and thereby fixes `total_tokens` and `num_seqs`. Buffers are allocated by these two constants. Correctness also feeds other legal `cu_seqlens` under the same total length and the same segment count. The kind field is `variable_length_kind=l1` |
 | L2, capacity / continuous batching | The tier declares a maximum capacity `capacity`, plus several `workload_profiles`. Buffers are allocated by capacity. Each call may use only a part of it. The amount used is recorded as resolved. Comparison and error cover only the used prefix. Storage bytes outside the prefix must still be the declared `padding_poison_byte`. `capacity` and `seq_lens` cannot appear in the same tier. The kind field is `variable_length_kind=l2` |
 | `variable_length_kind` | Values `fixed` / `l1` / `l2`. L2 deliberately has no canonical segmentation, so "whether `cu_seqlens` is empty" cannot be used to judge whether this is variable-length |
+| canonical | The authoritative distribution declared by a tier, such as `seq_lens = [8, 8]`. It is used for semantic identity, dispatch, and benchmark planning; it is not necessarily the actual boundary fed to the candidate in an evaluation case |
+| resolved | The total/count actually used by one L2 call, derived from its real `cu_seqlens` and checked against the declared profile. It defines the logical comparison region and enters neither the build digest nor a finite-domain guard |
+| padding poison / sentinel | Padding poison is the marker byte that unused capacity must retain. The sentinel is the negative marker that the capacity tail of `cu_seqlens` must retain. Both catch out-of-bounds writes and neither participates in numeric tolerances |
+| L1/L2 versus hardware caches | L1/L2 in the shape contract are variable-length capability levels. L1/L2 caches in upstream hardware passages are memory levels. Read each in its own context; they are unrelated |
 | Dyn-0 | A static grid + a runtime work-list count. Build, binding, and static parity are all unchanged. Extra threadgroups or stages return after reading the count. This is the route that has already been delivered |
 | Dyn-1 | An optional optimization: this call's grid may be smaller than the build-time ceiling, and an empty stage may not be launched. V4 measured it on real Metal. The empty-slot cost is not significant, so it is skipped. The design of Dyn-0 and Dyn-1 allows them to coexist in the geometry later |
 | `prep_chain.metal` | A sequential chain inside the same threadgroup. The previous stage builds a preprocess table. In the later stage each `(sequence, head)` is one threadgroup, recurring in token order. It proves multi-stage preprocess and segmented semantics. It does not hand state between pieces of one chain |
@@ -44,14 +48,14 @@ Whether SEQ's causal state is handed across stages, and what that cost is worth,
 
 ```mermaid
 flowchart TB
-  call["一次调用"] --> kind{"OpSpec 这一档如何声明形状"}
-  kind -->|"固定 N, H, D"| fixed["fixed：没有 cu_seqlens<br/>缓冲区长度就是档位形状"]
-  kind -->|"seq_lens"| l1["L1：total_tokens 与 num_seqs 是本档常量<br/>缓冲区按常量分配"]
-  kind -->|"capacity + workload_profiles"| l2["L2：缓冲区按 capacity 分配<br/>本次用量记为 resolved"]
-  l1 --> cases["canonical 用于性能档<br/>其他合法切分是 Evaluation Case"]
-  cases --> l1cmp["比较整个 output<br/>以及每个序列的 final_state"]
-  l2 --> l2cmp["比较 output 的前 resolved_total 行<br/>和 final_state 的前 resolved_num_seqs 个序列"]
-  l2cmp --> poison["前缀以外的存储字节保持 padding_poison_byte"]
+  call["One call"] --> kind{"How this OpSpec tier declares its shape"}
+  kind -->|"Fixed N, H, D"| fixed["fixed: no cu_seqlens<br/>buffer length is the tier shape"]
+  kind -->|"seq_lens"| l1["L1: total_tokens and num_seqs are tier constants<br/>buffers use those constants"]
+  kind -->|"capacity + workload_profiles"| l2["L2: buffers use capacity<br/>this call's usage is resolved"]
+  l1 --> cases["canonical is used for the performance tier<br/>other legal cuts are Evaluation Cases"]
+  cases --> l1cmp["Compare the whole output<br/>and every sequence's final_state"]
+  l2 --> l2cmp["Compare the first resolved_total output rows<br/>and the first resolved_num_seqs final_state entries"]
+  l2cmp --> poison["Storage bytes beyond the prefix<br/>retain padding_poison_byte"]
 ```
 
 Both device fixtures were accepted under Dyn-0, on real Metal. They answer different questions:
@@ -65,10 +69,10 @@ The relation between the Host Program's current path and section 8 V3:
 
 ```mermaid
 flowchart LR
-  v3["第 8 节 V3 正文<br/>历史验收记录<br/>wasm-ld + wasmtime"]
-  now["现行生产路径<br/>worker 内 Clang 编译 host/tiling.c<br/>sf_native_invoke"]
-  keep["沿用的合同<br/>返回 0 才提交<br/>workspace 三态<br/>输入只读<br/>NPU 只模拟"]
-  v3 -.->|"工具链已删除<br/>正文保留"| now
+  v3["Section 8 V3 body<br/>historical acceptance record<br/>wasm-ld + wasmtime"]
+  now["Current production path<br/>Clang builds host/tiling.c inside the worker<br/>sf_native_invoke"]
+  keep["Retained contract<br/>submit only on return 0<br/>three workspace states<br/>read-only inputs<br/>NPU simulation only"]
+  v3 -.->|"Toolchain deleted<br/>record retained"| now
   now --> keep
 ```
 
@@ -78,48 +82,60 @@ ABI details are in `docs/架构/native-host-program-ABI.md`.
 
 The numbers in the figure below come from `tasks/varlen_kda/opspec.json`, to show the layout. L1 uses the `uniform` tier (`seq_lens = [8, 8]`). L2 uses the `capacity` tier: `total_tokens = 16`, `num_seqs = 4`, `cu_seqlens_sentinel = -1`, `padding_poison_byte = 90`. This is not a timing result. The fp16 fill check lands on storage bytes: after the same bit pattern is expanded to float32, the value is no longer equal to byte `90`.
 
+First consider **packing itself**: sequences of different lengths are adjacent on one token axis, and `cu_seqlens` stores each segment's start and end offsets. Segments are not padded to equal length. This example uses the `mixed` tier's `[4, 8, 2]`.
+
+```mermaid
+flowchart TB
+  sequences["Three logical sequences<br/>seq_lens = [4, 8, 2]"] --> packed["Packed token axis: total_tokens = 14<br/>0..3: sequence 0 | 4..11: sequence 1 | 12..13: sequence 2"]
+  packed --> boundaries["cu_seqlens = [0, 4, 12, 14]<br/>num_seqs = 3, NSP1 = 4"]
+  boundaries --> compute["The candidate reads this call's actual boundaries<br/>computes each segment and writes final_state[s]"]
+  compute --> cases["The same L1 tier accepts another legal boundary<br/>total_tokens = 14 and num_seqs = 3 stay unchanged"]
+```
+
+The text figure below contrasts L1's whole-buffer comparison with L2's capacity / logical / padding split:
+
 ```text
-L1  uniform 档。缓冲区长度 = 档位常量，没有 sentinel 尾，也没有 padding 区。
+L1  uniform tier. Buffer lengths are tier constants, with no sentinel tail or padding region.
 
-cu_seqlens  长度 = num_seqs + 1 = 3，刚好放下本次前缀
-  canonical:          [ 0,  8, 16 ]     两段都是 8
-  同一档的另一种合法切分: [ 0, 15, 16 ]     总长仍是 16，段数仍是 2
-  空序列要在「段数不变、总 token ≥ 1」的前提下让相邻项相等。
-  总 token = 0 的空 batch 会被拒绝。
+cu_seqlens  length = num_seqs + 1 = 3, exactly this call's prefix
+  canonical:          [ 0,  8, 16 ]     two segments of length 8
+  another legal cut:  [ 0, 15, 16 ]     total still 16, count still 2
+  An empty sequence repeats adjacent offsets while preserving segment count and total_tokens >= 1.
+  An empty batch with total_tokens = 0 is rejected.
 
-output      16 个 token 行，整段都参与比较
-final_state 2 个序列，整段都参与比较
+output      16 token rows, all compared
+final_state 2 sequences, all compared
 
 
-L2  capacity 档。存储按容量分配。同一次 build 可以先后跑满容量和更小的 profile，不必重编译。
+L2  capacity tier. Storage uses capacity. One build can run full and smaller profiles without recompiling.
 
-cu_seqlens 存储长度 = capacity.num_seqs + 1 = 5
-  下标:                 0   1   2   3   4
+cu_seqlens storage length = capacity.num_seqs + 1 = 5
+  index:                0   1   2   3   4
 
   profile a_full
   seq_lens [4,4,4,4]
   resolved_total = 16, resolved_num_seqs = 4
                     [ 0,  4,  8, 12, 16 ]
-                      前缀占满 5 格，sentinel 尾为空
-                      output 的 16 行全部落在逻辑区
+                      the prefix fills all 5 slots; the sentinel tail is empty
+                      all 16 output rows are in the logical region
 
   profile d_shrink
   seq_lens [2, 1]
   resolved_total = 3, resolved_num_seqs = 2
                     [ 0,  2,  3, -1, -1 ]
-                      |---- 前缀 ----|  | sentinel 尾 |
-                      尾部每一项必须是 -1。用 0 填尾会被拒绝。
+                      |---- prefix ---|  | sentinel tail |
+                      every tail item must be -1; a zero-filled tail is rejected
 
-output 存储 = 16 个 token 行
-  d_shrink:  [ 行 0  行 1  行 2 | 行 3 .. 行 15 ]
-               逻辑区，参与比较    每个存储字节保持 90
+output storage = 16 token rows
+  d_shrink:  [ row 0  row 1  row 2 | row 3 .. row 15 ]
+               logical, compared     every storage byte remains 90
 
-final_state 存储 = 4 个序列
-  d_shrink:  [ 序列 0 ][ 序列 1 | 序列 2 ][ 序列 3 ]
-               参与比较            存储字节保持 90
+final_state storage = 4 sequences
+  d_shrink:  [ sequence 0 ][ sequence 1 | sequence 2 ][ sequence 3 ]
+               compared                 storage bytes remain 90
 
-dispatch 的域点仍是这个 capacity 实例。
-resolved_total / resolved_num_seqs 写入 HostRunEvidence，不变成新的 guard 键。
+The dispatch domain point is still this capacity instance.
+resolved_total / resolved_num_seqs enter HostRunEvidence, not a new guard key.
 ```
 
 ---
@@ -154,7 +170,7 @@ Metal positive/negative cases are kept as regression fixtures, but V2a is no lon
 proved any legal segmentation**: the device builds a work list from the actual `cu_seqlens`, a partial-tail mask, a per-segment final state, and
 two classes of multi-stage fixtures, preprocess + sequential chain and real piece handoff (§6.2). **The Host Program changes this input-driven
 work list to be generated by restricted C99 on the candidate side**. Historical V3 accepted that mechanism with Wasm. The current native64 bounded-worker
-implementation has passed CPU/protocol, NPU simulation parity, and a real Metal recheck. L2 (total/count also changing) is still V5.
+implementation has passed CPU/protocol, NPU simulation parity, and a real Metal recheck. L2 (total/count also changing) was introduced and completed in V5; see the opening for current status.
 
 ### 0.2 The two kinds of "dynamic" must be separated
 
@@ -461,16 +477,16 @@ OpSpec / WorkloadProfile
         ▼
 CandidateArtifact
   ├─ device source(s)
-  ├─ host/tiling.json（既有 linear）或 host/tiling.c（受限 C99 native64 Host Program）
-  └─ host/execution_geometry.json（静态 launch envelope）
+  ├─ host/tiling.json (existing linear) or host/tiling.c (restricted C99 native64 Host Program)
+  └─ host/execution_geometry.json (static launch envelope)
         │
         ▼
 Backend adapter
-  ├─ Metal：真实输入 + 真实 workspace + 真实 dispatch + 真实计时
-  └─ NPU simulator：同一 Host Program/工作项/状态协议模拟，禁止发布
+  ├─ Metal: real inputs + real workspace + real dispatch + real timing
+  └─ NPU simulator: same Host Program/work-item/state protocol simulation; publication forbidden
         │
         ▼
-EvaluationEvidence（语义实例 + workload + 实际输入 + 实际 launch + host/device 时间）
+EvaluationEvidence (semantic instance + workload + actual input + actual launch + host/device time)
 ```
 
 KDA's range-cut/LPT, the candidate's own planner, and a pure device scheduler are all legal candidates under the same contract.
@@ -552,7 +568,7 @@ Keep V2a's `sizes.<tier>.seq_lens` as the **canonical workload profile**, and ad
 ### 2.4 L2's logical / resolved / capacity model
 
 In the unified Capacity + Resolved concept model, L1 is the special case `resolved_total_tokens == capacity_total_tokens`
-and `resolved_num_seqs == capacity_num_seqs`. Dyn-0 does not need a dynamic geometry. Dyn-1 is an optional optimization.
+and `resolved_num_seqs == capacity_num_seqs`. This equality is conceptual; it does not make an L1 tier declare `capacity`. Dyn-0 does not need a dynamic geometry. Dyn-1 is an optional optimization.
 L2 then opens total/count. It no longer treats `total_tokens/num_seqs` only as compile-time constants:
 
 - **capacity shape**: `capacity.{total_tokens,num_seqs}`, used for buffer/workspace allocation and the launch envelope.
@@ -567,7 +583,8 @@ L2 then opens total/count. It no longer treats `total_tokens/num_seqs` only as c
   a separate interval guard and overlap analysis must be opened. The domain model is not quietly swapped in V5.
 - **The logical comparison checklist**: `gen_inputs` fills poison in the unused region of the capacity buffer. The reference computes only the sequences covered by cu.
   Compare the logical prefix of output and `final_state[:num_seqs]`, and assert that unused padding is still poison.
-  An empty batch (total_tokens=0) is not accepted. Only an empty sequence is accepted. Performance is still measured tier by tier on the workload profile of a fixed resolved shape. They only share the capacity ABI.
+  An empty batch (total_tokens=0) is not accepted. Only an empty sequence is accepted. An L2 benchmark rotates multiple resolved batches in declared case order and records `benchmark_batches`; fixed/L1 still measure the first case.
+  A mixture of different resolved shapes is not comparable with a single-shape baseline, so `benchmark.speedup_withheld` is retained by contract (see §8 V5).
 
 ---
 

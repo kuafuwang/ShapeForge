@@ -16,6 +16,21 @@ Order when two sentences disagree:
 
 `msl_reference.md` is the language note for this Metal backend. The specification file may describe a newer version. A feature is not available until this compiler accepts it. Chip peaks live in the target's `device.md`, not in this index.
 
+```mermaid
+flowchart TD
+  q["A claim about Metal or this chip"] --> src{"Where does it come from?"}
+  src -->|"measured here"| local["Measured on this machine<br/>tcenv calibrate, an evaluation report<br/>a fenced example this compiler accepted"]
+  src -->|"Apple document"| spec["The two PDFs below<br/>specification and feature-set tables"]
+  src -->|"WWDC session"| wwdc["Apple WWDC session"]
+  src -->|"blog or PR"| blog["A lead, not a fact<br/>verify before it enters experience.md"]
+  local --> rank["Higher rank wins when two sentences disagree"]
+  spec --> rank
+  wwdc --> rank
+  blog -.->|"only after a local reproduction"| exp["experience.md<br/>Confidence: verified"]
+  local --> exp
+  blog --> rep["experience.md<br/>Confidence: reported, stays out of prompts"]
+```
+
 ## Backend-specific notes
 
 - `tilelang.md`：TileLang `/1`–`/3` 的当前能力、证据路径与不可外推边界（`/1` 仍是 `interface_only`，不可选）；先读它再判断某条 TileLang Track 是否可用。

@@ -1,10 +1,25 @@
 # Remote evaluator container
 
-This directory contains the production image for the external
-`tcenv.remote.v1` gRPC frontend and its entry point.
+This directory contains the base image for the external
+`tcenv.remote.v1` gRPC frontend and its entry point. The image contains no test
+files and no simulated measurement backend; by itself it also provides no Apple
+Metal device path.
 
-The default production path keeps the Docker control plane on the trusted
+The default production shape keeps the Docker control plane on the trusted
 frontend side; each attempt runs in a separate, unprivileged worker container.
+
+| Term | Plain-language meaning |
+| --- | --- |
+| frontend | The trusted gRPC service that authenticates callers, persists jobs, and supervises workers |
+| attempt | One actual execution of a logical evaluation job; an explicit Retry uses a new attempt |
+| mTLS | Mutual TLS: both the client and server present certificates, instead of only the server proving its identity |
+| SQLite WAL | SQLite's write-ahead log. It needs a local persistent filesystem; it does not make a network filesystem or an ephemeral container layer safe for this state |
+| host allowlist | The control host's human-registered `publishable_site_ids` and `publishable_epochs`; a server cannot grant itself publication eligibility |
+
+Remote evaluation is never selected implicitly: the search command needs an
+explicit `--remote-evaluator-config`, and that JSON must name the human-approved
+site and epoch allowlists. Qingwei NPU is offline simulation only, not a target
+this production image can serve.
 
 ```mermaid
 flowchart LR
@@ -54,7 +69,10 @@ flowchart LR
 Example:
 
 Container execution (recommended shape: frontend on the evaluator host, local
-Docker Engine; the worker image is separate):
+Docker Engine; the worker image is separate). The identifiers below use the only
+backend/target accepted by `verify_deployment`. `--publication-allowed` is shown
+because a search also needs the evaluator's permission; use it only after human
+approval, and separately register the observed site and epoch on the control host:
 
 ```bash
 # Frontend (host install, trusted, in the docker group):
@@ -66,9 +84,10 @@ python -m tcenv.remote.grpc_service \
   --worker-image-digest <64 hex image id> \
   --worker-build 'evaluator-1.0+img:<the same 64 hex digest>' \
   --worker-python python3 \
-  --site-id npu-node-01 --device-id npu-node-01-dev0 \
-  --backend npu --backend-version 1 --target-id npu-node-01 \
+  --site-id metal-mac-01 --device-id metal-mac-01-dev0 \
+  --backend metal --backend-version 1 --target-id apple-m4-max \
   --calibration-digest <64 hex> \
+  --publication-allowed \
   --task-pack-root /etc/tcenv/task-pack \
   --grants-file /etc/tcenv/grants.json \
   --signing-keyring-file /etc/tcenv/keyring.json \
@@ -77,11 +96,12 @@ python -m tcenv.remote.grpc_service \
   --client-ca-file /etc/tcenv/tls/client-ca.pem
 ```
 
-The `--backend npu`/`--target-id npu-node-01` values only show the flag shape:
-`verify_deployment` currently serves only `metal` + `apple-m4-max`, so every
-other backend or target is refused.  The Linux container plane also has no
-Apple Metal/MLX/Darwin path, so the combined real-Metal + hardened-container
-acceptance is `blocked_unsupported_platform`, not a pass.
+`verify_deployment` currently serves only `metal` + `apple-m4-max`; every NPU
+contract and every other backend or target is refused. The Linux container plane
+also has no Apple Metal/MLX/Darwin path, so the combined real-Metal +
+hardened-container acceptance is `blocked_unsupported_platform`, not a pass.
+The command demonstrates valid identity and flag shapes only; it is not evidence
+that this container stack can execute a real Metal workload.
 
 If the frontend itself must run in a container, add the Docker CLI to a derived
 image and mount `/var/run/docker.sock` into the frontend (not the worker); the

@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形状分派执行。人和大模型都可以写候选。当前生产目标是 Apple GPU 上的 Metal 着色语言（Metal Shading Language）。
+ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形状分派执行。人和大模型都可以写候选。当前生产目标是 Apple GPU 上的 Metal 着色语言（Metal Shading Language）。清微 NPU 只有离线协议和数据模拟，不代表真机正确性或性能。
 
 ## 核心概念白话速查表
 
@@ -17,6 +17,23 @@ ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形�
 | Fallback | 没有专门实现接住的输入，走单独验证过的通用实现 | 它的正确性和时间单独记账 |
 | Search Best 与 Published Speedup | 搜索期最快观察，是搜索过程中看到的最快一次。可发布加速比，是搜索结束之后重新测得的数字 | 后者要同时满足：换一批输入、源码与评测身份对齐、计时安静、通过唯一发布判定 |
 | 两本账（`specialized_hit` 与 `effective_end_to_end`） | `specialized_hit_speedup` 只统计专门实现接住的分片。`effective_end_to_end_speedup` 把真实走到通用实现的工作也算进去 | 每个分片单独满足已经冻结的延迟比政策。几何平均只作描述 |
+| ABI | 应用二进制接口（application binary interface）：评测器要求的缓冲区顺序、名字、dtype、读写权限、标量参数和启动几何 | 框架负责检查；候选要匹配它，不能靠改框架绕过 |
+| 分片（shard） | 一个有独立正确性和延迟判定的任务实例或形状组合切片 | 每个分片独立过门；好平均值不能抵消局部退步 |
+| EvalReport | 一次评测留下的 schema-4 报告：`status`、停在哪一关的 `stage`、正确性、按模式取得的计时，以及评测身份 | `--quick` 在 benchmark 前停止；先看 `status` 和 `stage`，再看任何速度数字 |
+| 换一批输入再测（fresh confirmation） | 现行 v2 先在搜索种子上以 `reps=3` 复核优胜候选，再在 fresh 种子上以 `reps=15` 复测 | 它绑定同一候选；不等于搜索期最好值，之后仍要过发布门 |
+
+## 第一次来，按目标选一篇
+
+不必先读完整个架构。按目标选一行；教程会指回权威合同，不另造一套规则。
+
+| 我想做什么 | 先读 | 第一份有用产物 |
+| --- | --- | --- |
+| 用编程 agent 做一个小的仓库改动 | [Agent 新手第一课](docs/教程/Agent-新手第一课.md)，再读 `CONTRIBUTING.md` | 范围明确的 diff、实际运行的检查和剩余不确定项 |
+| 写第一颗 Metal 候选 | [Kernel 生成新手第一课](docs/教程/Kernel-生成新手第一课.md) | 一颗正确候选、它的 EvalReport，以及解释下一步的笔记 |
+| 读懂计时或确认结果 | [Kernel 测量与证据入门](docs/教程/Kernel-测量与证据入门.md) | 把结论正确标成 quick、timed、`ab`、fresh confirmation 或不可发布 |
+| 新增任务、复核证据或接入后端 | [专业工作包目录](docs/agent-skills.md#专业人员的工作包) | 对应那件工作的专业检查单 |
+
+读文档和跑 CPU 安全套件，不需要做付费模型或 GPU 实验。下面会明确标出哪些命令实际使用 GPU。
 
 ## 现在到哪一步
 
@@ -47,7 +64,8 @@ flowchart TD
   single --> gate["验收框架五道关<br/>1 编译  2 调用约定 ABI<br/>3 安全  4 正确性  5 计时"]
   bundle --> gate
   tile --> gate
-  gate --> hit{"该形状命中某个专门实现?"}
+  gate --> report["EvalReport<br/>状态、停止关卡、正确性、计时、身份"]
+  report --> hit{"该形状命中某个专门实现?"}
   hit -->|至多命中一个| exact["精确分派<br/>exact dispatch"]
   hit -->|没有覆盖| fall["独立通用实现 fallback<br/>正确性和时间单独记账"]
   exact --> fresh["换一批输入再测<br/>fresh confirmation"]
@@ -132,12 +150,14 @@ uv run python -m taic.cli brief RUN_DIR
 
 ### 跑通时长什么样
 
-| 命令 | 该看到的输出 |
-| --- | --- |
-| `scripts/doctor.py` | 全部通过时是十一行 `[PASS]`，再加一行汇总；只有 WARN 或 FAIL 才有 `Next:`；退出码 0 |
-| `tcenv.cli tasks` | 每个 **v2** 任务一行，带 `dtype=`、`size=`、`inputs=`、`flops=`（`--legacy` 已随 v1 登记一起删除，`tcenv.cli tasks` 只接受 `--size`；v1 夹具在 `tests/support/golden/shared/v1-track/`） |
-| `tcenv.cli eval-v2 kda tasks/kda/known_good.metal --quick` | 先给 `STATUS:` 行与逐 case 正确性；`--quick` 在 benchmark 之前停下，微秒数与加速比只在 status 为 `ok` 的完整跑里出现 |
-| `taic.cli brief RUN_DIR` | 搜索期最快观察和确认加速比，分成两项列出 |
+| 命令 | 实际运行什么 | 该看到的输出 |
+| --- | --- | --- |
+| `scripts/doctor.py` | 本机环境检查；会向 Metal 询问默认设备，但不评测候选、不调用模型 | 全部通过时是十一行 `[PASS]`，再加一行汇总；只有 WARN 或 FAIL 才有 `Next:`；退出码 0 |
+| `tcenv.cli tasks` | 在 CPU 侧发现标准任务目录 | 每个 **v2** 任务一行，带 `dtype=`、`size=`、`inputs=`、`flops=`（`--legacy` 已随 v1 登记一起删除，`tcenv.cli tasks` 只接受 `--size`；v1 夹具在 `tests/support/golden/shared/v1-track/`） |
+| `tcenv.cli eval-v2 kda tasks/kda/known_good.metal --quick` | 真实 Metal 评测，不调用付费模型；`--quick` 在 benchmark 前停止 | 先给 `STATUS:` 行与逐 case 正确性；微秒数与加速比只在 status 为 `ok` 的完整或 `--timed` 跑里出现 |
+| `taic.cli brief RUN_DIR` | 只读展示已有运行摘要 | 搜索期最快观察和确认加速比，分成两项列出 |
+
+一条完整的候选路径是：读任务，经 Track 交源码，运行评测，读 EvalReport，然后才决定下一处修改或是否进入 fresh confirmation。自测报告只证明它记录的那次测量，本身不是发布加速比的许可。
 
 ### 报错了看哪里
 

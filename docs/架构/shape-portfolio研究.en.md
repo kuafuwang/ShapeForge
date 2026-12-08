@@ -4,6 +4,22 @@
 
 Status: **research notes. Implementation status follows `docs/架构/shape-portfolio实施计划.md` (P0–P4 already have acceptance records).** This document does not modify the historical R0–R6 plans, and it does not change the completed A1–A6, Track, schema 4, fresh confirmation, or NPU-P0 status. The Qingwei NPU can still only simulate flow, data, protocol, and identity.
 
+## Vocabulary
+
+| Term | Meaning in one sentence | Where it is used |
+| --- | --- | --- |
+| ShapePlanner | The candidate's own shape planner, deciding which shapes form a group and which implementation serves it; not a harness algorithm library | §4, §5.2 |
+| coverage bucket | A group of shapes in the coverage plan, associated with a candidate implementation and guard | §4, §5.2 |
+| guard / applicability | A variant's applicability condition, evaluated with closed-set expressions rather than matching a kernel pattern by name | §5.2–§5.4 |
+| variant | A specialized implementation with a stable identity that can be built and validated independently | §5.2–§5.3 |
+| retained variant | A variant retained in the portfolio after validation, not a temporary best left over from search | §1, §4 |
+| unseen / held-out shard | A shard hidden from generation and tuning and used only for independent validation; required boundary/tail/resource instances must remain here | §1, §5.6 |
+| exact dispatch | Evaluate every active guard: exactly one match runs a variant, while multiple or undecidable matches are refused | §5.4 |
+| fallback | An independently validated general implementation for zero matches or a declared resource failure; never credited as variant success | §5.5 |
+| shard | One instance unit of validation or performance accounting, judged separately rather than hidden by an average | §5.6–§5.7 |
+| fresh confirmation | Rebuild with a fresh input set, check identity, and measure again; distinct from the search best | §5.3, §5.7 |
+| canonical key | A normalized stable key that prevents different spellings of the same semantics from producing different identities | §1, §5.2–§5.4 |
+
 ## 1. Conclusion: imitate the combination, do not copy the source
 
 Learn the KDA/CAKE2 combination of **planner → specialization portfolio → exact dispatch → correct fallback → domain validation**, and attach that way of running to the local Candidate/ExecutionGeometry and evidence base.
@@ -65,20 +81,28 @@ This main chain connects candidate planning, independent validation, and exact r
 
 ```mermaid
 flowchart TD
-  domain["OpSpec Semantic Domain"] --> planner["候选 ShapePlanner"]
-  planner --> portfolio["PortfolioCandidate<br/>variants、guards、独立 fallback"]
-  portfolio --> validation["Harness 独立验证<br/>identity 与 unseen shards"]
+  domain["OpSpec Semantic Domain<br/>the complete legal input set"] --> planner["Candidate ShapePlanner<br/>the candidate plans its own coverage"]
+  planner --> portfolio["PortfolioCandidate<br/>variants, guards, independent fallback"]
+  portfolio --> validation["Independent harness validation<br/>identity and unseen shards"]
   validation --> evidence["Validated variant evidence"]
   validation --> manifest["DispatchManifest<br/>activation / replay"]
   portfolio --> resolver["ExactDispatchResolver"]
   evidence --> resolver
-  request["规范化 Semantic Instance"] --> resolver
-  resolver --> decision{"全部 guard 的结果"}
-  decision -->|"恰好一个"| variant["执行匹配 variant"]
-  decision -->|"零匹配"| fallback["适用的已登记 fallback<br/>否则 dispatch_unmatched"]
-  decision -->|"多匹配 / unknown"| reject["typed 拒绝<br/>不按优先级猜"]
-  request -->|"域外 / 无法解析"| reject
+  request["Canonical Semantic Instance"] --> resolver
+  resolver --> decision{"Result of every guard"}
+  decision -->|"Exactly one"| variant["Execute the matching variant"]
+  decision -->|"Zero matches"| fallback["Applicable registered fallback<br/>otherwise dispatch_unmatched"]
+  decision -->|"Multiple / unknown"| reject["Typed refusal<br/>never guess by priority"]
+  request -->|"Outside domain / unparseable"| reject
 ```
+
+| Product or decision | Who produces it | Who checks it, and what that checker must not do |
+| --- | --- | --- |
+| Coverage plan, guards, and variants | The candidate ShapePlanner and delivery package | The harness parses and validates them; it never divides shapes, chooses algorithms, or fills in tiling for the candidate |
+| Independent general fallback | A general implementation explicitly registered in the candidate Bundle | The harness independently validates its correctness, identity, and applicable reasons; it is not variant success |
+| ValidationPlan and fresh seeds | The harness derives them from the frozen portfolio | The candidate sees only `CandidateTuneView`; unseen and required instances never enter the tuning view |
+| DispatchManifest | The harness derives it from passing portfolio evidence | Candidate self-reports and search bests cannot activate it; missing, failed, or unknown evidence blocks activation |
+| Each runtime selection | ExactDispatchResolver evaluates every guard | The harness records the actual provider and reason; it never guesses among multiple matches or sends an out-of-domain request to fallback |
 
 ### The three "domains" must stay separate
 

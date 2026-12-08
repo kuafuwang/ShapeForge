@@ -2,6 +2,28 @@
 
 # ScratchSpec 提示面 epoch（P2-M）
 
+> **快照说明**：这是 P2-M 阶段的历史记录（2026-11-26 归档核对），文中的文件数、摘要和测试计数只对应那个 epoch。当前状态见 [AGENTS.md](../../AGENTS.md)，现场值见 `tests/support/live_anchors.json`。
+
+## 先读：这里改的是“模型看到的说明”
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| prompt surface | 写核代理实际看到的系统提示、任务书、技能和经验文本 | 把已实现的 ScratchSpec 规则准确教给代理 |
+| epoch | 一次有明确前后指纹的提示面版本边界 | 旧证据不被静默当成新提示下的证据 |
+| prompt digest | 提示面内容的摘要指纹 | 提示改变后，旧授权和 overlay grant 会变 stale |
+| stale | 记录仍然保留，但已不适用于当前提示或协议 | 不是删除历史，也不是自动重签 |
+| same-protocol A/B | 两侧只改一个因素，其余测量与任务协议相同 | 性能示例只用于消融，不产生发布结论 |
+
+```mermaid
+flowchart LR
+  impl["P2-I：ScratchSpec 合同已实现"] --> old["旧提示仍有过时描述"]
+  old --> edit["P2-M：更新 prompts、MSL reference 与写核技能"]
+  edit --> digest["登记 previous/new prompt 摘要<br/>形成 prompt-epoch.json"]
+  digest --> agent["后续写核会话看到完整 scratch 生命周期"]
+  digest --> stale["后续提示再变化时<br/>旧 grant 标 stale，不自动继承"]
+  edit --> evidence["旧候选、证据与 manifest 原字节保留"]
+```
+
 P2-M 把已在 P2-I 实现的 ScratchSpec 合同送进写核代理实际可见的提示面。此前 `system_prompt_v2` 仍把 bundle geometry 写成“只有三个 key”，`msl_reference` 还说 contract 没有 scratch，这两个描述都已过时。
 
 ## 修改面

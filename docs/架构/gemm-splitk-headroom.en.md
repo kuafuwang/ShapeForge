@@ -2,6 +2,32 @@
 
 # GEMM Split-K: feasibility conclusion against implementing it
 
+> **Snapshot scope**: this is the P2-L measurement snapshot checked against the archive on 2026-11-26, not a new measurement taken that day. Historical numbers stay unchanged. For current status see [AGENTS.md](../../AGENTS.md).
+
+## Read first: what Split-K is and why this stopped
+
+**Split-K** divides the GEMM reduction dimension K into parallel pieces and then combines their partial sums. It can help only when output parallelism is insufficient and the waiting saved can pay for partial-sum traffic and reduction.
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| partial | The fp32 partial sum produced by one piece of K | Split-K must write, read back, and reduce it |
+| launch floor | The time lower bound imposed merely by launching the required stages | On small, the two-stage floor already exceeds the complete existing candidate |
+| probe | A deliberately incomplete diagnostic kernel | Measures only a floor, with `not_a_candidate=true` |
+| roofline | A model boundary from compute or bytes and hardware capability | Paper is already near the compute floor, leaving little room to pay for extra traffic |
+| headroom | Room that might still be recovered relative to the current bound | Neither a target that must be consumed nor publication evidence |
+
+```mermaid
+flowchart TD
+  q["should the K dimension be split?"] --> p["inspect small and paper separately<br/>parallelism, launch floor, and traffic"]
+  p -->|small| sfloor["two-stage no-fill floor: 7.0390 µs"]
+  p -->|paper| pgrid["1024 output threadgroups already<br/>and near the compute floor"]
+  sfloor --> scost["partial writes, reads, and reduction still follow"]
+  pgrid --> pcost["Split-2 adds at least a 64 MiB round trip"]
+  scost --> stop["do not implement Split-K"]
+  pcost --> stop
+  stop --> note["diagnostic snapshot; no new candidate or publication"]
+```
+
 P2-L only answers whether Split-K is worth implementing. It does not add a candidate, and it does not treat a probe as a performance publication. The conclusion rests on the measured launch floor, the existing P3 candidate, output parallelism, and scratch traffic.
 
 ## small

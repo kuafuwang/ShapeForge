@@ -4,7 +4,17 @@
 
 ## What this document covers
 
-> This is a one-time local regression record from 2026-10-23. The numbers and conclusions below correspond only to that day's code, machine state, and local logs. They do not move with later code, and they cannot be used as the current baseline. A later rerun should be recorded again under the conditions at the end of this document.
+> This is a one-time local regression record from 2026-10-23. The numbers and conclusions below correspond only to that day's code, machine state, and local logs. They do not move with later code, and they cannot be used as the current baseline. A later rerun should be recorded again under the conditions at the end of this document. For current project status see [AGENTS.md](../../AGENTS.md).
+
+The guide separates three terms: **smoke** is one compile, correctness, and timing run per task; **GPU timestamp** is device time, not end-to-end wall time; **pp** means percentage points. P0 names the historical “backend Phase 0 baseline” stage. A “formal P0 publication record” below belongs to that historical regression protocol and does not imply current production publication permission.
+
+```mermaid
+flowchart LR
+  d23["2026-10-23<br/>16-task smoke + six P0 comparisons"] --> fail["GPU timestamp narrowly missed the gate<br/>baseline not updated"]
+  fail --> d24["2026-10-24<br/>three new independent samples"]
+  d24 --> pass["all fixed gates passed at the time<br/>recorded as the historical P0 publication record"]
+  pass --> now["after code or machine changes<br/>fresh confirmation is required; old numbers cannot be reused"]
+```
 
 The scope is the two items the user authorized:
 

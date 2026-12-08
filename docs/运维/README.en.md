@@ -7,6 +7,27 @@ It is not a design document, and it is not acceptance evidence. Design lives in 
 
 The reason these records stay here is that they say what actually happened then. After they are deleted, the next person who hits the same symptom has to step through it again. They also should not sit at the repository root and pretend to be an entry file.
 
+## How to read an incident record
+
+```mermaid
+flowchart LR
+  A["Record symptoms and clock anchors on the spot"] --> B["Preserve original logs and read-only evidence"]
+  B --> C["Separate observations, inferences, and unknowns"]
+  C --> D["Write the response and constraints that prevent recurrence"]
+  D --> E{"Was a factual contradiction found later?"}
+  E -->|No| F["Keep the historical snapshot"]
+  E -->|Yes| G["Write a linked recheck instead of changing old numbers"]
+```
+
+| Term | One-sentence meaning |
+| --- | --- |
+| Runtime fact | An observation from one actual run, not necessarily the current design or code state |
+| Clock anchor | An independently checkable time reading, such as boot time, file modification time, or a reboot record |
+| Watchdog | A system mechanism that intervenes when a service remains unresponsive for too long |
+| Historical snapshot | What was seen on the document date; later code or configuration changes do not rewrite it |
+
+See `AGENTS.md` for current project boundaries. This directory preserves incidents and investigations rather than describing current status.
+
 ## Conventions
 
 1. One incident per article. The filename is `<slug>-YYYYMMDD.md` (`<slug>` names the fault in one phrase; existing ones are `agent_debug`, `gpu_bif0_freeze`, and `cursor-agent-http2-ping-timeout`). The date is the day of the incident.

@@ -28,6 +28,40 @@ winner，不是同一 fresh 输入比较或 speedup 发布。
 - 要查长期约束，读 §2、§5、§6；要查单阶段实施细节，读 §4 中对应的 MT。
 - 各 MT 的“当前进展”和文首状态一起读；原完成定义、审核处理与旧实施顺序分别在 §7、§8、§9。
 
+## 先选哪条 Track
+
+**Track** 在这里是“一条带版本的候选交付路线”，不是按算子或 shape 分的算法桶。**DSL**（领域特定语言）指候选写源码所用的语言与前端。下表按 `backends/metal/tracks.json` 的注册顺序列出五个版本；其中四项有 `metal_dispatch` 或 MSL 生产能力，`tilelang-pipeline/1` 只有接口与 source-only 构建身份，不能用于新运行。
+
+| 注册项 | 状态 | 候选交付与能力 | 怎么选 |
+| --- | --- | --- | --- |
+| `msl-single/1` | `available` | 一份 MSL 源文件；候选角色只有 `device_kernel` | **默认搜索交付**。不需要 Host Tiling 或多文件 bundle 时从这里开始 |
+| `msl-bundle/1` | `available` | 多文件 `candidate_bundle`：device 源、Host Tiling 与静态 `ExecutionGeometry`；支持 workspace、multi-stage | 候选需要 Host planner、多阶段或多文件 MSL 时显式选择；新搜索启动仍受该 Track 的 workspace 门约束 |
+| `tilelang-pipeline/1` | `interface_only` | `kernel.py` 的 TileLang source-only 管线；没有 `metal_dispatch` | 只用于接口与冻结重放，不可被新 run 当成可执行 Track |
+| `tilelang-pipeline/2` | `available` | TileLang `dsl_source_pipeline`，含 `metal_dispatch` | 保留该版本的构建、执行与证据身份；不是 `/3` 的别名 |
+| `tilelang-pipeline/3` | `available` | 与 `/2` 同类交付，但绑定 `/3` 的 build adapter 与验收证据 | 新 run 只写 `--track tilelang-pipeline` 时，解析到最高 available 版本，即 `/3` |
+
+`available` 只表示**登记的能力已有对应证据**，不表示任意 DSL 程序都能运行。旧版本是否可重放由记录的身份决定，不能拿最新版本替换旧证据。
+
+```mermaid
+flowchart LR
+  start["准备一次新 run"] --> need{"候选要交什么？"}
+  need -->|"一份 MSL 源文件"| single["msl-single/1<br/>也是未指定 Track 时的默认值"]
+  need -->|"多文件 MSL、Host Tiling、多阶段几何"| bundle["msl-bundle/1<br/>先检查启动期的 workspace 门"]
+  need -->|"TileLang kernel.py 管线"| tile["tilelang-pipeline"]
+  tile --> highest["新 run 选最高 available 版本：/3"]
+  highest --> replay["旧证据仍按记录的 /1、/2 或 /3 重放<br/>/1 不因此变成可执行"]
+  need -->|"以上都不是"| extend["另做 Track 合同与验收<br/>不要伪装成现有交付"]
+  single --> judge["共享同一 Harness 判卷、身份与发布门"]
+  bundle --> judge
+  highest --> judge
+```
+
+| 命令 | 会不会启动模型或设备工作 | 说明 |
+| --- | --- | --- |
+| `taic track-explore --config <配置>` | **会**。每个 Track × 实例的 `run_dir` 缺 `result.json` 时，会启动一次真实单 Track 运行 | 不是 dry-run；可能产生付费模型调用和 GPU 工作，需要明确授权与预算上限 |
+| 同一命令再加 `--summarize-only` | 不启动 | 跳过所有缺失运行，只读已有证据并写汇总文件；缺证据不能靠它补齐 |
+| `python -m taic.cli brief` | 不启动 | 查看现有运行摘要；不调用模型或 GPU |
+
 ## 1. 目标与一句话方案
 
 ### 1.1 基本目标
@@ -527,9 +561,11 @@ MSL 聚焦回归 114、完整 CPU 安全套件 4963/26/13 均按原边界保留�
 结果；不重写 TrackRegistry、Orchestrator 的内部搜索或性能确认。新 DSL 在 MT2–MT4 完成后只需
 加入参与列表并复用同一 summary schema，不等到全部 DSL 完成才发现协议缺字段。
 
-**建议接口：**新增 `taic/track_explore.py` 与 `taic track-explore` 子命令：`--config` 读版本化配置，
-`--summarize-only` 只读已有 run 证据、不启动 `taic run`/模型/设备评测。名称只是实施时的
-接口建议，MT5 评审可调整，但不能变成新的中央调度框架。
+**现行接口与费用边界：**`taic/track_explore.py` 与 `taic track-explore` 已落地。`--config` 读版本化配置，
+并在每个 Track × 实例的 `run_dir` 没有 `result.json` 时，串行启动一次真实单 Track 运行；它不是只读预览，
+可能调用付费模型并运行 GPU。只有再加 `--summarize-only` 才跳过这些启动，只读已有 run 证据并写汇总文件。
+非空但没有 `result.json` 的目录会触发 resume 互锁，不能被批量工具静默续跑。实现见
+`taic/track_explore.py::explore_tracks` 与 `taic/cli.py` 的子命令定义。这个工具不能变成新的中央调度框架。
 
 **输入文档：**版本化 `track_explore.json`，至少包含：
 

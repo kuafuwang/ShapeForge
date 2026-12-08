@@ -4,7 +4,37 @@
 
 P2-S does only the preparation for Plan 3A (term: this means the preparation stage of the paid paired-search plan, Plan 3; `docs/可信harness/plan-03-信任与权限治理.md` is a different plan about trust and permissions, and is unrelated to this stage): it collects the experience checked in P2-I through P2-R into reviewable search input, and leaves a dry-run of a small paired experiment. It did not start `taic run`, `taic resume`, or `taic track-explore --config`. A live search was not authorized and was not executed. Plan 3 is not complete. `publication_allowed=false`. A real NPU is still forbidden.
 
-`docs/架构/shape-portfolio实施计划.md` is pinned by the P2-I manifest. This stage does not change that file; the status is written in `AGENTS.md` and in this document.
+`docs/架构/shape-portfolio实施计划.md` is pinned by the P2-I manifest. This stage does not change that file; the status is written in `AGENTS.md` and in this document. This is the P2-S phase snapshot, checked against the archive on 2026-11-26; current status follows [AGENTS.md](../../AGENTS.md).
+
+## Read first: where a lesson comes from and how it leaves
+
+An **experience overlay** is frozen prompt text appended to the treatment group. It may cite real measurements, but it is only model input. **It is not hardware evidence and cannot replace correctness checks, fresh confirmation, or the publication gate.**
+
+| Stage | Who does what | Actual status in this phase |
+| --- | --- | --- |
+| Source | Extract an observation from a complete fresh subject or a probe report explicitly marked as a non-candidate | Source, applicable shapes, counterexamples, and boundaries must be traceable |
+| Curation and review | A person prepares reviewable text; the filter admits only `Confidence: verified` sections to the prompt | P2-S freezes the overlay; `reported`, `stale`, `retired`, and unmarked sections are filtered out |
+| Injection | `prepare_session` renders exactly one copy for the treatment group; control and default search receive none | P2-S only prepares it; wiring is in [experience-overlay-injection.en.md](experience-overlay-injection.en.md) |
+| Effect experiment | A named approver authorizes GPU, spend, and δ; acceptance recomputes paired metrics from run files | This page has only a dry-run and cannot start the run itself |
+| Adopt or reject | Freeze the primary metric in advance; a secondary metric cannot reverse `no_gain` | Rejection keeps `adopt_overlay=false` and does not write global experience |
+| Expiry and retirement | A prompt or protocol change makes an old grant stale; an obsolete lesson is marked `stale` / `retired` | Frozen history stays unchanged; stop new bindings, exclude it from new sessions through the filter, and keep old runs as evidence |
+
+```mermaid
+flowchart TD
+  source["source: fresh subject or an explicit non-candidate probe"] --> review["human curation and review<br/>source, scope, counterexample, boundary"]
+  review --> freeze["freeze overlay bytes and digest"]
+  freeze --> render["render-only / binding and filter checks"]
+  render --> approval{"named approval for GPU, spend, and δ?"}
+  approval -->|no| dry["dry-run only<br/>no model call or GPU"]
+  approval -->|yes| pair["controlled paired search<br/>control and treatment differ only by overlay"]
+  pair --> metric["recompute the preregistered primary metric"]
+  metric -->|no gain| reject["do not adopt<br/>keep the negative result out of global experience"]
+  metric -->|gain| later["adoption still needs a separate phase<br/>never automatic publication"]
+  review -->|obsolete| retire["mark stale / retired<br/>filter it out and stop new bindings"]
+  freeze -->|historical evidence| archive["keep old runs and frozen bytes<br/>do not rewrite them into a new conclusion"]
+```
+
+The adoption branch is a lifecycle boundary, not a claim that P2-S implemented default installation or publication. Writing into `targets/apple-m4-max/experience.md` changes `current_prompt_sha1()` and requires a separate prompt epoch; old authorization cannot carry over automatically.
 
 ## Why the live prompt is not changed
 

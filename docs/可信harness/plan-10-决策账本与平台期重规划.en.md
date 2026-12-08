@@ -4,6 +4,23 @@
 
 Status: **phases 1 and 2 have landed on CPU and fake sessions, and the switches default to off** (those two pieces were authorized on 2026-11-10. `task_ledger` defaults to off, and `plateau_after` defaults to 0. This is not evidence that search got faster, and there is no GPU evidence. It does not occupy the 8 work packages in section 3 of the README). Check date: the specification is from 2026-10-29; on 2026-11-03 two sentences, the recheck and the ledger hookup, were revised against the code of that day; on 2026-11-10 phases 1 and 2 landed. Offline by default. No model is called, no GPU/NPU is used, and `taic` is not run.
 
+## Flow at a glance
+
+The **decision ledger** compresses tried directions, evidence, and failure reasons into a brief the next session can read. A **plateau** means several consecutive rounds without a new best. Both currently change only task-brief text; neither changes search policy automatically.
+
+```mermaid
+flowchart TD
+  H["Historical candidates and classifications"] --> L{"Is task_ledger on?"}
+  L -->|"No: default"| N["Latest 5 rows, 400 bytes"]
+  L -->|"Yes"| F["format_ledger_for_planner<br/>keep the brief within 900 bytes"]
+  F --> P{"plateau_after is above 0<br/>and the stall reaches its threshold?"}
+  P -->|"No"| T["Ledger brief only"]
+  P -->|"Yes"| A["Append an architecture hypothesis and falsifier"]
+  N --> E["Only task-brief text changes<br/>no speed proof and no new Agent"]
+  T --> E
+  A --> E
+```
+
 ## Current decision (this batch does / does not / finished artifacts / where failures go)
 
 - **This batch does**: the CPU and fake-session implementation and tests of phases 1 and 2. `task_ledger` defaults to off, and `plateau_after` defaults to 0.

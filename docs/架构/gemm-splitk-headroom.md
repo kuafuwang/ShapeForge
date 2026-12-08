@@ -2,6 +2,32 @@
 
 # GEMM Split-K：不实施的可行性结论
 
+> **快照说明**：这是 2026-11-26 归档核对时的 P2-L 测量快照，不是当天重新测量。历史数字保持原样；当前状态见 [AGENTS.md](../../AGENTS.md)。
+
+## 先读：Split-K 是什么，为什么停
+
+**Split-K** 把 GEMM 的归约维 K 切成多段并行计算，再合并每段的部分和。它只在输出并行度不足、且省下的等待能覆盖部分和写读与归并成本时才可能有用。
+
+| 术语 | 大白话解释 | 本文中的作用 |
+| --- | --- | --- |
+| partial | 某一段 K 产生的 fp32 部分和 | Split-K 必须写出、读回并归并它 |
+| launch floor | 只启动规定 stage 就要付的时间下限 | small 的两阶段下限已经超过完整现有候选 |
+| probe | 故意不完整的诊断核 | 只测下限，`not_a_candidate=true` |
+| roofline | 按计算量或字节量与硬件能力得到的模型边界 | paper 已接近计算下界，缺少可支付额外流量的余量 |
+| headroom | 相对当前边界还可回收的空间 | 不是必须用完的指标，也不是发布证据 |
+
+```mermaid
+flowchart TD
+  q["要不要切 K 维？"] --> p["分别检查 small 与 paper<br/>并行度、启动下限和流量"]
+  p -->|small| sfloor["两阶段无 fill 下限 7.0390 µs"]
+  p -->|paper| pgrid["已有 1024 个输出 threadgroup<br/>且接近计算下界"]
+  sfloor --> scost["再加 partial 写读和归并"]
+  pgrid --> pcost["Split-2 至少增加 64 MiB 往返"]
+  scost --> stop["不实施 Split-K"]
+  pcost --> stop
+  stop --> note["诊断快照，不新增候选或发布"]
+```
+
 P2-L 只回答 Split-K 是否值得实现，不新增 candidate，也不把 probe 当成性能发布。结论依据是实测提交下限、现有 P3 candidate、输出并行度和 scratch 流量。
 
 ## small

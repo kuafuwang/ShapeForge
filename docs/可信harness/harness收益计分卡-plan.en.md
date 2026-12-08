@@ -10,6 +10,21 @@ This plan does not call a paid model, does not run a GPU, and does not start a s
 
 **Current status (2026-11-21)**: H0 is complete. See [H0 data inventory and frozen conventions](harness-scorecard-H0-2026-11-21.md) and [that inventory](harness-scorecard-inventory-2026-11-21.json). H1/H2 have completed the read-only implementation and the natural-run baseline. See [H1/H2 four tables and the baseline](harness-scorecard-H1-H2-2026-11-21.md) and [the scorecard snapshot](harness-scorecard-2026-11-21.json). `publication_allowed=false`. A before/after difference on natural runs is not causal. The only registered measurement candidate of H3 was completed after user authorization: 16 versus 64 rounds, two pairs of fixed SHAs, AB/BA, 8 cells in all, conclusion `inconclusive`, `adopt_protocol=false`. See [the H3 result](h3-measurement-window-result-2026-11-22.json). No other H3 candidate or speedup-effect experiment has been started.
 
+## Scoring flow at a glance
+
+H0–H3 are four consecutive phases: freeze the statistical conventions, implement the read-only tables, describe the natural-run baseline, and only then consider a separately authorized controlled experiment. A **run root** is the root directory of one independent run; a **cohort** is its group, such as natural or controlled.
+
+```mermaid
+flowchart LR
+  R["Raw files under runs/<br/>current grants under targets/"] --> H0["H0: identify run roots<br/>freeze cohorts, denominators, and missing-value rules"]
+  H0 --> H1["H1: generate four read-only tables<br/>never rewrite historical runs"]
+  H1 --> H2["H2: describe the natural-run baseline<br/>association is not causation"]
+  H2 --> Q{"Is there a candidate worth testing?"}
+  Q -->|"No"| N["Stop or gather natural observations<br/>do not invent an experiment for a number"]
+  Q -->|"Yes"| H3["H3: separately authorized controlled experiment<br/>this plan itself grants nothing"]
+  H1 --> M["Missing values are null / unavailable<br/>never average speedup across tasks"]
+```
+
 ## Non-goals
 
 - Do not let the result of conv2d, or of any single operator, stand for the harness benefit.

@@ -2,6 +2,28 @@
 
 # ScratchSpec prompt-surface epoch (P2-M)
 
+> **Snapshot scope**: this is the historical record of phase P2-M, checked against the archive on 2026-11-26. Its file counts, digests, and test counts belong only to that epoch. For current status see [AGENTS.md](../../AGENTS.md); for live values see `tests/support/live_anchors.json`.
+
+## Read first: what changed is the instructions visible to the model
+
+| Term | Plain-language meaning | Role in this note |
+| --- | --- | --- |
+| prompt surface | The system prompt, task text, skills, and experience text a kernel-writing agent actually sees | Teaches the agent the ScratchSpec rules already implemented |
+| epoch | A prompt-surface version boundary with explicit before/after fingerprints | Old evidence is not silently treated as evidence under a new prompt |
+| prompt digest | A digest fingerprint of the prompt-surface content | A later prompt change makes old authorization and overlay grants stale |
+| stale | A record remains available but no longer applies to the current prompt or protocol | History is neither deleted nor automatically re-signed |
+| same-protocol A/B | Change only one factor while holding task and measurement protocols fixed | Performance examples are ablations, not publication claims |
+
+```mermaid
+flowchart LR
+  impl["P2-I: ScratchSpec contract implemented"] --> old["the old prompt still has stale descriptions"]
+  old --> edit["P2-M: update prompts, the MSL reference, and kernel-writing skills"]
+  edit --> digest["register previous/new prompt digests<br/>in prompt-epoch.json"]
+  digest --> agent["later kernel-writing sessions see the full scratch lifetime"]
+  digest --> stale["when the prompt changes again<br/>old grants become stale instead of carrying over"]
+  edit --> evidence["old candidates, evidence, and manifests keep their original bytes"]
+```
+
 P2-M puts the ScratchSpec contract already implemented in P2-I onto the prompt surface that kernel-writing agents actually see. Before this, `system_prompt_v2` still described bundle geometry as "only three keys", and `msl_reference` still said the contract had no scratch. Both descriptions were already out of date.
 
 ## Surfaces changed

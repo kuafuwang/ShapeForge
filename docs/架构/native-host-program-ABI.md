@@ -22,6 +22,20 @@ guard/read-only/metadata/shape/target/pointer 调用后校验、typed large-inpu
 Wasm/初版 native 对比见 `docs/架构/native-host-program-数据流耗时报告.md`。该结果只覆盖当前
 小 fixture，不是 speedup 发布。V6 六档的正确性门是 `tests/backends/metal/test_varlen_v6_chunked_gpu.py`，倍数边界见 `AGENTS.md`。P2-F 的 F.md 已随 P2 包移出工作区，恢复命令是 `git checkout 8b648df70cda1d46e725fc0c19f03f31103e2880 -- tests/support/golden/shared/shape-portfolio-阶段验收/P2`。
 
+> 本文的通过计数与微秒数都是那次验收的快照，不是实时测试报告或通用性能承诺。当前任务包闭包与提示指纹以 [live_anchors.json](../../tests/support/live_anchors.json) 为准。
+
+## 术语速查
+
+| 术语 | 一句话意思 |
+| --- | --- |
+| ABI（application binary interface，应用程序二进制接口） | C 调用双方必须共同遵守的结构体、字段、符号与调用规则；不是候选算法 |
+| Host Program | 候选交付的 `host/tiling.c`，根据本次输入生成调度与 workspace 有效内容 |
+| native64 | 在 worker 本机编译执行的 64 位本机代码；不是 Wasm，也不表示 NPU 位宽 |
+| bounded worker | 有时间、资源和权限边界的独立 worker 进程；候选 native 代码只能在这里加载和执行 |
+| guard（保护带） | 缓冲区周围预留并写入已知哨兵字节的一段内存，用来发现越界写 |
+| 有效 span | 候选实际发布的 `offset + count` 元素区间；只提交这段，不等于整个 workspace 容量 |
+| resolved scalar | 由本次真实输入或形状决定的标量；调用后从 ABI 回读实际值并进入证据 |
+
 ## 架构与信任边界
 
 控制进程只接收结构化结果：摘要、span、错误和计时。候选 `.dylib` 的编译、加载和执行都在 bounded v2 worker 里。控制进程不 `dlopen`，也不接收 native 指针。`.dylib` 不进入 `ArtifactBundle.entries`。
@@ -290,6 +304,36 @@ Host 初始化三态：
 Host 写与 `device_zero` 同块冲突在 Host Program 调用时拒绝：计时路径先按候选源码引用集合检查，所有路径在返回后再按实际非空 span 复查。
 
 ## 7. 调用与原子提交
+
+下图把“调用候选”和“允许改真实 buffer”分开。关键顺序是：**先执行并全部复核，后复制任何有效 span**；任一路径失败都不留下半份提交。
+
+```mermaid
+sequenceDiagram
+  participant Ctrl as 控制进程
+  participant Worker as bounded v2 worker
+  participant Native as native shim / .dylib
+  participant Candidate as 候选 host_tiling
+  participant Metal as Metal workspace / CommandBuffer
+  Ctrl->>Worker: 评测请求、冻结 ABI 与身份
+  Worker->>Worker: 编译或复用 .dylib；恢复合同、target、resolved scalar
+  Worker->>Worker: 绑定本次输入并捕获合同与输入快照
+  Worker->>Native: sf_native_invoke()
+  Native->>Candidate: 传入五个强类型结构体
+  Candidate-->>Native: 返回 0 或非 0
+  Native-->>Worker: 返回状态
+  alt 非 0、native trap 或 worker 超时
+    Worker-->>Ctrl: typed error；丢弃全部 span 与 resolved scalar
+  else 返回 0
+    Worker->>Worker: 复核 pointer、capacity、shape、guard、read-only 与全部 span
+    alt 所有检查通过
+      Worker->>Metal: 复制有效 span
+      Worker->>Metal: 编码 CommandBuffer
+      Worker-->>Ctrl: 结构化摘要与 HostRunEvidence
+    else 任一检查失败
+      Worker-->>Ctrl: typed error；真实 buffer 保持原字节
+    end
+  end
+```
 
 每次调用顺序：
 

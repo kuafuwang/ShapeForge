@@ -4,6 +4,21 @@
 
 This article only plans trust identity, permission decisions, and authorization operations. It does not change the current switches, does not call a paid model, and does not run a GPU. The core principle is: **permission can only be narrowed automatically. Any widening, or any change that cannot be compared, must be approved by a named person. unknown is never let through automatically.**
 
+## Flow at a glance
+
+The **trust register** answers only “who may automatically do what, in which scope”; it is not a model score and does not replace a proposal's evidence gates. A **grant** is a person's record of one concrete authorization.
+
+```mermaid
+flowchart TD
+  P["Proposal or permission change"] --> I["Pin the raw identity, target/task, and scope"]
+  I --> C{"trust.check<br/>status, identity, scope, protocol, fingerprint, expiry"}
+  C -->|"Any mismatch"| D["Refuse automatic release<br/>keep the per-dimension reason"]
+  C -->|"Pass"| Q{"Which capability is requested?"}
+  Q -->|"P1 active"| E["Proposal evidence, two sources, and other gates still apply"]
+  Q -->|"P2 repository change"| H["A person reviews diff and tests<br/>a grant does not include apply/commit/push"]
+  Q -->|"Widening or incomparable"| N["A separate named approval is required"]
+```
+
 ## Current decision
 
 - **This batch only does**: a read-only `--explain`, listing the actual rejection reason dimension by dimension for status/target/task/provider/model/effort/scope/expiry/protocol/prompt, and covering the four identity strings and the three conv2d-only grants.

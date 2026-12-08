@@ -4,7 +4,34 @@
 
 候选可以在一次启动里写出一块设备缓冲，供后面的 stage 再读。这块缓冲叫 scratch。它不是 OpSpec 里的 workspace 张量，也不进入参考输入。harness 负责容量、生命周期、计时边界和身份；算法、切分和要不要用 scratch 仍由候选自己决定。
 
-权威实现在 `tcenv/scratch/`。Metal 的解析、绑定和计时在 `tcenv/backends/metal/`。本文记录 Plan 1 已经验收的合同。跨算子推广、提示面和 NPU 模拟映射分别留在后续计划，不在这里提前改。
+权威实现在 `tcenv/scratch/`。Metal 的解析、绑定和计时在 `tcenv/backends/metal/`。本文主体记录 Plan 1 / P2-I 已验收的合同；后续提示面变化见 [scratch-prompt-epoch.md](scratch-prompt-epoch.md)，当前状态与实时锚点见 [AGENTS.md](../../AGENTS.md) 和 `tests/support/live_anchors.json`。NPU 仍只有离线模拟。
+
+## 一屏读懂：scratch 是什么、怎样安全复用
+
+**scratch** 就是候选为了在一次调用的多个 stage 之间传中间结果而声明的设备临时缓冲。它不属于任务输入输出，也不能把应该计时的准备工作藏到 `prepare`。
+
+| 术语 | 大白话解释 | 必须记住的边界 |
+| --- | --- | --- |
+| OpSpec workspace | 任务合同声明的命名工作张量 | 容量进入任务 ABI；与候选 scratch 不是同一层 |
+| stage | 一次候选执行中的有序阶段 | 阶段间顺序由串行编码与 barrier 建立 |
+| producer / consumer | 写中间结果的阶段 / 读中间结果的阶段 | 每轮都要完成对应工作，不能吃上一轮残留 |
+| poison | 故意写入的特殊位型，用来抓漏写或旧值依赖 | 不是候选可以依赖的有效输入 |
+| guard band | 缓冲区两侧多留的保护内存 | 被改动说明发生越界写 |
+| `init_policy` | scratch 每轮开始时怎样初始化 | poison、计时内清零、Host 写入三选一 |
+| fresh confirmation | 换 fresh 种子独立复测 | 与搜索最优和发布结论分开 |
+
+```mermaid
+flowchart TD
+  spec["候选声明 ScratchSpec<br/>算法与 tiling 仍由候选决定"] --> precheck["编译前检查<br/>容量、命名、首用写入、Host Program"]
+  precheck -->|不合法| reject["拒绝：不进入编译或计时"]
+  precheck -->|合法| init["每轮初始化 scratch<br/>poison / device_zero / host_written"]
+  init --> producer["producer stage 写中间结果"]
+  producer --> barrier["同一命令缓冲中的 barrier"]
+  barrier --> consumer["consumer stage 读取<br/>输出写入独立 y"]
+  consumer --> probe["correctness 与 benchmark 后做覆盖探针<br/>抓漏写、旧值、越界和输入修改"]
+  probe --> identity["scratch 进入几何与 artifact 身份"]
+  identity --> compare["同协议比较重算与复用<br/>没有净收益就不外化"]
+```
 
 ## 问题从哪来
 

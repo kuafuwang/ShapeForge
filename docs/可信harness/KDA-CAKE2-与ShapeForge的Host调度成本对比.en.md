@@ -21,6 +21,35 @@
 
 ---
 
+## What to read here, and what the abbreviations mean
+
+While reading, keep asking two questions: does the preparation depend on this input, and is it inside the timing clock? The table aligns the vocabulary, and the diagram then compares the three mechanisms.
+
+| Abbreviation or term | Plain-language meaning |
+| --- | --- |
+| Host | The CPU side, which parses inputs, partitions work, fills tables, and initiates execution |
+| Kernel | A program that does the actual computation on a GPU/NPU |
+| Host Tiling | Host-side computation of partitions and launch parameters from shapes and attributes |
+| CTA / threadgroup | CUDA's cooperative thread block / Metal's cooperative thread group. Do not equate their scheduling guarantees |
+| CUDA Graph / replay | Record a launch graph and submit it repeatedly. Replay time excludes the earlier preparation |
+| E2E | End to end, from receiving this input to finishing every declared piece of work. This is ShapeForge's publication timing boundary in this article |
+
+> Snapshot note: KDA and CAKE2 mechanisms follow the pinned upstream versions in the text. The native64 microsecond figures are measurements of one fixture, not a P2/V6 publication conclusion. Historical V3 Wasm figures remain for cost attribution and do not describe the current path.
+
+```mermaid
+flowchart TB
+  subgraph kda["KDA: prepare, then replay"]
+    A["prepare<br/>partition, fill tables, build launch plan"] --> B["Timed replay<br/>preparation is outside this clock"]
+  end
+  subgraph cake["CAKE2: native operator project"]
+    C["Native Host Tiling"] --> D["Ascend Device Kernel"]
+  end
+  subgraph sf["ShapeForge: input-dependent work is inside E2E"]
+    E["native64 Host Program<br/>read this input and submit geometry"] --> F["Metal Device stages"]
+    F --> G["End-to-end timing<br/>includes declared Host and Device work"]
+  end
+```
+
 ## 1. Say the problem in plain language first
 
 One operator execution can be imagined as "having a kitchen cook":

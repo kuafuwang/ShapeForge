@@ -1,8 +1,35 @@
 [English](KDA 怎么做.en.md) | [简体中文](KDA 怎么做.md)
 
+# How KDA / CAKE2 do it: an early design memo
+
 Status: an early design memo, aimed at the multi-Track plan draft of that time (the draft itself is no longer in the working tree; the §4.1 / §4.3 / §5.2 cited here have no corresponding file today). The `opspec-to-msl`, `triton-spec-to-msl`, and `host_device_bundle` that appear in the text are not current Tracks. The current registry is [backends/metal/tracks.json](../backends/metal/tracks.json) (`msl-single`, `msl-bundle`, and `tilelang-pipeline` `/1`, `/2`, `/3`, of which only `/1` is `interface_only`). The derived scalars, per-stage binding, and per-shape specialized switching proposed in section 1 are all implemented today. See the status note in that section.
 
-Comparing the real implementations of **KDA (NVIDIA Kernel Design Agents)** and **CAKE2 (Huawei CANNBot-CAKE)**, the reason they can “not restrict candidate kernel ability at all” is this core: **the system only locks the operator's external call boundary (Call Boundary). It never reaches in to manage how the candidate splits kernel functions internally, how it defines a Tiling struct, or how it dispatches by Shape.**
+## What to read here, and what the abbreviations mean
+
+This memo compares what an external system fixes at the call boundary with what this project still restricted at that time. Read the status paragraph above and the status note in section 1 first. A historical proposal is not today's operating manual.
+
+| Abbreviation or term | One-sentence meaning |
+| --- | --- |
+| KDA | NVIDIA Kernel Design Agents, work that uses coding agents to generate and optimize GPU kernels |
+| CAKE2 | In this article, Huawei Ascend CANNBot-CAKE's operator-generation and delivery path. It is neither Qingwei NPU nor a ShapeForge Track |
+| ABI | Application binary interface. Here it broadly covers the handoff contracts for task semantics, memory, Host/Device calls, and delivery |
+| Host Tiling | CPU-side work that decides partitions, work items, and launch parameters from input shapes |
+| Track | A route for delivering, validating, building, executing, and evidencing a candidate. It is not a synonym for a DSL |
+| Shape | The size of each tensor axis. Different shapes of one operator may need different specialized implementations |
+
+> Snapshot and verification boundary: project facts were checked against the registry and v2 protocol on 2026-11-26. Section 3 combines KDA and CAKE2 into one “single-run correctness, repeated timing” sequence without per-claim upstream source anchors. That generalization is **unverified** and must not be read as the uniform behavior of every external path.
+
+```mermaid
+flowchart LR
+  A["External task contract<br/>inputs, outputs, semantics"] --> B["Candidate owns its internals"]
+  B --> C["Host precomputation and partitioning"]
+  B --> D["One or more Device Kernels"]
+  C --> D
+  D --> E["Independent correctness and timing"]
+  E --> F["Delivery under current Track and evidence rules"]
+```
+
+Comparing **KDA (NVIDIA Kernel Design Agents)** and **CAKE2 (Huawei CANNBot-CAKE)**, this early memo summarizes their lesson as follows: **the system fixes the operator's external call boundary, while the candidate decides how to split internal kernels, define Tiling structs, and dispatch by Shape.** In ShapeForge, that freedom remains bounded by the task contract, declared resources, safety, and evidence. It does not permit arbitrary Host includes, undeclared resources, or sandbox escape.
 
 Following the principle “learn industrial practice, and do not restrict kernel-candidate ability,” here is how KDA / CAKE2 handle these 4 points, set beside the **4 remaining invisible constraints** in the plan of that time:
 
