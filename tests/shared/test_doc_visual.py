@@ -58,10 +58,15 @@ def test_offline_assets_and_licenses_exist():
     for relative in (
         "index.html",
         "reader.html",
+        "system.html",
         "assets/app.css",
         "assets/common.js",
         "assets/index.js",
         "assets/reader.js",
+        "assets/system3d.js",
+        "assets/system3d-webgl.js",
+        "vendor/three.min.js",
+        "vendor/LICENSE-three.txt",
         "vendor/marked.umd.js",
         "vendor/purify.min.js",
         "vendor/mermaid.min.js",
@@ -72,18 +77,93 @@ def test_offline_assets_and_licenses_exist():
     ):
         path = VISUAL / relative
         assert path.is_file() and path.stat().st_size > 0, relative
-    for html in (VISUAL / "index.html", VISUAL / "reader.html"):
+    for html in (VISUAL / "index.html", VISUAL / "reader.html", VISUAL / "system.html"):
         text = html.read_text(encoding="utf-8")
         assert 'src="http' not in text
         assert 'href="http' not in text
 
 
 def test_the_reader_does_not_fetch_document_content():
-    for name in ("common.js", "index.js", "reader.js"):
+    for name in ("common.js", "index.js", "reader.js", "system3d.js", "system3d-webgl.js"):
         text = (VISUAL / "assets" / name).read_text(encoding="utf-8")
         assert "fetch(" not in text
         assert "XMLHttpRequest" not in text
     assert "window.SF_DOC_VISUAL" in (VISUAL / "data" / "docs.js").read_text(encoding="utf-8")[:40]
+
+
+def test_system_3d_is_accessible_offline_and_has_nine_scenes():
+    html = (VISUAL / "system.html").read_text(encoding="utf-8")
+    css = (VISUAL / "assets" / "app.css").read_text(encoding="utf-8")
+    assert 'src="vendor/three.min.js"' in html
+    assert 'src="assets/system3d.js"' in html and 'src="assets/system3d-webgl.js"' in html
+    assert 'id="system-3d-canvas"' in html and 'tabindex="0"' in html
+    assert 'id="scene-progress"' in html and 'id="scene-steps"' in html
+    for scene in ("pipeline", "evaluation", "varlen", "identity", "search", "prompt", "trust", "portfolio", "npu"):
+        assert f'data-scene="{scene}"' in html
+    assert "prefers-reduced-motion" in css
+    assert "3D 系统运行图" in html
+    for name in ("system3d.js", "system3d-webgl.js"):
+        assert "window.location.hash.slice(1)" in (VISUAL / "assets" / name).read_text(encoding="utf-8")
+
+
+def test_system_3d_uses_domain_objects_instead_of_generic_cubes():
+    script = (VISUAL / "assets" / "system3d-webgl.js").read_text(encoding="utf-8")
+    assert "function semanticKind" in script and "function semanticModel" in script
+    for factory in (
+        "documentModel", "chipModel", "gateModel", "sealModel", "clockModel",
+        "shieldModel", "tensorModel", "timelineModel", "personModel", "bookModel",
+        "routerModel", "fallbackModel", "offlineModel", "blockedModel",
+    ):
+        assert f"function {factory}" in script
+    assert "built = semanticModel(item)" in script
+    assert "new THREE.Mesh(roundedGeometry(...item.size)" not in script
+
+
+def test_home_links_to_the_dedicated_3d_page_without_loading_webgl():
+    html = (VISUAL / "index.html").read_text(encoding="utf-8")
+    assert 'href="system.html"' in html
+    assert 'id="system-3d-canvas"' not in html
+    assert 'src="vendor/three.min.js"' not in html
+    assert 'src="assets/system3d.js"' not in html
+    assert 'src="assets/system3d-webgl.js"' not in html
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_system_3d_scene_graph_and_projection():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const context = { window: {} };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('docs/visual/assets/system3d.js', 'utf8'), context);
+const api = context.window.SFSystem3D;
+api.validateScenes();
+const expected = ['pipeline', 'evaluation', 'varlen', 'identity', 'search', 'prompt', 'trust', 'portfolio', 'npu'];
+for (const id of expected) {
+  const scene = api.SCENES[id];
+  if (!scene || scene.nodes.length < 5 || scene.stages.length < 5) throw new Error(`incomplete ${id}`);
+  const seen = new Set([scene.nodes[0].id]);
+  for (const link of scene.links) { seen.add(link.from); seen.add(link.to); }
+  if (seen.size !== scene.nodes.length) throw new Error(`disconnected ${id}`);
+  for (const node of scene.nodes) {
+    const point = api.project(node.pos, scene.camera, { width: 1000, height: 460, unit: 800 });
+    if (![point.x, point.y, point.depth, point.scale].every(Number.isFinite)) throw new Error(`bad projection ${id}/${node.id}`);
+  }
+}
+console.log(expected.map((id) => `${id}:${api.SCENES[id].nodes.length}`).join(','));
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pipeline:6,evaluation:7,varlen:7,identity:7,search:8,prompt:9,trust:6,portfolio:7,npu:6" in result.stdout
+
+
+def test_pages_use_fluid_width_with_responsive_gutters():
+    css = (VISUAL / "assets" / "app.css").read_text(encoding="utf-8")
+    assert ".page { width: calc(100% - 40px);" in css
+    assert ".footer { width: calc(100% - 40px);" in css
+    assert "min(1440px" not in css
+    assert "width: 100%; height: 460px" in css
+    assert "@media (max-width: 780px)" in css
 
 
 def test_reader_sidebars_have_independent_accessible_toggles():
@@ -108,5 +188,5 @@ def test_reader_sidebars_have_independent_accessible_toggles():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_javascript_parses():
-    for name in ("common.js", "index.js", "reader.js"):
+    for name in ("common.js", "index.js", "reader.js", "system3d.js", "system3d-webgl.js"):
         subprocess.run(["node", "--check", str(VISUAL / "assets" / name)], check=True)

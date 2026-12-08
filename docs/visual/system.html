@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShapeForge · 3D 系统运行图</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="vendor/three.min.js" defer></script>
+  <script src="assets/system3d.js" defer></script>
+  <script src="assets/system3d-webgl.js" defer></script>
+</head>
+<body class="system-page">
+  <header class="topbar">
+    <a class="brand" href="index.html"><span class="brand-mark">SF</span><span>ShapeForge 文档</span></a>
+    <nav><a href="index.html">文档库</a><a href="system.html" aria-current="page">3D 系统图</a><a href="README.md">维护说明</a><a href="../../README.zh-CN.md">项目 README</a></nav>
+  </header>
+
+  <main class="page">
+    <section class="hero system-hero">
+      <div>
+        <p class="eyebrow">INTERACTIVE SYSTEM ATLAS</p>
+        <h1>看见 ShapeForge 如何工作</h1>
+        <p class="hero-copy">选择一条路径，观察候选、数据与证据如何在系统中流动。所有场景都在本机渲染，不发送文档或遥测数据。</p>
+      </div>
+      <div class="hero-stats" aria-label="3D 场景统计">
+        <div><strong>9</strong><span>个系统场景</span></div>
+        <div><strong>3D</strong><span>立体数据流</span></div>
+        <div><strong>0</strong><span>运行时网络请求</span></div>
+      </div>
+    </section>
+
+    <section class="panel system-3d" aria-labelledby="system-3d-title">
+      <div class="section-head">
+        <h2 id="system-3d-title">3D 系统运行图</h2>
+        <span>拖动旋转 · 滚轮缩放 · 点击节点读文档 · 空格暂停</span>
+      </div>
+      <div class="system-3d-controls">
+        <div class="scene-tabs" role="group" aria-label="选择系统场景">
+          <button class="scene-tab active" type="button" data-scene="pipeline" aria-pressed="true">生产主链</button>
+          <button class="scene-tab" type="button" data-scene="evaluation" aria-pressed="false">五关评测</button>
+          <button class="scene-tab" type="button" data-scene="varlen" aria-pressed="false">Varlen 动态形状</button>
+          <button class="scene-tab" type="button" data-scene="identity" aria-pressed="false">证据身份</button>
+          <button class="scene-tab" type="button" data-scene="search" aria-pressed="false">搜索与恢复</button>
+          <button class="scene-tab" type="button" data-scene="prompt" aria-pressed="false">Prompt 装配</button>
+          <button class="scene-tab" type="button" data-scene="trust" aria-pressed="false">远程信任边界</button>
+          <button class="scene-tab" type="button" data-scene="portfolio" aria-pressed="false">Shape 分派</button>
+          <button class="scene-tab" type="button" data-scene="npu" aria-pressed="false">NPU 模拟边界</button>
+        </div>
+        <div class="scene-actions">
+          <button id="scene-play" class="button" type="button" aria-pressed="true">暂停动画</button>
+          <button id="scene-reset" class="button" type="button">重置视角</button>
+        </div>
+      </div>
+      <div class="scene-stage">
+        <canvas id="system-3d-canvas" tabindex="0" role="img" aria-label="ShapeForge 三维系统运行图。拖动旋转，滚轮缩放，点击节点阅读对应文档。">
+          当前浏览器不支持 Canvas。请使用下方的文字步骤和文档链接理解系统。
+        </canvas>
+        <noscript><p class="map-note">JavaScript 未启用。请使用下方的文字步骤和文档链接理解系统。</p></noscript>
+      </div>
+      <div class="scene-timeline">
+        <input id="scene-progress" type="range" min="0" max="1000" value="0" aria-label="动画进度" aria-valuetext="固定任务合同">
+      </div>
+      <div class="scene-explanation">
+        <div>
+          <h3 id="scene-title">从 OpSpec 到可发布证据</h3>
+          <p id="scene-caption">任务合同先固定输入、输出、容差和基线；候选不能改变判卷规则。</p>
+          <ol id="scene-steps" aria-label="当前场景的文字步骤"></ol>
+        </div>
+        <a id="scene-doc" class="scene-doc-link" href="reader.html?doc=docs%2F架构%2F评测.md">阅读：评测与确认协议</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">本地 Three.js/WebGL 渲染；WebGL 不可用时使用 Canvas 回退。每个场景都提供完整文字步骤，并尊重系统的 reduced-motion 设置。</footer>
+</body>
+</html>
