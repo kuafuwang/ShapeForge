@@ -13,6 +13,7 @@
   <script src="assets/reader.js" defer></script>
 </head>
 <body>
+  <div id="read-progress" role="progressbar" aria-label="页面阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
   <header class="topbar">
     <a class="brand" href="index.html"><span class="brand-mark">SF</span><span>ShapeForge 文档</span></a>
     <nav><a href="index.html">文档库</a><button id="toggle-left" class="nav-button" type="button" aria-controls="toc-panel" aria-expanded="true">隐藏左栏</button><button id="toggle-right" class="nav-button" type="button" aria-controls="side-panel" aria-expanded="true">隐藏右栏</button><span class="font-controls" role="group" aria-label="正文字体大小"><button id="decrease-font" class="nav-button" type="button" aria-label="减小正文字体" title="减小正文字体">A−</button><output id="font-size-value" aria-live="polite">15px</output><button id="increase-font" class="nav-button" type="button" aria-label="增大正文字体" title="增大正文字体">A+</button><button id="reset-font" class="nav-button" type="button" title="恢复默认字号">默认</button></span><button id="toggle-wide" class="nav-button" type="button">宽屏</button><button id="print-doc" class="nav-button" type="button">打印</button></nav>
@@ -36,6 +37,11 @@
       <article id="content" class="markdown-body" tabindex="-1"></article>
 
       <aside id="side-panel" class="side-panel">
+        <div id="flow-panel" class="side-block" hidden>
+          <h2>阅读路径</h2>
+          <label class="flow-picker">当前路径<select id="reading-flow" aria-label="选择阅读路径"></select></label>
+          <ol id="flow-steps" class="flow-steps"></ol>
+        </div>
         <div class="side-block">
           <h2>阅读</h2>
           <label class="search-box compact"><span>在文档内查找</span><input id="within-doc" type="search" placeholder="关键词"></label>
@@ -54,8 +60,14 @@
         </div>
       </aside>
     </section>
+    <nav id="flow-nav" class="flow-nav" aria-label="阅读路径翻页" hidden>
+      <a id="flow-prev">← 上一篇</a>
+      <span id="flow-position"></span>
+      <a id="flow-next">下一篇 →</a>
+    </nav>
   </main>
 
+  <button id="to-top" class="nav-button" type="button" hidden>↑ 返回顶部</button>
   <div id="render-error" class="render-error" hidden></div>
   <footer class="footer">本地渲染：marked + DOMPurify + Mermaid。没有网络请求。</footer>
 </body>

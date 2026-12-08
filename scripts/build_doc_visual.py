@@ -18,6 +18,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "visual" / "data"
@@ -46,14 +47,61 @@ def category_for(relative: str) -> str:
     return "overview"
 
 
-def iter_markdown() -> list[Path]:
-    """Return documentation inputs without generated pages or prompt fixtures."""
+INLINE_LINK = re.compile(r"(?<!!)\[[^\]]+\]\(\s*<?([^)>\s]+)>?")
+HREF_LINK = re.compile(r"href=[\"']([^\"']+)[\"']")
+REFERENCE_LINK = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
+MERMAID_LINK = re.compile(r"\bclick\s+\w+\s+[\"']([^\"']+)[\"']")
+
+
+def linked_markdown(path: Path, root: Path) -> list[Path]:
+    """Return existing repository-local Markdown files linked by one document."""
+    root = root.resolve()
+    text = path.read_text(encoding="utf-8")
+    found: list[Path] = []
+    for regex in (INLINE_LINK, HREF_LINK, REFERENCE_LINK, MERMAID_LINK):
+        for match in regex.finditer(text):
+            target = match.group(1).strip().strip("<>")
+            if not target or re.match(r"^(?:[a-z][a-z0-9+.-]*:|//)", target, re.I):
+                continue
+            target = unquote(target.split("#", 1)[0].split("?", 1)[0])
+            if not target.lower().endswith(".md"):
+                continue
+            absolute_root = root.as_posix() + "/"
+            if target.startswith(absolute_root):
+                candidate = Path(target).resolve()
+            elif target.startswith("/"):
+                candidate = (root / target.lstrip("/")).resolve()
+            else:
+                candidate = (path.parent / target).resolve()
+            if candidate.is_file() and candidate.is_relative_to(root):
+                found.append(candidate)
+    return found
+
+
+def with_linked_markdown(files: set[Path], root: Path) -> list[Path]:
+    """Close the input set over repository-local links, without indexing the whole tree."""
+    expanded = set(files)
+    queue = list(files)
+    while queue:
+        path = queue.pop()
+        for linked in linked_markdown(path, root):
+            if linked not in expanded:
+                expanded.add(linked)
+                queue.append(linked)
+        if len(expanded) > 2000:
+            raise ValueError("documentation link closure exceeds 2000 Markdown files")
+    return sorted(expanded, key=lambda path: path.relative_to(root).as_posix())
+
+
+def iter_markdown(root: Path = ROOT) -> list[Path]:
+    """Return base documents plus every repository-local Markdown they link to."""
+    root = root.resolve()
     files: set[Path] = set()
     for name in ("README.md", "README.zh-CN.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md"):
-        if (ROOT / name).is_file():
-            files.add(ROOT / name)
-    for path in (ROOT / "docs").rglob("*.md"):
-        if "visual" not in path.relative_to(ROOT / "docs").parts:
+        if (root / name).is_file():
+            files.add(root / name)
+    for path in (root / "docs").rglob("*.md"):
+        if "visual" not in path.relative_to(root / "docs").parts:
             files.add(path)
     for name in (
         "backends/README.md",
@@ -67,11 +115,11 @@ def iter_markdown() -> list[Path]:
         "tests/support/README.md",
         "tests/support/remotegrpc/README.md",
     ):
-        if (ROOT / name).is_file():
-            files.add(ROOT / name)
-    for path in (ROOT / "backends").glob("*/wiki/**/*.md"):
+        if (root / name).is_file():
+            files.add(root / name)
+    for path in (root / "backends").glob("*/wiki/**/*.md"):
         files.add(path)
-    return sorted(files, key=lambda path: path.relative_to(ROOT).as_posix())
+    return with_linked_markdown(files, root)
 
 
 def plain(text: str) -> str:

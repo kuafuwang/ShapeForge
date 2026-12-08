@@ -76,6 +76,35 @@ def test_harness_paper_readings_are_a_dedicated_topic():
     assert "['harness-papers', 'Harness 专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
 
 
+def test_builder_closes_over_linked_markdown(tmp_path):
+    from scripts.build_doc_visual import iter_markdown
+
+    root = tmp_path
+    (root / "README.md").write_text("[guide](docs/guide.md)", encoding="utf-8")
+    (root / "docs").mkdir()
+    (root / "docs" / "guide.md").write_text(
+        "[skill](../skills/demo.md)\n[encoded](..%2F%E6%9E%B6%E6%9E%84%2F%E8%AF%84%E6%B5%8B.md)\n"
+        "[outside](../../outside.md)\n[web](https://example.com/readme.md)",
+        encoding="utf-8",
+    )
+    (root / "docs" / "架构").mkdir()
+    (root / "docs" / "架构" / "评测.md").write_text("# Evaluation", encoding="utf-8")
+    (root / "skills").mkdir()
+    (root / "skills" / "demo.md").write_text(
+        '<a href="../docs/visual/README.md">visual</a>\n'
+        '```mermaid\nflowchart LR\nA[Go]\nclick A "../docs/架构/评测.md"\n```',
+        encoding="utf-8",
+    )
+    (root / "docs" / "visual").mkdir()
+    (root / "docs" / "visual" / "README.md").write_text("# Visual maintenance", encoding="utf-8")
+    (tmp_path.parent / "outside.md").write_text("must not be indexed", encoding="utf-8")
+    paths = {path.relative_to(root).as_posix() for path in iter_markdown(root)}
+    assert {
+        "README.md", "docs/guide.md", "docs/架构/评测.md", "skills/demo.md", "docs/visual/README.md",
+    } <= paths
+    assert "outside.md" not in paths
+
+
 def test_offline_assets_and_licenses_exist():
     for relative in (
         "index.html",
@@ -111,6 +140,29 @@ def test_the_reader_does_not_fetch_document_content():
         assert "fetch(" not in text
         assert "XMLHttpRequest" not in text
     assert "window.SF_DOC_VISUAL" in (VISUAL / "data" / "docs.js").read_text(encoding="utf-8")[:40]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_markdown_link_resolution_supports_encoded_paths_and_reader_navigation():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const context = { window: { SF_DOC_VISUAL: { docs: [{ id: 'docs/架构/评测.md' }] } } };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('docs/visual/assets/common.js', 'utf8'), context);
+const api = context.window.SFVisual;
+const resolved = api.resolveDocPath('docs/paper/example.md', '../%E6%9E%B6%E6%9E%84%2F%E8%AF%84%E6%B5%8B.md');
+if (resolved !== 'docs/架构/评测.md') throw new Error(`bad encoded resolution: ${resolved}`);
+const href = api.docHref(resolved, 'timing');
+if (href !== 'reader.html?doc=docs%2F%E6%9E%B6%E6%9E%84%2F%E8%AF%84%E6%B5%8B.md#timing') throw new Error(`bad reader href: ${href}`);
+console.log(href);
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    reader = (VISUAL / "assets" / "reader.js").read_text(encoding="utf-8")
+    assert "docs.some((item) => item.id === resolved) ? docHref" in reader
+    assert "content.addEventListener('click'" in reader
+    assert "resolveLinks();\n    }\n    if (location.hash)" in reader
 
 
 def test_system_3d_is_accessible_offline_and_has_nine_scenes():
@@ -186,6 +238,45 @@ def test_pages_use_fluid_width_with_responsive_gutters():
     assert "min(1440px" not in css
     assert "width: 100%; height: 460px" in css
     assert "@media (max-width: 780px)" in css
+
+
+def test_reader_has_guided_flow_and_reading_progress():
+    html = (VISUAL / "reader.html").read_text(encoding="utf-8")
+    css = (VISUAL / "assets" / "app.css").read_text(encoding="utf-8")
+    assert 'id="flow-panel"' in html and 'id="reading-flow"' in html
+    assert 'id="flow-steps"' in html and 'id="flow-nav"' in html
+    assert 'id="flow-prev"' in html and 'id="flow-next"' in html
+    assert 'id="read-progress"' in html and 'id="to-top"' in html
+    assert ".flow-steps li.current" in css and "#toc a.current" in css
+    assert "role=\"progressbar\"" in html
+    index = (VISUAL / "index.html").read_text(encoding="utf-8")
+    assert "Prompt 与 LLM 工作流" in index
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_reading_flows_are_indexed_and_continuous():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const context = { window: {} };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('docs/visual/data/docs.js', 'utf8'), context);
+vm.runInContext(fs.readFileSync('docs/visual/assets/common.js', 'utf8'), context);
+const api = context.window.SFVisual;
+const ids = new Set(api.docs.map((doc) => doc.id));
+for (const flow of api.readingFlows) {
+  if (flow.steps.length < 4) throw new Error(`${flow.id}: too short`);
+  if (new Set(flow.steps).size !== flow.steps.length) throw new Error(`${flow.id}: duplicate step`);
+  for (const step of flow.steps) {
+    if (!ids.has(step)) throw new Error(`${flow.id}: missing ${step}`);
+  }
+}
+if (api.flowFor('docs/架构/数据层.md', 'prompt').id !== 'prompt') throw new Error('prompt flow lookup failed');
+console.log(api.readingFlows.map((flow) => `${flow.id}:${flow.steps.length}`).join(','));
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "agent:5,kernel:5,author:4,reviewer:4,prompt:5" in result.stdout
 
 
 def test_reader_sidebars_have_independent_accessible_toggles():

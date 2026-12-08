@@ -21,6 +21,12 @@ Then open `http://127.0.0.1:8000/`. No npm dependencies are required, no CDN is 
 - `data/`: document data and fingerprints produced by the builder;
 - `vendor/`: local front-end libraries, loaded without a network.
 
+## Guided reading flows
+
+Role-based entries on the home page open a sequence rather than an isolated document. The reader sidebar lists every step and the current position, and the bottom navigation moves to the previous or next document. Free reading remains available. Current flows cover new agents, kernel authors, task authors, independent reviewers, and the Prompt/LLM workflow.
+
+The table of contents highlights the current section while scrolling, a top bar shows page progress, and a back-to-top button appears after longer reads. Flows are defined by `readingFlows` in `assets/common.js`; every document ID in a new flow must exist in the generated index.
+
 ## Rebuild after editing documents
 
 ```bash
@@ -28,7 +34,7 @@ uv run python scripts/build_doc_visual.py
 uv run python scripts/build_doc_visual.py --check
 ```
 
-The builder scans project-entry Markdown, `docs/**/*.md` (excluding this directory), the backend wiki, and the explanatory docs under tests, backends, and targets. `docs/visual/README.md` is not indexed, so the generator does not treat itself as input.
+The builder scans project-entry Markdown, `docs/**/*.md` (excluding this directory), the backend wiki, and the explanatory docs under tests, backends, and targets. It then recursively adds repository-local Markdown reached through relative links, URL-encoded paths, HTML `href`, and Mermaid `click`. This maintenance page is included only when another document explicitly links to it. Outside paths, external URLs, and non-Markdown resources are not indexed.
 
 `data/docs.js` and `data/manifest.json` are generated artifacts. Do not edit them by hand. `--check` only compares whether the content matches and does not write files. `tests/shared/test_doc_visual.py` uses it to prevent a missed rebuild.
 

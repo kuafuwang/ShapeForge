@@ -14,6 +14,33 @@
     ['archive', '归档计划'],
   ];
   const labels = Object.fromEntries(categories);
+  const readingFlows = [
+    {
+      id: 'agent', title: 'Agent 新手：从任务书到搜索与证据',
+      steps: ['docs/教程/Agent-新手第一课.md', 'docs/写核代理读什么.md', 'docs/架构/搜索.md', 'docs/架构/评测.md', 'docs/架构/数据层.md'],
+    },
+    {
+      id: 'kernel', title: 'Kernel 生成：从第一颗内核到交付 Track',
+      steps: ['docs/教程/Kernel-生成新手第一课.md', 'docs/教程/Kernel-测量与证据入门.md', 'docs/架构/v2协议参考.md', 'docs/架构/多DSL-Track实施计划.md', 'docs/架构/评测.md'],
+    },
+    {
+      id: 'author', title: '任务作者：OpSpec、任务合同与评测',
+      steps: ['docs/教程/OpSpec-任务作者专业指南.md', 'docs/架构/v2协议参考.md', 'docs/架构/题目.md', 'docs/架构/评测.md'],
+    },
+    {
+      id: 'reviewer', title: '独立复核：身份、搜索、执行与发布',
+      steps: ['docs/教程/内核证据复核专业指南.md', 'docs/架构/构建与评测身份.md', 'docs/架构/搜索.md', 'docs/架构/执行运行时与设备扩展.md'],
+    },
+    {
+      id: 'prompt', title: 'Prompt 装配：从任务书到反馈接力',
+      steps: ['docs/写核代理读什么.md', 'docs/架构/搜索.md', 'docs/架构/数据层.md', 'docs/代理反馈.md', 'docs/架构/scratch-prompt-epoch.md'],
+    },
+  ];
+
+  function flowFor(docId, flowId = '') {
+    if (flowId) return readingFlows.find((flow) => flow.id === flowId) || null;
+    return readingFlows.find((flow) => flow.steps.includes(docId)) || null;
+  }
 
   function normalize(path) {
     const parts = [];
@@ -31,7 +58,8 @@
   }
 
   function resolveDocPath(docPath, target) {
-    const clean = target.replace(/^<|>$/g, '');
+    let clean = target.replace(/^<|>$/g, '').split('?')[0];
+    try { clean = decodeURIComponent(clean); } catch (_error) { /* keep the literal percent spelling */ }
     if (clean.startsWith('/')) return normalize(clean.slice(1));
     return normalize(`${dirname(docPath)}/${clean}`);
   }
@@ -63,5 +91,5 @@
     return `${(bytes / 1024 / 1024).toFixed(2)} MiB`;
   }
 
-  window.SFVisual = { payload, docs: payload.docs, manifest: payload.manifest, categories, labels, normalize, dirname, resolveDocPath, relativePath, sourceHref, docHref, escapeHTML, formatBytes };
+  window.SFVisual = { payload, docs: payload.docs, manifest: payload.manifest, categories, labels, readingFlows, flowFor, normalize, dirname, resolveDocPath, relativePath, sourceHref, docHref, escapeHTML, formatBytes };
 })();

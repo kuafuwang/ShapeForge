@@ -21,6 +21,12 @@ uv run python -m http.server --directory docs/visual 8000
 - `data/`：由构建器生成的文档数据与指纹；
 - `vendor/`：本地前端库，不联网加载。
 
+## 连续阅读路径
+
+首页的角色入口会进入一条阅读路径，而不是只打开一篇孤立文档。阅读器侧栏显示路径中的全部步骤和当前位置，底部提供上一篇/下一篇；可以选择自由阅读，不被路径限制。当前提供 Agent 新手、Kernel 生成、任务作者、独立复核者，以及 Prompt/LLM 工作流五条路径。
+
+正文目录会随滚动高亮当前章节，顶部进度条显示页面阅读进度，滚动较远后可用“返回顶部”。路径只由 `assets/common.js` 中的 `readingFlows` 驱动，新增路径时其每个文档 ID 都必须存在于生成的索引中。
+
 ## 修改文档后重建
 
 ```bash
@@ -28,7 +34,7 @@ uv run python scripts/build_doc_visual.py
 uv run python scripts/build_doc_visual.py --check
 ```
 
-构建器扫描：项目入口 Markdown、`docs/**/*.md`（排除本目录）、backend wiki、以及测试/后端/目标的说明文档。`docs/visual/README.md` 不进入索引，避免生成器把自己当输入。
+构建器扫描：项目入口 Markdown、`docs/**/*.md`（排除本目录）、backend wiki、以及测试/后端/目标的说明文档；随后递归补齐这些文档实际链接到的仓库内 Markdown（相对路径、URL 编码、HTML `href` 和 Mermaid `click`）。只有被显式链接时，本维护页才会进入索引。仓库外路径、外部 URL 和非 Markdown 资源不会加入。
 
 `data/docs.js` 和 `data/manifest.json` 都是生成物，不要手改。`--check` 只比较内容是否一致，不写文件；`tests/shared/test_doc_visual.py` 用它防止漏重建。
 
