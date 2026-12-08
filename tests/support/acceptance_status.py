@@ -25,7 +25,13 @@ ROOT = Path(__file__).resolve().parents[2]
 EPOCHS = GOLDEN_SHARED / "acceptance-epochs"
 EPOCH_NAME = re.compile(r"^(\d{8})-([a-z0-9-]+)\.json$")
 CHANGE_KINDS = {"prompt", "closure", "worktree", "registry", "evidence_restore", "retirement"}
-ENVIRONMENT_CHECKS = {"prompt", "closure", "worktree_head", "track_registry"}
+# A closed verifier's worktree HEAD is the checkout in which that package was recorded,
+# not a promise that the package was re-verified at every later commit.  Keep it visible
+# as provenance, but never turn ordinary repository movement into an unregistered live
+# dependency.  Prompt, code closure and track-registry identities remain live checks.
+HISTORICAL_ENVIRONMENT_CHECKS = {"worktree_head"}
+LIVE_ENVIRONMENT_CHECKS = {"prompt", "closure", "track_registry"}
+ENVIRONMENT_CHECKS = LIVE_ENVIRONMENT_CHECKS | HISTORICAL_ENVIRONMENT_CHECKS
 BASELINE_EPOCH = "20261115-baseline"
 
 
@@ -335,8 +341,13 @@ def build_status(root: Path = ROOT) -> dict[str, Any]:
             row = record(package)
             for check in ENVIRONMENT_CHECKS & set(depends):
                 current = environment[check]
-                registration = _environment_registration(epochs, package, check, current)
                 item = {"check": check, "current": current}
+                if check in HISTORICAL_ENVIRONMENT_CHECKS:
+                    row["environment"].append({
+                        **item, "status": "historical", "scope": "closed_package_recording_anchor",
+                    })
+                    continue
+                registration = _environment_registration(epochs, package, check, current)
                 if registration is None:
                     row["environment"].append({**item, "status": "unregistered"})
                     row["unregistered"].append(item)
@@ -350,7 +361,7 @@ def build_status(root: Path = ROOT) -> dict[str, Any]:
     summary = Counter({
         key: 0 for key in (
             "total", "matched", "registered", "rewritten", "unregistered",
-            "environment_registered", "environment_unregistered",
+            "environment_registered", "environment_unregistered", "environment_historical",
         )
     })
     for row in packages.values():
@@ -396,7 +407,8 @@ def print_status(document: dict[str, Any]) -> None:
     )
     print(
         f"environment_registered={summary.get('environment_registered', 0)} "
-        f"environment_unregistered={summary.get('environment_unregistered', 0)}"
+        f"environment_unregistered={summary.get('environment_unregistered', 0)} "
+        f"environment_historical={summary.get('environment_historical', 0)}"
     )
     for row in document["packages"]:
         if row["rewritten"] or row["unregistered"] or row["registered"] or row["environment"]:

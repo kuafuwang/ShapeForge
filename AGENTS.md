@@ -30,6 +30,7 @@ Read the default English entrypoint `README.md`, or `README.zh-CN.md` for Chines
    - Native descriptors/digests are cross-audits, not a replacement for canonical identity.
    - Search best is not published speedup. Publication requires matching fresh confirmation, quiet timing and the unique publication predicate.
    - Raw observations and self-reported JSON are not hardware proof. Independent expected reconstruction and fresh execution have separate trust roles.
+   - Boundary context such as a non-decision tail/single measurement helps interpret evidence, but its numbers are not promoted: 数值不采用，不作为独立经验。
 
 4. **Shape portfolio**
    - Candidates own the ShapePlanner and coverage plan; the harness validates and selects, it does not invent the plan.

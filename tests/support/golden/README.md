@@ -42,6 +42,7 @@ golden/
 - 当前提示指纹、任务包闭包文件清单和闭包摘要只由活跃测试从
   `tests/support/live_anchors.json` 读取。闭合 verifier 不读这份文件，也不读取
   「latest」别名；它们仍使用自己包内的历史 identity 和纪元记录。
+- `worktree_head` 只表示闭合包录制时所在的提交，状态检查标为 `historical`；后续普通提交不要求伪造一次新的复核锚点。提示面、任务包闭包和 Track 注册表仍是现场一致性检查。
 - 提示面或任务包闭包变化时，更新这一份活跃锚点，并在
   `shared/acceptance-epochs/YYYYMMDD-<slug>.json` 追加一条纪元。纪元的
   `expected_drift` 必须绑定具体包、检查项、路径及前后值；旧记录不修改，旧值到新值的

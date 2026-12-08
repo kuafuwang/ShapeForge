@@ -257,6 +257,24 @@ def test_status_is_clean_and_d3_is_an_approved_document_update():
     assert document["document_updates"] == []
 
 
+def test_closed_package_worktree_head_is_history_not_live_drift():
+    """A new commit does not claim that G0 was re-verified, nor require a fake fresh anchor."""
+    document = build_status(ROOT)
+    package = next(
+        row for row in document["packages"]
+        if row["path"] == "tests/support/golden/shared/跨硬件算子生成分工-G0"
+    )
+    assert package["environment"] == [{
+        "check": "worktree_head",
+        "current": GitObjects(ROOT).head(),
+        "status": "historical",
+        "scope": "closed_package_recording_anchor",
+    }]
+    assert package["unregistered"] == []
+    assert document["summary"]["environment_historical"] == 1
+    assert document["summary"]["environment_unregistered"] == 0
+
+
 def test_status_never_lets_an_epoch_excuse_internal_evidence_rewrite(tmp_path):
     actual = hashlib.sha256(b"changed").hexdigest()
     _write_manifest_package(tmp_path, "evidence.json", b"changed", "0" * 64)

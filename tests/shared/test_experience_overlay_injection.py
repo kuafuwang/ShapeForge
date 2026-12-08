@@ -45,6 +45,10 @@ from taic.trust import current_prompt_sha1
 from tests.support.fakes import FakeClient
 from tests.support.orchestrator import make_orch
 
+# These tests create and remove temporary _p2t_* trees below the real runs/ directory.
+# Keep them in the same xdist group as the read-only real-corpus audits.
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 ROOT = Path(__file__).resolve().parents[2]
 P2S = ROOT / "tests/support/golden/shared/acceptance-epochs/fixtures/p2s"
 OVERLAY = P2S / "evidence" / "experience-overlay.md"

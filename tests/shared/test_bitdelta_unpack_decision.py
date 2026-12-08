@@ -209,7 +209,8 @@ def test_fresh_subjects_are_six_case_confirmed_and_not_published():
 
 
 def test_prompt_pack_and_trust_boundaries_are_unchanged():
-    """@brief live 锚点是当前 78 文件；P2-M 的 79 文件与 trust 哈希是历史锚点。"""
+    """@brief live 锚点保持当前；冻结 trust 基线与可合法变化的当前授权分开核对。"""
+    from taic import trust
     from taic.trust import current_prompt_sha1
     from tcenv.taskcontract.pack import code_import_closure
 
@@ -225,8 +226,16 @@ def test_prompt_pack_and_trust_boundaries_are_unchanged():
     assert baseline["prompt_sha1"] == "e9d28ff61819a041610d763f5c1464ea860265be2d414f78c15a1f8aea1fdbcf"
     assert baseline["pack_closure_files"] == 79
     assert baseline["pack_closure_sha256"] == "5512395852ea7608a6075e2b6b45dca9bd85f112210af336cf6f8f77f5fd811f"
-    assert baseline["trust_toml_sha256"] == hashlib.sha256(
-        (unpack.ROOT / "targets/apple-m4-max/trust.toml").read_bytes()
-    ).hexdigest()
+    # The frozen package records the grant file as it was then.  Later human grants may
+    # legitimately change the live file, so pin the historical value instead of requiring
+    # today's registry to remain byte-identical to it.
+    assert baseline["trust_toml_sha256"] == "32b809f2806acb76d3070dd7eddd744f7d7fc2171ccc12ee9087afffc7490f65"
+    grants = trust.load_grants("apple-m4-max", unpack.ROOT / "targets")
+    assert grants
+    for grant in grants:
+        assert grant["target_id"] == "apple-m4-max"
+        assert grant["status"] in trust.STATUSES
+        assert grant["prompt_sha1"]
+        assert grant["scopes"] and set(grant["scopes"]) <= trust.SCOPES
     assert baseline["publication_allowed"] is False
     assert baseline["npu_simulated_only"] is True

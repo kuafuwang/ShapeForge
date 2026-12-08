@@ -16,9 +16,13 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from taic import dynamic_budget_audit, experience_scope, n1_metrics_audit, trust
 from taic.harness_scorecard import SCHEMA, render_summary, scorecard
 from taic.scorecard_inventory import inventory
+
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
 
 REPO = Path(__file__).resolve().parents[2]
 

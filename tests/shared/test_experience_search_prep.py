@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 from experiments.experience_catalog import (
     CONTEXT_RULE,
     DECISION_SIZE_ROWS,

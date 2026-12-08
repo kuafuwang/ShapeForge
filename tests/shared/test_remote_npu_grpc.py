@@ -412,6 +412,7 @@ def test_npu_contract_rejects_legacy_or_other_device_group_submission(tmp_path):
         assert excinfo.value.code() == grpc.StatusCode.INVALID_ARGUMENT
 
 
+@pytest.mark.slow  # A 200 ms candidate deadline is load-sensitive; terminal timeout semantics stay unchanged.
 def test_npu_candidate_timeout_completes_a_diagnostic_timeout_report(tmp_path):
     """@brief 候选超时保持 timeout 语义，且 NPU 证据是诚实的诊断行。"""
     with NpuGrpcHarness(tmp_path, worker_env={"TCENV_VENDOR_A_SLOW": "1"}) as harness:

@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 from experiments.search_yield_ab import (
     CONTROL_OVERRIDES,
     TREATMENT_OVERRIDES,
