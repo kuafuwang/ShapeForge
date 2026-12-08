@@ -102,7 +102,7 @@ ForgeKernel 值得借鉴的不是“再加一个更聪明的常驻 Agent”，�
 | profiler 证据 | `profile_best` 在结尾追赢家；`profile_poor` 在种子慢于基线时追 Instruments；`hw_feedback` 是静态硬件特征，默认关。这三项只服务已退役的 v1 路径；v2 搜索在 `taic/orchestrator.py` 启动时就抛 `RunStartError`（`a v2 search does not support hw_feedback or Instruments profiling yet`） | **部分已有**；Metal 没有 NCU 计数器，不能照搬“机制计数器门” |
 | 结构化决策记录 | `taic/plan_ledger.py` 已能把尝试分为 `validated_win / validated_tie / falsified / untested_impl_fail`，且明确“编译失败不算方向被证伪” | **有模块**。`format_ledger_for_planner` 只在 `task_ledger` 打开且不是 seedless 时写入 TASK；该开关默认关，brief 仍带 `history[-5:]`。不能把默认关闭的账本当成已经常驻的架构记忆 |
 | 平台期重开架构 | `patience` 只负责停止；`diversity_archive` 在配置/观察层存在，本次检索未发现它实际调度“换一颗特征不同的核”的分支 | **不能当现有能力**；若要试，应先做离线实验，不应直接加第二个常驻 Agent |
-| 经验 staging | `stage_guidance` 写入会话的 `experience.md` 先经 `filter_experience_for_prompt`：只留 `Confidence: verified`，`reported` / `stale` / `retired` 和裸 `[harness …]` bullet 不进提示。源文件不改 | **过滤已接入**。完整知识库、测量证书和跨 target 迁移仍不是现有能力；b413 那条裸 bullet 仍留在源文件里，过滤后不进提示 |
+| 经验 staging | `stage_guidance` 写入会话的 `experience.md` 先经 `filter_experience_for_prompt`：只留 `Confidence: verified`，`reported` / `stale` / `retired` 和裸 `[harness …]` bullet 不进提示。源文件不改 | **过滤已接入**。完整知识库、测量证书和跨 target 迁移仍不是现有能力；`b413`（一条开发者工具请求的内部编号）对应的裸 bullet 仍留在源文件里，过滤后不进提示 |
 | 知识配方/provenance | 经验条目已有观察、来源、本机实测、边界、反例，但没有统一的测量证书、scope、expiry、复用审计 | **方向一致，规模不够**；当前 12 条提案、0 条 `trusted_record`，不应先建知识库 |
 | 双 Agent 独立评审 | 当前是一轮一场新会话、first/second 两个委员会；没有常驻架构 Agent，也没有把“架构 Agent”当独立 reviewer | **不采纳“双 Agent 即独立评审”**；这会把架构建议和评审混成一个角色 |
 | 黑盒参考、源码隔离 | 现行任务规格是 `tasks/<op>/opspec.json` 与 `reference.py`，不是把 Triton 源码当成唯一规格；编码 Agent 需要这份语义规格，不能把规格藏掉 | **不适用**；黑盒二进制是 IP/反推场景，不是当前 lowering 场景 |
@@ -125,7 +125,7 @@ ForgeKernel 的“配对计时、噪声门、确认、roofline”在本仓库已
 - 同一批 fake session/预置报告上，只断言分类和提示文本：`falsified` 写明不要重复，`untested_impl_fail` 写明可重试。不调用模型。据此否决“比较下一场是否还会重复已被证伪的方向”：只渲染 fake TASK 测不到这个行为；
 - 不新增模型角色，不改评分、不碰 GPU，不把 ledger 当事实来源。
 
-这与 ForgeKernel 的“里程碑课程”只共享一个原则：**让下一轮看到上一轮真正确立了什麼**；不需要复制它的 NCU 反推或自进化。
+这与 ForgeKernel 的“里程碑课程”只共享一个原则：**让下一轮看到上一轮真正确立了什么**；不需要复制它的 NCU 反推或自进化。
 
 ### 4.3 经验过滤应借“测量认证”，不借“自进化”
 

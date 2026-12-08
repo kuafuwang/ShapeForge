@@ -20,6 +20,7 @@ flowchart TD
 | --- | --- |
 | Candidate | The submitted implementation. It chooses the algorithm, fusion, tiling, and launch geometry, plus the host program when the track uses a bundle. |
 | Harness | The programs that compile, check safety, score numeric error, time the run, and record evidence. They do not invent the candidate's schedule. |
+| Track | A candidate delivery, build, and execution route, such as `msl-single` or `msl-bundle`; it is not an evidence grade. |
 | Phase / epoch | A closed acceptance package: its verifier, manifest, and recorded result. When the contract, the policy, or that evidence must change, open a new package. The old one stays as recorded. |
 | Failure code | A typed name in [docs/失败码.md](docs/失败码.md), not a free-form log line. |
 | ABI | The application binary interface: buffer slots, names, dtypes, access rights, scalar arguments, and launch geometry. A candidate matches it; a candidate fix does not rewrite it. |

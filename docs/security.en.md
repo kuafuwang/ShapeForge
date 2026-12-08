@@ -12,6 +12,8 @@ Three things to take away:
 - Numbers it reports about itself are not a publication basis. A candidate must go back to the outer `tcenv` to be compiled, checked, correctness-tested, and timed again.
 - Feedback text and code patches are both treated as untrusted input. Convert, review, and apply are separate actions. A permanent P2 change still needs a person to confirm.
 
+`hmz` is the session launcher and fence used to start the `pi` coding agent. P1 and P2 are change routes, not evidence grades: P1 is the run-scoped overlay path (a governed suggestion inserted into a later `TASK.md`), while P2 is the repository-patch path that requires human confirmation before application.
+
 ## Four trust domains
 
 Writing a kernel, grading it, changing the repository, and producing a remote report are four separate territories. After a candidate and self-reported numbers leave domain 1, the next domain redoes compile, correctness, and timing.

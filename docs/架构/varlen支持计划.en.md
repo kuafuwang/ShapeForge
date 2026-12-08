@@ -4,6 +4,8 @@
 
 The three sections below are the summary table, vocabulary, and memory figures for a first-time reader. The status paragraph after them and sections 0–10 retain the construction record. Outdated wording that conflicts with current code is corrected explicitly; historical measurements are not rewritten.
 
+For current status, the summary table is enough. For the fixed/L1/L2 and Dyn-0/1 distinctions, continue with the vocabulary and memory figures. When changing a contract or execution path, go to the relevant part of §2–§6; for a particular V phase's implementation and acceptance record, use §8. The upstream audit in §1 is design background, not a prerequisite for reading the current contract.
+
 ## V0–V6 evolution and the current-status summary
 
 Variable-length sequences in this repository are split into three shape tiers, and then into two execution routes. The shape tier decides what length a buffer is allocated by. The execution route decides whether the grid shrinks with this call. The Host Program is the candidate's own C scheduler, used to write the work list from this call's real inputs.

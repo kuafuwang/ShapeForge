@@ -37,13 +37,15 @@ ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形�
 
 ## 现在到哪一步
 
+下面的 R/G/A/P 和 V 是实现工作包的代号，不是证据等级；各阶段范围见 [portfolio 实施计划](docs/架构/shape-portfolio实施计划.md)。
+
 | 范围 | 状态 |
 | --- | --- |
 | R0–R6 构建与证据身份 | 已完成 |
 | G0、A1–A6 题目合同（OpSpec）v2 迁移 | 已完成 |
 | 多个专门实现按形状选一个（shape portfolio）P0–P2 | 已完成 |
 | P3-A 性能两本账 | 已完成 |
-| 变长序列（varlen）V0–V6，以及固定长度 KDA | varlen 的 Metal 验收已完成。固定 KDA 的标准任务和复杂打包（bundle）已通过离线/CPU 检查与真实 Metal 机制验收；固定 KDA 的付费搜索还没跑 |
+| 变长序列（varlen）V0–V6，以及固定长度 KDA（Kimi Delta Attention） | varlen 的 Metal 验收已完成。固定 KDA 的标准任务和复杂打包（bundle）已通过离线/CPU 检查与真实 Metal 机制验收；固定 KDA 的付费搜索还没跑 |
 | P3-B 第二个分块矩阵乘（tiled GEMM） | 已完成。换一批没见过的输入再测一次（fresh confirmation）后，`fp16/small/benchmark` 的延迟比（latency ratio）是 0.836，`fp16/paper/benchmark` 是 1.004。两个数都在冻结的 1.10 门内 |
 | P3-C 事先圈定的一小批形状（有限域） | 已完成。两个有限域任务的完整证据、两本账、每个分片（shard）的设备与分派（dispatch）身份，以及当场结果和归档的对照（live vs archived），已经归档 |
 | 清微 NPU | 只有离线协议和数据模拟。清微真机还没接上，不能当成已完成（NPU-P0），这项仍阻断。文档不给真机正确性或性能结论 |
@@ -198,7 +200,7 @@ uv run pytest -q -n 0 <nodeid>
 uv run python -m taic.cli run softmax --budget 1.0
 ```
 
-写内核通过本机 `hmz` 启动器和 `pi`，见 `docs/架构/hmz.md`。凭据从环境变量或配置的凭据文件读取。凭据不进入仓库。
+写内核通过本机 `hmz` 会话启动器启动 `pi` 编程 agent，见 `docs/架构/hmz.md`。凭据从环境变量或配置的凭据文件读取。凭据不进入仓库。
 
 ### 不必做的事
 

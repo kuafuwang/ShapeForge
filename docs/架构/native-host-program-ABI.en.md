@@ -24,6 +24,8 @@ small fixture. It is not a speedup publication. The correctness gate of the V6 s
 
 > The pass counts and microseconds in this page are snapshots of that acceptance run, not a live test report or a general performance promise. For current task-pack closure and prompt identity, see [live_anchors.json](../../tests/support/live_anchors.json).
 
+Reading path: start with the terminology and “Architecture and the trust boundary” for the main picture. To write or review a Host Program, continue with the deliverables, ABI, calls, and evidence fields in §1–§8. To check only the completed scope and remaining work, go directly to §10; the acceptance counts and timings above are not required reading first.
+
 ## Terminology
 
 | Term | One-sentence meaning |

@@ -8,6 +8,8 @@ Date: 2026-10-27
 >
 > **One-sentence conclusion**: prefer "an existing DSL + a frozen contract + a minimal Typed Sketch + observable lowering + layered external acceptance," rather than first inventing a shorter language. What is most suitable to share across backends is mathematical intent and auditable artifacts. Tile, storage, synchronization, instructions, and performance conclusions must be reconfirmed by a target-specific layer.
 
+**Reading order**: if you only need the engineering tradeoffs, start with §1, §2.1–2.2, and §9. Section 3 uses one RMSNorm example to show how the abstractions land; §7–8 preserve the local checks and boundaries still awaiting verification. Paper names and numbers delimit the evidence; they are not a league table of benefits.
+
 ## A 60-second layer diagram and glossary
 
 ```mermaid
@@ -231,6 +233,8 @@ KDA's `hacking_example/` also shows why a final multiple cannot be used to infer
 
 ### 2.4 Token max: the bottleneck moves to the middle layer, but it is not necessarily a hand-written template compiler
 
+Here, **token max** means adding model tokens and search budget while keeping the contract and acceptance protocol unchanged. It is a way to spend more, not a quality metric.
+
 The premise needs a correction: **a DSL/IR is not important merely because it exists. It has net value only when it solves a measurable recurring failure.** Even if CUDA/MSL is generated directly, the vendor compiler, the runtime, and the verification harness still exist. The middle channel is not optional. What is optional is its representation, its implementation, and how trusted it is.
 
 ```mermaid
@@ -379,6 +383,8 @@ flowchart LR
 This template embodies the Wiki's construction principle: **the original claim, the code/product fact, our design inference, and the performance waiting to be verified are stored in separate books. Retrieval may reuse a mechanism. Promotion to a rule must have other evidence.**
 
 ## 3. An RMSNorm paper walkthrough (a teaching construction, not an existing API)
+
+The previous two sections asked what a representation should retain. This section uses one teaching RMSNorm example to turn those decisions into a checkable walkthrough. The formulas fix the example's semantics; they are not performance evidence.
 
 ### 3.1 The frozen contract
 

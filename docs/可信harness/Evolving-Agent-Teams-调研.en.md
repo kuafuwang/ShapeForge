@@ -42,7 +42,7 @@ What is most valuable in EAT is not "opening a few more Agents." It is splitting
 
 It is indeed closer than K-Search to "changing how work is done as the stage changes," but the code also shows: **the supervisor mainly generates the team configuration through prompts and Claude Code, and the deterministic part is responsible only for parsing, launching, timing, and bookkeeping.** The main experiment runs each setting only twice, and each cross-domain setting only once, so a curve cannot be treated as a stable effect size.
 
-The most useful hint for the current repository is: **first record and reuse verified decision evidence, and change the prompt/role when necessary, rather than first adding a resident multi-Agent system or an automatic knowledge base.** This points the same way as the currently unauthorized `plan-10`; it does not mean EAT should be transplanted directly.
+The most useful hint for the current repository is: **first record and reuse verified decision evidence, and change the prompt/role when necessary, rather than first adding a resident multi-Agent system or an automatic knowledge base.** This points the same way as the currently unauthorized `plan-10` (the research plan for decision ledgers and plateau replanning); it does not mean EAT should be transplanted directly.
 
 ## 1. Sources and download status
 
@@ -75,17 +75,17 @@ The supervisor is not a "strong model" that writes the kernel directly. It desig
 ### 2.2 A two-level closed loop
 
 ```text
-上一团队的输出、官方分数、成本、记录
+Previous team's output, official score, cost, and records
         ↓
-监督者 REFLECT：定位停滞原因
+Supervisor REFLECT: identify the causes of stagnation
         ↓
-监督者 EVOLVE：改角色 / 提示词 / 阶段 / 知识管理
+Supervisor EVOLVE: revise roles / prompts / stages / knowledge management
         ↓
-启动下一团队（可串行、并行）
+Launch the next team (serial or parallel)
         ↓
-团队写代码、跑编译/剖析/自测
+The team writes code and runs compilation / profiling / self-tests
         ↓
-宿主运行官方 eval，记录 SCORE 与成本
+The host runs the official eval and records SCORE and cost
         ↺
 ```
 

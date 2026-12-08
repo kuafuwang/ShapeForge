@@ -12,6 +12,8 @@ Any real site connection needs a separate authorization and a new registration o
 > Section 8's P0 is a fake-vendor source-only protocol loop, not NPU-P0. This page's P4 means “a second real vendor and multi-machine extension,”
 > not the completed offline-simulation P4 of shape-portfolio. See [shape-portfolio实施计划.md](shape-portfolio实施计划.md) for current overall status.
 
+Reading path: start with §0 for the division among the control plane, device execution plane, and blob data plane. For the offline-simulation evidence that actually landed, read §8 by phase. Sections 1–7 contain vendor research, the target model, and deployment design; §9–§11 cover what a real vendor connection must still prove and cannot promise. Do not read a design passage as a current device capability.
+
 ## 0. Core conclusion
 
 Multi-vendor adaptation is not wrapping each vendor's CLI, SDK, or shell in another RPC. It splits the channel by responsibility into three planes:

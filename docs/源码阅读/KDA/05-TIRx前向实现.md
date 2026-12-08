@@ -19,10 +19,13 @@
 - **packed persistent**：把多条打包序列切成 64-token 工作项，host 给每个 CTA 一张工作表；一个融合 kernel 完成前端计算和状态递推。若一条序列被切到相邻 CTA 上，就通过全局内存中的状态和 flag 交接。
 - **split-concurrent**：只处理 `cu_seqlens is None` 的定长单序列，以 32 token 为一块；`kda_front` 先算不依赖历史状态的数据，`kda_chain` 再做逐块状态递推。两个 kernel 可以并发，靠每个工作项的 flag 衔接。
 
+第一次读可先读第 1～4 节的公共入口，再按需要选读第 5～6 节的 packed 路线或第 7 节的 split 路线，最后看第 8 节的三类描述符；不必先逐行读完两个大型设备函数。
+
 ### 本文用到的白话词
 
 | 词 | 本文所指 |
 | --- | --- |
+| TIRx | 这份实现使用的 TVM Python DSL/编译路径：设备逻辑由 `txl.kernel` 描述，再交给 `tvm.compile` |
 | head / `H` | 注意力头；很多工作项都带一个 head 编号 |
 | chunk | 一小段 token。packed 路线是 64，split 路线是 32，二者不要混用 |
 | CTA | 一个协作线程块。这里的 CTA 通常不只算一个 chunk，而是循环处理分给自己的许多工作项 |
@@ -31,6 +34,7 @@
 | piece | 同一条 `(序列, head)` 递推链上、分给某一个 CTA 的连续一段。range cut 会把一条链切成多个 piece |
 | chain | 有两个语境：数学上是逐 chunk 更新状态的递推链；split 路线中的 `kda_chain` 则是专门做这件事的第二个 kernel |
 | SMEM | CTA 内共享内存；packed 的短工作表和两条路线的暂存 tile 都放在这里 |
+| TensorMap / TMA | TensorMap 描述张量形状、步长和搬运块；TMA 按它在全局内存与 SMEM 之间搬运数据 |
 | global memory | 设备全局内存，CTA 之间可以通过它交换工作表、scratch、状态和 flag |
 | TMEM | 代码通过 `tcgen05` 分配的矩阵/状态存储。本文只按代码中的读写角色描述，不展开外部硬件模型 |
 | flag | 全局内存里的 `int32` 标志。packed 用它连接相邻 CTA；split 用它表示某个 front item 的结果已经可消费 |

@@ -67,7 +67,7 @@ Design in the order below. Do not write Metal first.
 
 `formula` writes only mathematical facts: inputs, outputs, special values, in-place state, and workspace use. Do not write "which algorithm should be used" or "how fast it should be."
 
-For example, ReLU's boundaries include: non-positive values write `+0`, NaN propagation, dtype of the output, and contiguous layout. Tasks such as FlashAttention, KDA, or MoE must also state the mask, state, sequence boundaries, and final state.
+For example, ReLU's boundaries include: non-positive values write `+0`, NaN propagation, dtype of the output, and contiguous layout. Tasks such as FlashAttention, KDA (Kimi Delta Attention), or MoE (mixture of experts) must also state the mask, state, sequence boundaries, and final state.
 
 ### 2. symbols and attrs
 

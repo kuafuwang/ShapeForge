@@ -12,7 +12,7 @@
 
 ## 1. 问题：相关错误会形成“虚构共识”
 
-多智能体系统最终常把多条轨迹压缩成答案频次。
+多智能体系统（multi-agent system，MAS）最终常把多条轨迹压缩成答案频次。
 作者把 **confabulation consensus** 定义为：多个 Agent 因共享预训练、对齐偏好、提示锚点或交互而重复同一个貌似合理但错误的理由，最终形成错误多数（PDF p.1–2，§1–§2）。
 
 论文特别关注 **majority-failure / Minority-Correct（MinC）**：
@@ -81,7 +81,7 @@ ACPO 使用固定参考模型的 DPO 目标，`β` 控制相对参考模型的�
 ### 4.1 数据和基线
 
 任务为 GSM8K、MATH、AMC、MMLU；前三者报 Solve Rate，MMLU 报 Accuracy，使用官方划分（PDF p.5；p.14，附录 D.1）。
-单 Agent 参照为 Vanilla、CoT、Self-Consistency；MAS 为 LLM-Debate、DyLan、GPTSwarm、AgentPrune；AgentAuditor 只替换最终聚合阶段，上游候选生成保持一致，这是其最关键的公平比较约束（PDF p.5、p.14）。
+单 Agent 参照为 Vanilla、CoT、Self-Consistency；MAS 为 LLM-Debate、DyLan、GPTSwarm、AgentPrune；AgentAuditor 只替换最终聚合阶段，上游候选生成保持一致，这是其最关键的公平比较约束（PDF p.5、p.14）。下文的 MV 指 majority vote（多数票）。
 
 默认使用 **3 个 Agent、3 轮交互**；模型包括 Llama-3.1-8B、Llama-3.2-3B、Qwen2.5-7B、Qwen2.5-3B（PDF p.14）。
 生成使用 `top-p=0.95`、温度 `[0.7,1.0]`；Auditor 温度 `[0.0,0.3]`，单次裁决，不再做自投票（PDF p.14）。

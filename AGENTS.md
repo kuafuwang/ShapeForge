@@ -47,6 +47,8 @@ Read the default English entrypoint `README.md`, or `README.zh-CN.md` for Chines
 
 ## Current status
 
+Phase labels such as R0, G0, A1, P2, V0 and MT6 name work packages; they are not evidence grades. In the portfolio status below, P2 is a shape-portfolio phase. The security document also uses P2 for the separate human-confirmed repository-patch path.
+
 - **当前身份（2026-11-26 核对）**：`tests/support/live_anchors.json` 记着任务包闭包 **78 个文件** / `99acb3a63f4abceabd73ad80ef457f1a1eb7ed02e740dec95756b7497269a8c9`，以及 `prompt_sha1 = 25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364`（现场值用 `uv run python -c "from taic import trust; print(trust.current_prompt_sha1())"` 复核）。判断今天的状态请看 `tests/support/live_anchors.json`、`tests/support/golden/shared/acceptance-epochs/` 里最新的纪元文件，以及自己跑出来的结果。**按阶段记的历史账本已拆到 [docs/架构/阶段状态账本.md](docs/架构/阶段状态账本.md)**，那里的文件数、摘要、指纹与测试计数只对当时成立。
 - R0–R6, G0, A1–A6, P0–P2, P3 (P3-A/B/C) and P4 are complete. P4 is the offline Qingwei NPU protocol boundary; NPU-P0 stays blocked.
 - **今天仍然成立的**（2026-11-26 核对，以代码为准）：

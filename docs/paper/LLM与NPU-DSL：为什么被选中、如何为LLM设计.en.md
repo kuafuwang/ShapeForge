@@ -13,10 +13,14 @@
 - `[本地工程/文档]`: used to confirm engineering content, the shape of an interface, or open-source status. It does not mean this document ran it.
 - "A suggestion of this document," "a teaching example," and "a scoring threshold" are methodology or a classroom exercise. They are not passed off as a paper conclusion. Where something cannot be verified, the text says "unverified" or "not extrapolable."
 
-### Frequent abbreviations explained first
+### Frequent terms and abbreviations explained first
 
 | Notation | One-sentence meaning |
 | --- | --- |
+| DSL | Domain-specific language; here, a programming representation for a specific operator or hardware domain, not necessarily a short syntax |
+| IR | Intermediate representation; a structured form used between intent and device code for analysis, transformation, and checking |
+| kernel | A program that executes an operator or part of one on a device; here it is the candidate being generated, checked, and measured |
+| golden / golden reference | An independently owned reference implementation or result for numeric comparison, not the performance baseline |
 | LLM | Large language model; here it generates or modifies candidates and does not own final acceptance |
 | NPU / GPU | Neural processing unit / graphics processing unit; legality and performance conclusions do not transfer directly between devices |
 | RMSNorm | Root-mean-square normalization, the mathematical operator used as the running example; its teaching parameters are not a real chip contract |
@@ -417,6 +421,8 @@ CANNBot-CAKE is an example of the later kind, "dynamic routing from historical e
 
 Every row of the table below is **the original paper's wording**. The task sets, models, and metrics differ. They cannot be ranked against each other.
 
+For a first reading, `Comp@1` / `Pass@1` below are one-candidate compile / functional-correctness metrics; more generally, `pass@k` means at least one of k candidates meets the stated metric, so k is part of the budget. SFT means supervised fine-tuning; RAG means retrieval-augmented generation.
+
 | Evidence | What was observed | The direct meaning for design |
 | --- | --- | --- |
 | **AscendKernelGen**: among about 4,000 AscendC failures, API/overload 51.9%, dtype/conversion 19.8%, scope/lifetime 16.4%, and syntax/structure plus macros/preprocessing and the like total 3.7%. Qwen3-8B zero-shot compiles 1.39% on L2/L3, and functional correctness after compile is 0% (NPUKernelBench, 158 operators) | Code that "looks like C++" does not fill in platform API, type, and object knowledge | Prefer to provide signatures, types, scopes, and compilable examples, rather than training only syntax ([本地 PDF](2601.07160_ascendkernelgen-a-systematic-study-of-llm-based-kernel-generation.pdf) Table 1, Figure 7) |
@@ -702,6 +708,8 @@ The real permission boundary has to be implemented by the filesystem, the proces
 
 ## 8. Key cases: read the design mechanism, the evidence, and the boundary together
 
+These cases are not a leaderboard. Read each one as **mechanism → original evidence → boundary**, and use the numeric tables to check the scope of a claim rather than to rank different systems.
+
 ### 8.0 Separate four similar names first
 
 | Name | What it is | Target and main materials | What it must not be written as |
@@ -858,7 +866,7 @@ Before reading any speedup number, ask four things: **who the denominator is, wh
 | --- | --- | --- | --- |
 | **① Change the representation**: insert a DSL/IR | AscendCraft: 52 kernels, Comp@1 98.1%, Pass@1 90.4%. Cake IR: small-sample clean-start directional evidence | Too many decisions in one generation, a performance commitment that cannot be inspected, a diagnosis that is hard to locate | Lowering, static analysis, and tests have to be built. AscendCraft excludes MatMul/Conv. Cake has only 3 runs per group |
 | **② Give context**: the current API, hard constraints, category examples | JAXBench: the search algorithm unchanged, per-sample correctness 5.8%→37.3%. AgenticCANN's LayerNorm knowledge ladder 0%→40%→60%→80%→90% | Not knowing platform facts, target constraints, and common structure | A wrong version is harmful. A document does not automatically provide an optimization judgment. 90% is one LayerNorm trajectory, not the overall rate of 54 tasks |
-| **③ Train the model**: domain SFT/RL | AscendKernelGen: SFT+RL on L2, Pass@10 CR/ER is 95.49%/64.28%. The overall mean speedup is 0.87× | After the tools and the knowledge are in place, a domain generation-capability gap remains | Data, training, and compute are required. The pass@k budget cannot be omitted. Same-source train/eval and the held-out question have to be reviewed separately |
+| **③ Train the model**: domain SFT/RL | AscendKernelGen: SFT+RL on L2, Pass@10 compile rate / execution rate (CR/ER) is 95.49%/64.28%. The overall mean speedup is 0.87× | After the tools and the knowledge are in place, a domain generation-capability gap remains | Data, training, and compute are required. The pass@k budget cannot be omitted. Same-source train/eval and the held-out question have to be reviewed separately |
 | **④ Mine experience**: form a retrievable transform from measurements | AscendOptimizer: 101 operators, each time an independent same budget of 230 evaluations. Stage I 1.16×, without experience 1.09×, the full system 1.21× | It can already be written correctly, but it does not know which optimization to apply to the bottleneck | Experience has an applicable domain and a version. That paper is transductive autotuning. It is not a proof of zero-shot generalization |
 
 The sources, in order, are [AscendCraft](2601.22760_ascendcraft-automatic-ascend-npu-kernel-generation-via-dsl-guided.pdf), [CAKE](../可信harness/papers/2608.12629_cake-compiler-agent-codesign.pdf), [JAXBench](https://arxiv.org/abs/2607.20466), [AgenticCANN](2607.26661_agenticcann-automated-ascend-c-operator-generation-via-knowledge-augment.pdf), [AscendKernelGen](2601.07160_ascendkernelgen-a-systematic-study-of-llm-based-kernel-generation.pdf), and [AscendOptimizer](../可信harness/papers/2603.23566_ascendoptimizer.pdf). The task sets and the metrics of the rows differ. **They cannot be compared sideways.**

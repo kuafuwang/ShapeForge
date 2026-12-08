@@ -18,6 +18,8 @@
 **命名边界**：本文对象是 **ForgeKernel**，不是名称相近的 **Kernel Forge**；本地原文没有把二者标识为同一系统，本文不建立这种关联。
 图 4 中的 “CAKE” 指 Ye 等人的 [Compiler–Agent Co-Design CAKE](36-2608.12629-CAKE-Compiler-Agent-CoDesign.md)，其 sealed recurrent-KDA kernel 是一个比较对象；不是 [CANNBot-CAKE](48-2610.31034-CANNBot-CAKE.md)。
 
+阅读时先把 **sealed reference** 理解为“代理只能运行、测量，不能阅读其源码的参考实现”，把 **milestone** 理解为“带正确性、性能和机制证据的阶段验收点”。全文沿“观察参考 → 决定架构 → 逐里程碑实现 → 提炼知识 → 提升参考”展开；架构层与战术调参层的区别是后文所有循环的基础。
+
 ## 1. 问题：通用 Agent 的平台期为什么可能由自己造成
 
 作者先测不加专用机制的 `/goal` baseline：Claude Fable 5.1 使用未修改 Claude Code CLI 的默认 `/goal` mode，每核最多 24 小时，固定给 operator signature、input shape 和一张 H100（PDF pp. 2–3，§2）。
@@ -49,7 +51,7 @@
 Reference 可以是 expert library、另一个生成系统的 kernel 或 ForgeKernel 自己的输出；关键是 GPU job 能解封并测量它，而不是谁写了它。
 Deterministic driver 在 prompt 外执行 no-code boundary，reference 只作为 payload 交给 GPU job；workspace isolation、milestone validation 和 knowledge-base lint 也独立执行该规则（PDF pp. 4、14，§3.1、Appendix C）。
 
-Arch agent 从 NCU 得到 launch structure、occupancy、pipeline utilization 和 stall decomposition，推断 kernel count、warp roles、pipeline depth 和受限资源；serial latency-bound kernel 另做 timeline probe，仪器不能回答的部分保留为 open question（PDF p. 4，§3.2）。
+Arch agent 从 NVIDIA Nsight Compute（NCU）性能分析器得到 launch structure、occupancy、pipeline utilization 和 stall decomposition，推断 kernel count、warp roles、pipeline depth 和受限资源；serial latency-bound kernel 另做 timeline probe，仪器不能回答的部分保留为 open question（PDF p. 4，§3.2）。
 Appendix A 给出对应签名：per-warp registers/occupancy、TMA/L2 byte flow、barrier stalls、launch/grid/block structure；这些是推断依据，不是无歧义地恢复原始源码。
 
 ## 3. 里程碑、决策 DAG 与嵌套循环

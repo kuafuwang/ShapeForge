@@ -26,6 +26,7 @@ Read “current facts” at the front first, then treat the body as a preview of
 | `available` | A registry state that a new run can select, backed by evidence for the corresponding capabilities |
 | `interface_only` | Interface or source-level capability only; a new run cannot select it as a dispatchable Track |
 | MT3 | The Graph phase code in the multi-DSL plan. It is not a third DSL and has not started |
+| `r15` | The ID of the MT6 three-Track exploration evidence snapshot, recorded under `track-explore-r15/`; it is not a production search |
 | exploration winner | The summary winner across independent Track explorations. It is not a published speed after fresh confirmation |
 
 > Snapshot note: current Track states were checked against `backends/metal/tracks.json` on 2026-11-26. Later Graph/JIT ideas in the body remain plan previews. No record with `publication_allowed=false` may be rewritten as published.
@@ -294,6 +295,8 @@ DSL Y：自己的 frontend 与调度方式
 ```
 
 A Track may provide a general build and execution adapter, but it does not decide LPT, range-cut, chunk, tile, or handoff for the candidate.
+
+> Reading note: on a first pass, you can continue with sections 5–7 and return to sections 4.3–4.4 later. Those two sections are detailed acceptance snapshots for isolation and TileLang; read them when checking the evidence.
 
 ### 4.3 Embedded host code is not freedom obtained for free
 

@@ -5,7 +5,9 @@
 
 ## 1. 先建立一张正确的全局印象
 
-这套 CuTe 实现不是一个“一次 launch 只算一个序列、一个 head”的小内核。下文把 CTA 理解为一个常驻线程块，MMA 理解为矩阵乘加；TMA/TMEM 的具体用途放到内存部分展开。其结构是：
+这套 CuTe 实现不是一个“一次 launch 只算一个序列、一个 head”的小内核。**CuTe DSL** 是 NVIDIA 用来描述 CUDA 内核的 Python 领域语言；这里的“持久”指固定一批 CTA 循环处理多个工作片段，而不是每个片段都重新启动一次内核。
+
+几个硬件词先按职责理解：**CTA** 是 GPU 协作线程块，**MMA** 是矩阵乘加；**TMA** 按描述符在全局内存与共享内存之间搬运数据，**SMEM** 是 CTA 内共享内存，**TMEM** 则存放本文的矩阵操作数和递推状态。后文只按源码中的这些角色展开。其结构是：
 
 - 以 **32 个 token 为一个 chunk**，以 `(sequence, head)` 为一条递推链 `chain`；必要时再把一条链切成多个 `piece`。`kda-cake-cute/impl/pkdw.py:307` `kda-cake-cute/impl/pkdw.py:308` `kda-cake-cute/impl/pkdw.py:838`
 - host 端把 piece 分给一组持久 CTA。每个 CTA 顺序处理自己的 piece 列表，但不同 CTA 可以通过中间状态缓冲区交接同一条链。`kda-cake-cute/impl/pkdw.py:439` `kda-cake-cute/impl/pkdw.py:441`
@@ -17,7 +19,7 @@
 1. **当前公开入口实际使用的精确调度**主要在 `forward.py` 的 `_piece_schedule` 和 `_exact_inline_schedule`。
 2. `planner.py` 的 `plan_pieces` 用于内部可选的 `allow_approximate_split=True` 路径；它用一小段暖启动重算代替真实的跨 CTA 状态交接。`kda-cake-cute/impl/forward.py:936` `kda-cake-cute/impl/forward.py:967`
 
-这条区别是读懂全文件的关键。
+这条区别是读懂全文件的关键。第一次读建议先看第 2 节公开入口，再看第 3 节精确调度和第 5、6 节设备数据流；第 4 节介绍公开入口默认关闭的近似 planner，可以后读，不必从文件顶部顺着所有优化分支线性读下去。
 
 ## 2. 公开 API 到 kernel launch 的完整调用链
 

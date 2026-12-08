@@ -52,13 +52,15 @@ The harness owns the task contract, ABI, safety, measurement boundary and eviden
 
 ## Current status
 
+The R/G/A/P and V labels below name implementation work packages, not evidence grades; their scope is in the [portfolio plan](docs/架构/shape-portfolio实施计划.md).
+
 | Area | Status |
 | --- | --- |
 | R0–R6 evidence and build identity | Complete |
 | G0 and A1–A6 OpSpec v2 migration | Complete |
 | Shape portfolio P0–P2 | Complete |
 | P3-A performance accounting | Complete |
-| Varlen V0–V6 and fixed KDA delivery | Varlen Metal acceptance complete; fixed KDA standard task and complex bundle pass offline/CPU and real-Metal mechanism checks; no paid-search or speedup publication |
+| Varlen V0–V6 and fixed KDA (Kimi Delta Attention) delivery | Varlen Metal acceptance complete; fixed KDA standard task and complex bundle pass offline/CPU and real-Metal mechanism checks; no paid-search or speedup publication |
 | P3-B second tiled GEMM task | Complete: fresh `fp16/small/benchmark` latency ratio 0.836 and `fp16/paper/benchmark` 1.004, both inside the frozen 1.10 gate |
 | P3-C finite-domain performance evidence | Complete: both finite-domain tasks archived with the two accounts, per-shard device/dispatch identity and a live-versus-archived check |
 | Qingwei NPU | Offline simulation only; NPU-P0 remains blocked |
@@ -219,7 +221,7 @@ Test layout, markers and evidence rules are in `tests/README.md`.
 uv run python -m taic.cli run softmax --budget 1.0
 ```
 
-Kernel writing goes through the local `hmz` launcher and `pi`; see `docs/架构/hmz.md`. Credentials are read from the environment or the configured credential file and are never committed.
+Kernel writing goes through the local `hmz` session launcher, which starts the `pi` coding agent; see `docs/架构/hmz.md`. Credentials are read from the environment or the configured credential file and are never committed.
 
 ## Evidence and performance claims
 

@@ -115,6 +115,8 @@ flowchart LR
     D --> E["映射有变则更新本文档"]
 ```
 
+下面几节是专项参考，不属于技能的基本配置流程。新读者可以先进入上文对应的工作包，只在任务涉及这些主题时回来查。
+
 ## 中间结果
 
 跨 stage 复用一块设备缓冲时，读 [中间结果复用与Scratch Workspace.md](架构/中间结果复用与Scratch Workspace.md)。那里写字段、每轮重算、身份链，以及 conv2d 的实测。写核会话现在通过 `system_prompt_v2`、`backends/metal/skills/msl_reference.md` 和 `taic/flows/kernel_once/skills/taic-tools/SKILL.md` 获得同一份生命周期指导；摘要代次见 [ScratchSpec 提示面 epoch](架构/scratch-prompt-epoch.md)。`experience.md` 没有为这条另加规则。

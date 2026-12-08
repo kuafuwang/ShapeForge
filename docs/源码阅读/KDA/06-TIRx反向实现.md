@@ -17,6 +17,12 @@
 
 入口和输出契约见 `kda-tirx-bwd/kda_backward_packed.py:12361-12400`、`kda-tirx-bwd/kda_backward_packed.py:12602-12604`；README 对同一契约的概述见 `kda-tirx-bwd/README.md:9-35`。
 
+第一次读建议按“第 1 节接口 → 第 2 节路由 → 第 3 节数据流 → 第 4 节数值保护”前进，最后再看第 5～7 节的资源、测试和源码地图。几个词先按职责理解：
+
+- **FLA** 是这里用于准备前向保存量并提供正确性参考的外部库。
+- **native** 是默认先执行的设备内核；**extended** 是带额外数值稳定处理的完整备选内核，不是 Python 包装器。
+- **scratch** 是反向计算过程中使用的临时缓冲区。
+
 ---
 
 ## 1. `setup(data, B, T, H) -> launch` 到底接收什么

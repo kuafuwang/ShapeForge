@@ -40,6 +40,8 @@ flowchart LR
 
 | 术语 | 本文中的意思 |
 | --- | --- |
+| PTX | NVIDIA GPU 的中间汇编文本。这条路线保留生成的 `.ptx`，再用 `ptxas` 编成设备二进制；它不是 Python 调度代码。 |
+| C++ shim / TVM FFI | shim 是夹在 Python 与设备内核之间的 C++ 适配层；TVM FFI 是这里使用的跨语言调用接口。二者负责参数检查、描述符准备和 launch，不负责推导调度计划。 |
 | chain / 递推链 | 一个序列中的一个 head 从初态到末态的完整递推；它是调度的基本工作对象。 |
 | piece / 工作片段 | chain 不拆时，一个 chain 就是一个 piece；拆分后，一个 chain 对应多个 piece。每片最终写成 `piece_table` 的 8 个 int32。 |
 | work item | 本文与 piece 同义。Python 中没有名为 `WorkItem` 的类，实际就是表示一片工作的 list/tuple。 |

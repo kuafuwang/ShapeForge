@@ -155,7 +155,7 @@ The single-session output-token budget is converted into `turn_output_tokens` fr
 
 This repository's skill is `taic/flows/kernel_once/skills/taic-tools/SKILL.md`. It makes the agent read `msl_reference.md` and run `--quick` and `--timed` by the commands in `TASK.md`. Timing uses the GPU lock on the machine. The main turn has an output-token cap and a duration cap. When the cap is reached, the same session writes NOTES once more and writes the kernel into the submission file in `TASK.md`. `kernel.metal` is the seed. The outer layer does not read it.
 
-KDA teaching Nsight is the same path. `skills/ncu-report-skill/SKILL.md` says measure first, then match the symptom, then write a plan, and it gives `ncu` commands that can be copied. `flame_chase` itself does not run a profile. The agent executes the commands in the skill from the terminal.
+“KDA teaching Nsight” only illustrates the same skill-delivery path: KDA here is the upstream Kernel Design Agents example, not `tasks/kda`. Nsight/`ncu` are NVIDIA profiling tools and commands, not timing or grading steps in the current Apple Metal search. `skills/ncu-report-skill/SKILL.md` says measure first, then match the symptom, then write a plan, and it gives `ncu` commands that can be copied. `flame_chase` itself does not run a profile. The agent executes the commands in the skill from the terminal.
 
 ## What this project uses, and what it does not
 

@@ -2,6 +2,8 @@
 
 # Fixed-length KDA standard task and a complex msl-bundle example
 
+This page is for readers who want to understand the fixed-length KDA example. Start with “Terminology” and “How the three-stage bundle executes,” then continue to the standard task, candidate files, and acceptance boundary. For just the conclusion, jump to “Current conclusion” and the final two sections. For current project status see [AGENTS.md](../../AGENTS.md).
+
 ## Terminology
 
 **KDA** in this page means **Kimi Delta Attention**, the operator in the task formula. It does not mean the upstream Kernel Design Agents search process. This example concerns only candidate splitting and state recurrence for a fixed-length sequence.
@@ -9,6 +11,7 @@
 | Term | Meaning in this page |
 | --- | --- |
 | `piece` | One contiguous token segment split from length `N` by the planner; at most 3 pieces |
+| native64 Host Program | The candidate-owned native 64-bit C99 host-side program. In this example it only splits static `N`; it is not a harness scheduler |
 | `stage` | One separately encoded Metal kernel dispatched in order. This example always launches 3, but a stage whose piece is absent returns immediately |
 | `work_items` | The `[begin, count]` work table written by the candidate into OpSpec workspace, not a global scheduler table in the harness |
 | `handoff_states` | The fp32 recurrent state passed across piece boundaries. It is task-declared OpSpec workspace, **not candidate scratch** |
@@ -17,7 +20,7 @@
 
 ## How the three-stage bundle executes
 
-This example is the candidate's own three-stage pipeline. It is not a KDA scheduler inside the harness. The Host splits only from the static `N`. The device recurses from the split result. The figure below describes the data flow in the source. It is not one GPU trace. The same planner and device bytes later ran correctness and fresh timing on real Metal; see [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md). A paid search has still not been run.
+This example is the candidate's own three-stage pipeline. It is not a KDA scheduler inside the harness. The Host splits only from the static `N`. The device recurses from the split result. The figure below describes the data flow in the source. It is not one GPU trace. The same planner and device bytes later ran correctness and fresh timing on real Metal (an independent rebuild and remeasurement with a fresh seed); see [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md). A paid search has still not been run.
 
 `kda_fixed_planner.c` takes `pieces = min(3, N)`, then splits evenly: `base = N / pieces`, and the remainder `N % pieces` is given to the earlier pieces, one extra each. It publishes only `work_items` (one `[begin, count]` per piece) and `item_counts[0] = pieces`. `handoff_states` is written by the device. The Host does not write it.
 

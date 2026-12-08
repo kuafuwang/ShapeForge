@@ -115,6 +115,8 @@ flowchart LR
     D --> E["Update this page if the mapping changed"]
 ```
 
+The sections below are specialized reference notes, not part of basic skill setup. New readers can follow the relevant work packet above and return only when their task touches these topics.
+
 ## Intermediate results
 
 When one device buffer is reused across stages, read [中间结果复用与Scratch Workspace.md](架构/中间结果复用与Scratch Workspace.md). It writes the fields, the per-round recompute, the identity chain, and the conv2d measurements. A kernel-writing session now gets the same lifecycle guidance through `system_prompt_v2`, `backends/metal/skills/msl_reference.md`, and `taic/flows/kernel_once/skills/taic-tools/SKILL.md`. The summary generation is in [ScratchSpec prompt-surface epoch](架构/scratch-prompt-epoch.md). `experience.md` did not add a separate rule for this.
