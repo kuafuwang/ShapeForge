@@ -10,6 +10,7 @@ request keeps the same id for the remote service's idempotency record.
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -24,11 +25,13 @@ from tcenv.remote.contracts import (
     NPU_BUNDLE_TIMING_EVIDENCE_SCHEMA_ID,
     NPU_EVIDENCE_CONTRACT_IDS,
     NPU_TIMING_EVIDENCE_SCHEMA_ID,
+    RESULT_SIGNATURE_ALGORITHM,
     ContractError,
     candidate_digest_document,
     device_group_document,
     dialect_for,
     npu_evidence_document,
+    validate_blob,
     npu_report_timing_check,
     receipt_document,
 )
@@ -325,6 +328,7 @@ class EvaluationOutbox:
         api_contract_id: str = "",
         evidence_contract_id: str = "",
         external_trusted_key_ids: frozenset[str] | None = None,
+        external_keyring: Any | None = None,
     ) -> None:
         if signature_key is not None and (not isinstance(signature_key, bytes) or not signature_key):
             raise ValueError("signature_key must be non-empty bytes or None")
@@ -340,6 +344,11 @@ class EvaluationOutbox:
         self.evidence_contract_id = evidence_contract_id
         if external_trusted_key_ids is not None and not isinstance(external_trusted_key_ids, frozenset):
             raise ValueError("external_trusted_key_ids must be a frozenset or None")
+        if external_keyring is not None and not callable(getattr(external_keyring, "verify", None)):
+            raise ValueError("external_keyring must expose verify()")
+        self.external_keyring = external_keyring
+        if external_trusted_key_ids is None and external_keyring is not None:
+            external_trusted_key_ids = frozenset(external_keyring.key_ids)
         self.external_trusted_key_ids = external_trusted_key_ids
         npu_ids = (
             self.api_contract_id in NPU_API_CONTRACT_IDS
@@ -594,6 +603,114 @@ class EvaluationOutbox:
             raise EvaluationUnavailable("receipt_mismatch", "outbox NPU receipt CandidateDigest does not match")
         return wire
 
+    @staticmethod
+    def _result_json_bytes(document: Any) -> bytes:
+        """Reproduce the canonical JSON bytes used by the durable evaluator."""
+        return json.dumps(
+            document, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+
+    def _verify_external_authentication(self, result: EvaluationResult) -> None:
+        """Reauthenticate a retained gRPC result and its host projection.
+
+        A key id is only a lookup key, never proof that retained bytes are intact.  The original
+        signed document binds report/evidence descriptors, provenance and receipt; the current
+        report/evidence and every projected field must still match that document on every replay.
+        """
+        if self.external_keyring is None:
+            raise EvaluationUnavailable(
+                "signature_unverified", "outbox external result authentication has no verifier keyring",
+            )
+        authentication = result.external_authentication
+        if (
+            not isinstance(authentication, dict)
+            or set(authentication) != {"schema_version", "document", "signature"}
+            or authentication.get("schema_version") != 1
+        ):
+            raise EvaluationUnavailable("signature_invalid", "outbox external authentication is malformed")
+        document = authentication["document"]
+        signature = authentication["signature"]
+        if not isinstance(document, dict) or not isinstance(signature, dict) or set(signature) != {
+            "algorithm", "key_id", "signature",
+        }:
+            raise EvaluationUnavailable("signature_invalid", "outbox external authentication is malformed")
+        if signature["algorithm"] != RESULT_SIGNATURE_ALGORITHM:
+            raise EvaluationUnavailable("signature_invalid", "outbox external signature algorithm is unsupported")
+        provenance = document.get("provenance")
+        site_id = provenance.get("site_id") if isinstance(provenance, dict) else None
+        try:
+            self.external_keyring.verify(
+                site_id=site_id,
+                key_id=signature["key_id"],
+                document=document,
+                signature=signature["signature"],
+                dialect=self.dialect,
+            )
+            report = result.report.to_json() if hasattr(result.report, "to_json") else result.report
+            validate_blob(document["report"], self._result_json_bytes(report), allow_empty=False)
+            evidence_descriptor = document.get("evidence")
+            if evidence_descriptor is None:
+                if result.evidence is not None:
+                    raise EvaluationUnavailable(
+                        "evidence_mismatch", "retained evidence was not present in the signed result",
+                    )
+            else:
+                if result.evidence is None:
+                    raise EvaluationUnavailable("evidence_mismatch", "retained result lost its signed evidence")
+                validate_blob(
+                    evidence_descriptor, self._result_json_bytes(result.evidence), allow_empty=True,
+                )
+        except EvaluationUnavailable:
+            raise
+        except (ContractError, KeyError, TypeError, ValueError) as exc:
+            raise EvaluationUnavailable(
+                "signature_mismatch", f"retained result does not match its external signature: {exc}",
+            ) from exc
+
+        current_provenance = result.provenance
+        for external_name, legacy_name in (
+            ("evaluator_epoch", "epoch"),
+            ("site_id", "site_id"),
+            ("device_id", "device_id"),
+            ("backend", "backend"),
+            ("backend_version", "backend_version"),
+            ("target_id", "target_id"),
+            ("worker_build", "worker_build"),
+            ("task_pack_digest", "task_pack_digest"),
+            ("calibration_digest", "calibration_digest"),
+            ("protocol_version", "protocol_version"),
+            ("measurement_kind", "measurement_kind"),
+            ("publication_allowed", "publication_allowed"),
+        ):
+            if provenance.get(external_name) != getattr(current_provenance, legacy_name):
+                raise EvaluationUnavailable(
+                    "provenance_mismatch", f"retained provenance {legacy_name} differs from the signed result",
+                )
+        if self.npu_contract and current_provenance.request_digest != provenance.get("request_digest"):
+            raise EvaluationUnavailable(
+                "provenance_mismatch", "retained request digest differs from the signed result",
+            )
+
+        signed_receipt = document["receipt"]
+        current_receipt = result.receipt if isinstance(result.receipt, dict) else {}
+        for name, value in signed_receipt.items():
+            # The legacy host envelope historically replaces the wire request digest with the
+            # host request digest.  That projected value is checked against the request/row by
+            # validate_receipt(); every other signed receipt field remains directly comparable.
+            if name == "request_digest" and not self.npu_contract:
+                continue
+            if current_receipt.get(name) != value:
+                raise EvaluationUnavailable(
+                    "receipt_mismatch", f"retained receipt {name} differs from the signed result",
+                )
+        if (
+            current_receipt.get("signature_key_id") != signature["key_id"]
+            or current_receipt.get("signature_algorithm") != signature["algorithm"]
+        ):
+            raise EvaluationUnavailable(
+                "receipt_mismatch", "retained receipt signature identity differs from the signed result",
+            )
+
     def _validate_result(self, request: EvaluationRequest, result: EvaluationResult) -> None:
         receipt_id = validate_receipt(result, request)
         if self.npu_contract:
@@ -653,6 +770,20 @@ class EvaluationOutbox:
                 raise EvaluationUnavailable("signature_mismatch", "outbox result signature does not verify")
         elif result.signature:
             raise EvaluationUnavailable("signature_unverified", "outbox result has an unverifiable signature")
+        if result.external_authentication is not None and (
+            self.external_keyring is not None or self.signature_key is None
+        ):
+            # A configured host HMAC is already sufficient authentication for
+            # callers that do not retain the external keyring (notably NPU).
+            # Without a host HMAC, the external signature is mandatory instead.
+            self._verify_external_authentication(result)
+        elif self.signature_key is None and (
+            self.external_keyring is not None or self.external_trusted_key_ids is not None
+        ):
+            raise EvaluationUnavailable(
+                "signature_missing",
+                "outbox remote result has neither a host signature nor retained external authentication",
+            )
         previous = self._receipts.get(receipt_id)
         if previous is not None and previous != request.request_digest:
             raise EvaluationUnavailable("receipt_replay", "receipt id was already used for a different request digest")

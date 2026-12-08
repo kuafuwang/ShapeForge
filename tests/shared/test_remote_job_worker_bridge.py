@@ -835,7 +835,13 @@ def test_production_v2_worker_uses_the_v2_evaluator_and_explicit_cache_boundary(
             return SimpleNamespace(report={"status": "ok", "task": request.task})
 
     monkeypatch.setattr("taic.v2_evaluation.V2LocalEvaluator", FakeV2)
-    request = replace(_production_request(cache_policy="disabled"), target_id="apple-m4-max")
+    from taic.task_binding import bind_task
+
+    fingerprint = bind_task("relu", "fp16", "small", target_id="apple-m4-max").contract_fingerprint
+    request = replace(
+        _production_request(cache_policy="disabled"), target_id="apple-m4-max",
+        task_fingerprint=fingerprint,
+    )
     result = ProductionBackend().evaluate(request)
     assert result["report"]["status"] == "ok"
     assert seen and seen[0].is_v2
@@ -869,9 +875,13 @@ def test_production_v2_worker_binds_the_versioned_envelope_track(monkeypatch):
             return SimpleNamespace(report={"status": "ok", "task": request.task})
 
     monkeypatch.setattr("taic.v2_evaluation.V2LocalEvaluator", FakeV2)
+    from taic.task_binding import bind_task
+
+    fingerprint = bind_task("relu", "fp16", "small", target_id="apple-m4-max").contract_fingerprint
     request = replace(
         _production_request(cache_policy="disabled"), target_id="apple-m4-max",
         source=encode_envelope(candidate), candidate_sha256=candidate.candidate_sha256,
+        task_fingerprint=fingerprint,
     )
     result = ProductionBackend().evaluate(request)
     assert result["report"]["status"] == "ok"
@@ -882,6 +892,21 @@ def test_production_v2_worker_binds_the_versioned_envelope_track(monkeypatch):
         ProductionBackend().evaluate(replace(
             request, source=encode_envelope(unversioned), candidate_sha256=unversioned.candidate_sha256,
         ))
+
+
+def test_production_worker_refuses_a_task_contract_fingerprint_mismatch(monkeypatch):
+    """A different worker image must fail before its evaluator can produce a result."""
+    from dataclasses import replace
+
+    from tcenv.remote.production import ProductionBackend
+
+    def evaluator_must_not_start(_binding):
+        raise AssertionError("evaluator started with a mismatched TaskContract")
+
+    monkeypatch.setattr("taic.v2_evaluation.V2LocalEvaluator", evaluator_must_not_start)
+    request = replace(_production_request(cache_policy="disabled"), target_id="apple-m4-max")
+    with pytest.raises(ProtocolError, match="fingerprint.*worker.*TaskContract"):
+        ProductionBackend().evaluate(request)
 
 
 def test_production_validate_is_rejected_instead_of_silently_becoming_quick():

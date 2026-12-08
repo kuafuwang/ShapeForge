@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import time
 from pathlib import Path
@@ -181,6 +182,55 @@ def test_grpc_round_trip_binds_attempt_receipt_and_signature(harness):
     assert verify_result_signature(result, LEGACY_KEY)
     # The external epoch is the measurement identity the host must allowlist.
     assert result.provenance.protocol_version == "3"
+
+
+def test_default_outbox_replay_reauthenticates_the_retained_external_result(tmp_path):
+    """Without a legacy host key, report bytes still need the original external HMAC."""
+    from taic.evaluation_outbox import EvaluationOutbox
+    from tcenv.evaluation import EvaluationUnavailable
+
+    with Harness(tmp_path, legacy_signature_key=None) as harness:
+        request = _legacy_request(request_id="grpc-outbox-reauthentication")
+        result = harness.factory.formal(request)
+        assert result.signature == ""
+        assert result.external_authentication is not None
+        metadata = harness.factory.execution_metadata()
+        run_dir = tmp_path / "run"
+
+        def open_outbox() -> EvaluationOutbox:
+            return EvaluationOutbox(
+                run_dir,
+                transport=metadata["transport"],
+                api_contract_id=metadata["api_contract_id"],
+                evidence_contract_id=metadata["evidence_contract_id"],
+                external_keyring=harness.factory.keyring,
+            )
+
+        outbox = open_outbox()
+        assert outbox.begin(request) is None
+        outbox.complete(request, result)
+        assert open_outbox().begin(request) is not None
+
+        result_path = EvaluationOutbox.result_path(run_dir, request.request_id)
+        original = json.loads(result_path.read_text(encoding="utf-8"))
+        tampered = json.loads(json.dumps(original))
+        tampered["report"]["speedup"] = 9.99
+        result_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with pytest.raises(EvaluationUnavailable, match="signature|retained result"):
+            open_outbox().begin(request)
+
+        missing_key = json.loads(json.dumps(original))
+        del missing_key["receipt"]["signature_key_id"]
+        result_path.write_text(json.dumps(missing_key), encoding="utf-8")
+        with pytest.raises(EvaluationUnavailable, match="receipt.*signature identity"):
+            open_outbox().begin(request)
+
+        missing = json.loads(json.dumps(original))
+        missing.pop("external_authentication")
+        result_path.write_text(json.dumps(missing), encoding="utf-8")
+        with pytest.raises(EvaluationUnavailable) as caught:
+            open_outbox().begin(request)
+        assert caught.value.code == "signature_missing"
 
 
 def test_grpc_duplicate_submit_replays_and_runs_once(tmp_path):

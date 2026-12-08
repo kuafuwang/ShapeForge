@@ -2,7 +2,7 @@
   "spec_version": 2,
   "op_name": "mamba2_chunk_scan",
   "category": "scan",
-  "formula": "y[b,t,h,p] = sum_{s<=t, s in chunk(t)} (C[b,s] . Bmat[b,s]) exp(cs[b,h,chunk,s]-cs[b,h,chunk,t]) dt[b,s,h] x[b,s,h,p] + exp(cs[b,h,chunk,t]) sum_n Cmat[b,t,n] states[b,chunk,h,p,n] + Dskip[h] x[b,t,h,p]",
+  "formula": "y[b,t,h,p] = sum_{s<=t, s in chunk(t)} sum_n Cmat[b,t,n] Bmat[b,s,n] exp(cs[b,h,chunk,t]-cs[b,h,chunk,s]) dt[b,s,h] x[b,s,h,p] + exp(cs[b,h,chunk,t]) sum_n Cmat[b,t,n] states[b,chunk,h,p,n] + Dskip[h] x[b,t,h,p]",
   "type_vars": {
     "T": [
       "fp16",

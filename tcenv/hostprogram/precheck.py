@@ -65,57 +65,86 @@ _IDENTIFIER = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 _NATIVE_INTERNAL = re.compile(r"\bsf_native_[A-Za-z0-9_]*\b")
 
 
+def splice_line_continuations(source: str) -> tuple[str, list[int]]:
+    """Delete C's backslash-newline pairs before lexical screening.
+
+    C performs this translation before it recognizes comments, literals, preprocessor
+    directives or identifiers.  Returning the original physical line for every retained
+    character keeps diagnostics accurate without leaving a newline that could split a
+    dangerous token from the scanner's point of view.
+    """
+    out: list[str] = []
+    lines: list[int] = []
+    index = 0
+    line = 1
+    while index < len(source):
+        char = source[index]
+        nxt = source[index + 1] if index + 1 < len(source) else ""
+        if char == "\\" and nxt == "\n":
+            index += 2
+            line += 1
+            continue
+        if char == "\\" and nxt == "\r":
+            index += 3 if index + 2 < len(source) and source[index + 2] == "\n" else 2
+            line += 1
+            continue
+        out.append(char)
+        lines.append(line)
+        if char == "\n":
+            line += 1
+        index += 1
+    return "".join(out), lines
+
+
 def strip_comments_and_literals(source: str) -> tuple[str, list[int]]:
     """@brief 去掉注释与字符串/字符字面量，保留换行以维持行号。
 
     @param source 原始源码。
     @return ``(stripped, line_of_index)``；第二项把 stripped 的下标映射回原行号。
     """
+    source, source_lines = splice_line_continuations(source)
     out: list[str] = []
     lines: list[int] = []
     index = 0
-    line = 1
     length = len(source)
     state = "code"
     while index < length:
         char = source[index]
         nxt = source[index + 1] if index + 1 < length else ""
-        if char == "\n":
-            line += 1
         if state == "code":
             if char == "/" and nxt == "/":
                 state = "line_comment"
                 out.append(" ")
-                lines.append(line)
+                lines.append(source_lines[index])
                 index += 2
                 continue
             if char == "/" and nxt == "*":
                 state = "block_comment"
                 out.append(" ")
-                lines.append(line)
+                lines.append(source_lines[index])
                 index += 2
                 continue
             if char == '"':
                 state = "string"
                 out.append(" ")
-                lines.append(line)
+                lines.append(source_lines[index])
                 index += 1
                 continue
             if char == "'":
                 state = "char"
                 out.append(" ")
-                lines.append(line)
+                lines.append(source_lines[index])
                 index += 1
                 continue
             out.append(char)
-            lines.append(line)
+            lines.append(source_lines[index])
             index += 1
             continue
         if state == "line_comment":
             if char == "\n":
                 state = "code"
                 out.append("\n")
-                lines.append(line)
+                lines.append(source_lines[index])
             index += 1
             continue
         if state == "block_comment":
@@ -125,7 +154,7 @@ def strip_comments_and_literals(source: str) -> tuple[str, list[int]]:
                 continue
             if char == "\n":
                 out.append("\n")
-                lines.append(line)
+                lines.append(source_lines[index])
             index += 1
             continue
         # string/char literals
@@ -140,7 +169,7 @@ def strip_comments_and_literals(source: str) -> tuple[str, list[int]]:
             # An unterminated literal is a compiler error; do not let it swallow the rest.
             state = "code"
             out.append("\n")
-            lines.append(line)
+            lines.append(source_lines[index])
         index += 1
     return "".join(out), lines
 
@@ -244,4 +273,5 @@ __all__ = [
     "require_static_precheck",
     "static_precheck",
     "strip_comments_and_literals",
+    "splice_line_continuations",
 ]

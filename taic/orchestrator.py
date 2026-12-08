@@ -997,6 +997,7 @@ class Orchestrator:
                     api_contract_id=transport_metadata.get("api_contract_id", ""),
                     evidence_contract_id=transport_metadata.get("evidence_contract_id", ""),
                     external_trusted_key_ids=trusted_external_keys,
+                    external_keyring=evaluator_keyring,
                 )
             except ValueError as exc:
                 raise RunStartError(f"the evaluation outbox cannot be opened: {exc}") from exc

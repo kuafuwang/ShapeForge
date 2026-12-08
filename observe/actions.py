@@ -864,6 +864,40 @@ def _enforce_experiment_cap(run_dir: Path, total: float) -> None:
         raise Refused(400, why)
 
 
+def _claim_started_process(run_dir: Path, proc: subprocess.Popen) -> None:
+    """Install the dashboard's starting lock or stop the unclaimed child.
+
+    Reporting success without the lock would let a second click start another paid/GPU resume
+    before the first child acquires its own lock.  The child has its own session, so cleanup must
+    cover the whole process group and must reap the direct child.
+    """
+    try:
+        control.write_json_atomic(
+            control.lock_path(run_dir),
+            {"pid": proc.pid, "started_at": time.time(), "who": "dashboard", "starting": True},
+        )
+    except BaseException as exc:
+        cleanup_errors: list[str] = []
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as cleanup_exc:
+            cleanup_errors.append(f"killpg failed: {cleanup_exc}")
+        try:
+            proc.wait(timeout=5)
+        except Exception as cleanup_exc:  # noqa: BLE001 - report the failed cleanup honestly
+            cleanup_errors.append(f"child reaping failed: {cleanup_exc}")
+        if isinstance(exc, Exception):
+            detail = f"cannot create resume.lock after starting the child: {exc}"
+            if cleanup_errors:
+                detail += "; " + "; ".join(cleanup_errors)
+            else:
+                detail += "; the child process group was stopped"
+            raise Refused(500, detail) from exc
+        raise
+
+
 def add_budget(run_id: str, body: dict) -> dict:
     """@brief ``POST /api/runs/<run>/budget``（已完成 origin 与 token 校验），返回实际做了或干跑将要做的事。
 
@@ -910,10 +944,7 @@ def add_budget(run_id: str, body: dict) -> dict:
             proc = subprocess.Popen(cmd, cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         # claim the run for the child at once, so that a second click before it has started is refused (the child, or the python that ``uv run`` starts
         # for it, recognises this lock as its own: ``starting`` and its parent's pid)
-        try:
-            control.write_json_atomic(control.lock_path(run_dir), {"pid": proc.pid, "started_at": time.time(), "who": "dashboard", "starting": True})
-        except Exception:  # noqa: BLE001 - the child takes the lock itself
-            pass
+        _claim_started_process(run_dir, proc)
         return {"ok": True, "dry_run": False, "action": "resume", "old_budget_usd": current, "new_budget_usd": total, "amount_usd": amount, "pid": proc.pid, "log": log.name, "command": cmd}
 
 
@@ -1068,10 +1099,7 @@ def _apply_reset_unchecked(item: dict) -> dict:
         log = _next_log(run_dir)
         with open(log, "ab") as out:
             proc = subprocess.Popen(cmd, cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            control.write_json_atomic(control.lock_path(run_dir), {"pid": proc.pid, "started_at": time.time(), "who": "dashboard", "starting": True})
-        except Exception:  # noqa: BLE001 - the child takes the lock itself
-            pass
+        _claim_started_process(run_dir, proc)
         return {**item, "dry_run": False, "pid": proc.pid, "log": log.name, "command": cmd}
 
 

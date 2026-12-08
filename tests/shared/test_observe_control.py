@@ -372,6 +372,43 @@ def test_resume_is_started_detached_with_a_log_and_a_second_click_is_refused(run
         other.wait(timeout=5)
 
 
+def test_resume_lock_failure_stops_and_reaps_the_unclaimed_child(runs, monkeypatch):
+    """A failed starting lock must never become a successful, unclaimed resume."""
+    port, root = runs
+    directory = _flame_chase(mk(root, "exhausted", "exhausted"))
+    events = []
+
+    class FakeProc:
+        pid = 424242
+
+        def wait(self, timeout=None):
+            events.append(("wait", timeout))
+            return -9
+
+    monkeypatch.setattr(
+        actions.subprocess, "Popen",
+        lambda *_args, **_kwargs: events.append(("spawn",)) or FakeProc(),
+    )
+    monkeypatch.setattr(
+        actions.os, "killpg",
+        lambda pid, sig: events.append(("killpg", pid, sig)),
+    )
+    original_write = control.write_json_atomic
+
+    def fail_lock(path, document):
+        if Path(path) == directory / "resume.lock":
+            raise OSError("read-only run directory")
+        return original_write(path, document)
+
+    monkeypatch.setattr(control, "write_json_atomic", fail_lock)
+    status, doc = post(port, "exhausted", {"new_budget_usd": 10})
+    assert status == 500 and "resume.lock" in doc["error"]
+    assert ("killpg", FakeProc.pid, actions.signal.SIGKILL) in events
+    assert ("wait", 5) in events
+    assert not (directory / "resume.lock").exists()
+    assert not doc.get("ok", False)
+
+
 def test_resume_and_stop_use_a_real_detached_process_group(runs, monkeypatch):
     """@brief 真实 HTTP 完成无害子进程的 spawn→log/lock→进程组停止→回收。"""
     port, root = runs

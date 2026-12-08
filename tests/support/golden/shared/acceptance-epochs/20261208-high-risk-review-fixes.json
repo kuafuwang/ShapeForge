@@ -1,0 +1,32 @@
+{
+  "epoch": "20261208-high-risk-review-fixes",
+  "date": "2026-12-08",
+  "reason": "用户要求按多 agent 代码审查的建议修复九个 High 问题。修复覆盖 C/MSL 反斜杠换行筛查、gRPC outbox 重放重新认证、worker TaskContract 指纹、quiet-timing 缺证据 fail-closed、track-explore 子进程清理和跨调用 per_track 预算、dashboard resume.lock 失败清理、sigmoid_shift 对抗输入以及 Mamba-2 正式公式。tcenv/bench.py、tcenv/evaluation.py 与 tcenv/hostprogram/precheck.py 位于代码闭包内，78 文件闭包因此从 99acb3a6 移到 357a6361。新增回归使用 CPU、mock、故障注入和本地模拟 gRPC；未运行真实 GPU、付费模型、真实远程端到端或搜索。此修复不改 prompt-rendering 函数或技能文档，live prompt 字段保持 25d2e428；不改六 RPC、字段号、HMAC/BlobChannel、历史 run 或任何已关闭 epoch。",
+  "commit": "bb37147ddf3da931a3f2df6f3cd4b04e25af0ecf",
+  "approved_by": "用户（按照多 agent 审核建议修复九个 High 问题）",
+  "change_kind": "closure",
+  "before": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 78,
+    "pack_closure_sha256": "99acb3a63f4abceabd73ad80ef457f1a1eb7ed02e740dec95756b7497269a8c9",
+    "prompt_sha1": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364"
+  },
+  "after": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 78,
+    "pack_closure_sha256": "357a6361fd58f6b06006b20cf12002f0c40519419b135d4b8667dcd68c5c2744",
+    "prompt_sha1": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364"
+  },
+  "closed_verifiers_read_live_anchors": false,
+  "expected_drift": [
+    {
+      "package": "tests/support/golden/shared/跨硬件算子生成分工-G0",
+      "check": "worktree_head",
+      "detail": {
+        "before": "553be0fe48b8b04a5fee5fd74f7e9ecb52819dc7",
+        "after": "bb37147ddf3da931a3f2df6f3cd4b04e25af0ecf",
+        "scope": "登记本次修复基于的当前 HEAD；修复 diff 尚未提交，这不是对任何闭合 verifier 的重新通过声明。当前清微离线 replay 另存 docs/可信harness/qingmicro-v2-replay-20261208-high-risk-review-fixes.json，旧 replay 字节不变。"
+      }
+    }
+  ]
+}

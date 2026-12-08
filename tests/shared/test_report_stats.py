@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from tcenv.bench import QUIET_CV, approximate_speedup_se, speedup_se_of_report, timing_is_uncertain
 from taic.feedback_extra import at_roofline, target_note
 from taic.orchestrator import speedup_se
@@ -40,6 +42,57 @@ def test_a_noisy_or_high_cv_measurement_is_labelled_uncertain():
     assert timing_is_uncertain(loud) is True
     one = {"benchmark": {"noisy": False, "candidate": {"cv": 0.0, "reps": 1}, "baselines": {"mlx": {"cv": 0.0, "reps": 1}}, "best_baseline": "mlx"}}
     assert timing_is_uncertain(one) is True
+
+
+def _quiet_timing_report():
+    return {
+        "benchmark": {
+            "noisy": False,
+            "candidate": {"cv": 0.01, "reps": 15},
+            "baselines": {"mlx": {"cv": 0.01, "reps": 15}},
+            "best_baseline": "mlx",
+        }
+    }
+
+
+@pytest.mark.parametrize("missing", ["candidate_reps", "baseline_cv", "baseline_reps", "baselines", "best_baseline"])
+def test_missing_candidate_or_baseline_timing_evidence_is_uncertain(missing):
+    report = _quiet_timing_report()
+    bench = report["benchmark"]
+    if missing == "candidate_reps":
+        del bench["candidate"]["reps"]
+    elif missing == "baseline_cv":
+        del bench["baselines"]["mlx"]["cv"]
+    elif missing == "baseline_reps":
+        del bench["baselines"]["mlx"]["reps"]
+    else:
+        del bench[missing]
+    assert timing_is_uncertain(report) is True
+
+
+@pytest.mark.parametrize("count", [None, True, 15.0, "15", 0, 1, -1])
+@pytest.mark.parametrize("side", ["candidate", "baseline"])
+def test_invalid_repetition_counts_are_uncertain(side, count):
+    report = _quiet_timing_report()
+    block = report["benchmark"]["candidate"] if side == "candidate" else report["benchmark"]["baselines"]["mlx"]
+    block["reps"] = count
+    assert timing_is_uncertain(report) is True
+
+
+def test_correctness_only_timing_checks_the_candidate_without_inventing_a_baseline():
+    report = _quiet_timing_report()
+    report["benchmark"]["baselines"] = {}
+    del report["benchmark"]["best_baseline"]
+    assert timing_is_uncertain(report) is False
+    del report["benchmark"]["candidate"]["reps"]
+    assert timing_is_uncertain(report) is True
+
+
+@pytest.mark.parametrize("cv", [None, True, "0.01"])
+def test_non_numeric_cv_is_uncertain(cv):
+    report = _quiet_timing_report()
+    report["benchmark"]["baselines"]["mlx"]["cv"] = cv
+    assert timing_is_uncertain(report) is True
 
 
 def test_a_baseline_under_the_bound_is_not_called_a_physical_optimum_or_winograd():

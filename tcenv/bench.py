@@ -447,24 +447,30 @@ def timing_is_uncertain(report) -> bool:
     if bench.get("noisy") is True:
         return True
     candidate = bench.get("candidate")
-    if not isinstance(candidate, dict) or "cv" not in candidate:
-        # 有计时块却没有可用的 cv，不能把它当成安静的测量。
+    bases = bench.get("baselines")
+    name = bench.get("best_baseline")
+    if not isinstance(candidate, dict) or not isinstance(bases, dict):
         return True
-    try:
-        cvs = [float(candidate["cv"])]
-        bases = bench.get("baselines") or {}
-        name = bench.get("best_baseline")
-        base = bases.get(name) if isinstance(bases, dict) else None
-        if isinstance(base, dict) and "cv" in base:
-            cvs.append(float(base["cv"]))
-        reps = [candidate.get("reps")]
-        if isinstance(base, dict):
-            reps.append(base.get("reps"))
-        for count in reps:
-            if isinstance(count, int) and not isinstance(count, bool) and count < 2:
-                return True
-    except (KeyError, TypeError, ValueError):
-        return True
+    base = None
+    if bases or name not in (None, ""):
+        base = bases.get(name) if isinstance(name, str) else None
+        if not isinstance(base, dict):
+            # A named comparison without its baseline statistics is missing
+            # evidence, never a quiet performance measurement.
+            return True
+    # An explicitly empty baseline set is the correctness-only form: there is
+    # no strongest baseline, so only the candidate's noise needs checking.
+    cvs: list[float] = []
+    for block in (candidate, base) if base is not None else (candidate,):
+        if "cv" not in block or "reps" not in block:
+            return True
+        cv = block["cv"]
+        count = block["reps"]
+        if isinstance(cv, bool) or not isinstance(cv, (int, float)):
+            return True
+        if isinstance(count, bool) or not isinstance(count, int) or count < 2:
+            return True
+        cvs.append(float(cv))
     if any(not math.isfinite(cv) or cv < 0 for cv in cvs):
         # NaN compares false against every threshold, so it used to pass as quiet.
         return True

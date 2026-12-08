@@ -1322,6 +1322,15 @@ class GrpcEvaluator:
             evidence=evidence,
             receipt=legacy_receipt,
             signature="",
+            # Keep the exact signed descriptors/provenance/receipt.  The host
+            # projection above deliberately rewrites request_digest for the
+            # legacy envelope, so retaining only that projection would make a
+            # later outbox replay unable to reauthenticate the original report.
+            external_authentication={
+                "schema_version": 1,
+                "document": document,
+                "signature": signature,
+            },
         )
         if self.legacy_signature_key is not None:
             result.signature = sign_result(result, self.legacy_signature_key)

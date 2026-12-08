@@ -224,6 +224,11 @@ def test_referenced_workspaces_are_the_source_names_not_the_declaration_list():
     "source, needle",
     [
         ("#include <stdio.h>\nint32_t host_tiling(void){return 0;}", "#include"),
+        ("#\\\ninclude <stdio.h>\nint32_t host_tiling(void){return 0;}", "#include"),
+        ("#inc\\\nlude <stdio.h>\nint32_t host_tiling(void){return 0;}", "#include"),
+        ("#\\\rinclude <stdio.h>\nint32_t host_tiling(void){return 0;}", "#include"),
+        ("#\\\r\ninclude <stdio.h>\nint32_t host_tiling(void){return 0;}", "#include"),
+        ("int32_t host_tiling(void){return sf_native_\\\ninvoke();}", "harness-internal native"),
         ("int32_t host_tiling(void){void *p = malloc(4); return p != 0;}", "malloc("),
         ("int32_t host_tiling(void){int (*f)(void) = 0; return f();}", "function pointer"),
         (
@@ -246,6 +251,12 @@ def test_the_projection_precheck_refuses_escape_hatches_without_a_compiler(sourc
         source, spec=spec, declared_workspaces={view.name for view in spec.workspaces}
     )
     assert preflight
+
+
+def test_a_line_continuation_inside_a_line_comment_does_not_create_code():
+    """Splicing precedes comment recognition, so the continued line stays a comment."""
+    source = "// inert \\\n#include <stdio.h>\nint32_t host_tiling(void){return 0;}\n"
+    assert static_precheck(source) == ()
 
 
 def test_the_fixture_passes_the_static_precheck():

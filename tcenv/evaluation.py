@@ -387,16 +387,23 @@ class EvaluationResult:
     evidence: dict | None = None
     receipt: dict | None = None
     signature: str = ""
+    # Original external signed document/descriptors retained by the gRPC
+    # adapter.  The durable outbox re-authenticates it on every replay; local
+    # evaluators and legacy host-signed envelopes leave it unset.
+    external_authentication: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         report = self.report.to_json() if isinstance(self.report, EvalReport) else self.report
-        return {
+        document = {
             "report": report,
             "provenance": self.provenance.to_dict(),
             "evidence": self.evidence,
             "receipt": self.receipt,
             "signature": self.signature,
         }
+        if self.external_authentication is not None:
+            document["external_authentication"] = self.external_authentication
+        return document
 
     @classmethod
     def from_dict(cls, document: dict[str, Any]) -> "EvaluationResult":
@@ -414,6 +421,7 @@ class EvaluationResult:
             evidence=document.get("evidence"),
             receipt=document.get("receipt"),
             signature=str(document.get("signature") or ""),
+            external_authentication=document.get("external_authentication"),
         )
 
 

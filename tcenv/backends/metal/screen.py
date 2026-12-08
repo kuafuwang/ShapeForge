@@ -16,6 +16,8 @@ from __future__ import annotations
 import ast
 import re
 
+from tcenv.hostprogram.precheck import splice_line_continuations
+
 _LINE_COMMENT = re.compile(r"//[^\n]*")
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 # A string literal is data, not code: `"for (;;)"` reaches a buffer, not the GPU's loop counter.
@@ -203,7 +205,9 @@ def screen_v2_source(src: str) -> list[str]:
     @param src 原始 MSL 源码。
     @return 拒绝理由列表；空列表表示可以进入首次编译。
     """
-    code = strip_comments(strip_strings(src))
+    # Match C/MSL translation order: line splicing happens before comments,
+    # literals, directives and identifiers are recognized.
+    code = strip_comments(strip_strings(splice_line_continuations(src)[0]))
     problems: list[str] = []
     for match in _INCLUDE.finditer(code):
         target = match.group(1).strip()
@@ -224,7 +228,7 @@ def screen_source(src: str) -> list[str]:
 
     Return reasons to refuse the source (empty list: fine to compile and run).
     """
-    code = strip_comments(strip_strings(src))
+    code = strip_comments(strip_strings(splice_line_continuations(src)[0]))
     problems = []
     if _GOTO.search(code):
         problems.append(

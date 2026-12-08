@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tcenv.backends.metal.screen import screen_source
+from tcenv.backends.metal.screen import screen_source, screen_v2_source
 
 
 @pytest.mark.parametrize("cond", ["0 == 0", "1 >= 1", "!false", "2", "(true)", "1u", "3 % 2 == 1", "1 / 1", "2 ** 0", "2 ** 3 - 7"])
@@ -40,3 +40,16 @@ def test_a_real_non_metal_include_is_still_refused():
     """@brief 验证真实的非 Metal 头文件包含仍被拒绝，而 metal_stdlib 被放行。"""
     assert screen_source('#include "/etc/passwd"\nkernel void k() {}')
     assert screen_source("#include <metal_stdlib>\nkernel void k() {}") == []
+
+
+@pytest.mark.parametrize("screen", [screen_source, screen_v2_source])
+@pytest.mark.parametrize("directive", ["#\\\ninclude", "#inc\\\nlude", "#\\\rinclude", "#\\\r\ninclude"])
+def test_line_splicing_cannot_hide_a_host_include(screen, directive):
+    """The scanner sees the same directive that the C/MSL preprocessor sees."""
+    assert screen(f"{directive} <stdio.h>\nkernel void k() {{}}")
+    assert screen("#include <metal_stdlib>\nkernel void k() {}") == []
+
+
+def test_a_continued_line_comment_does_not_create_an_include():
+    source = "// inert \\\n#include <stdio.h>\nkernel void k() {}\n"
+    assert screen_v2_source(source) == []

@@ -51,6 +51,14 @@ class ProductionBackend:
             track_id=track_id,
             track_version=track_version,
         )
+        # The frontend validated its own mounted pack, but this worker may be a
+        # separate image with a different TaskContract.  Never sign the
+        # frontend's identity while executing the worker's different oracle.
+        actual_fingerprint = binding.contract_fingerprint
+        if not actual_fingerprint or actual_fingerprint != request.task_fingerprint:
+            raise ProtocolError(
+                "task fingerprint does not match the worker's loaded TaskContract"
+            )
         evaluator = V2LocalEvaluator(binding)
         result = evaluator.formal(request) if request.kind == "formal_eval" else evaluator.selfcheck(request)
         return {

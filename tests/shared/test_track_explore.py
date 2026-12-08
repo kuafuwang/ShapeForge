@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -373,6 +374,38 @@ def test_per_track_budget_scope_reserves_remaining_budget_and_records_overrun(tm
     assert summary["budget"]["scope"] == "per_track"
 
 
+def test_per_track_budget_survives_an_interrupted_outer_invocation(tmp_path):
+    fixture = FixedTrackExploreFixture(
+        tmp_path, instances=["above", "below"], tracks=["msl-single"],
+    )
+    fixture.config.document["budget_scope"] = "per_track"
+    fixture.config.document["budget_usd"] = 0.4
+
+    def stop_before_second_instance(request):
+        if request.instance_key.endswith("below/benchmark"):
+            raise KeyboardInterrupt
+        return fixture(request)
+
+    with pytest.raises(KeyboardInterrupt):
+        explore_tracks(
+            fixture.config, runner=stop_before_second_instance,
+            adapter_factory=fixture.adapter_factory, metadata_provider=fixture.metadata,
+        )
+
+    resumed_requests = []
+
+    def resumed_runner(request):
+        resumed_requests.append(request)
+        return fixture(request)
+
+    explore_tracks(
+        fixture.config, runner=resumed_runner,
+        adapter_factory=fixture.adapter_factory, metadata_provider=fixture.metadata,
+    )
+    assert [request.instance_key for request in resumed_requests] == ["fp16/below/benchmark"]
+    assert resumed_requests[0].budget_usd == pytest.approx(0.15)
+
+
 def test_timeout_and_failed_runner_batches_are_not_eligible_even_with_fixture_reports(tmp_path):
     fixture = FixedTrackExploreFixture(tmp_path)
     fixture.overrides[("msl-single", "fp16/above/benchmark")] = {"timeout": True}
@@ -513,6 +546,46 @@ def test_agent_turn_cap_includes_initial_restarts_and_provider_retries(tmp_path)
     row = _instance(summary, "msl-single")
     assert "generation_config_mismatch" in row["elimination_reasons"]
     assert "restarts and provider retries" in row["search_cost"]["agent_turns_semantics"]
+
+
+@pytest.mark.parametrize("error_type", [KeyboardInterrupt, RuntimeError])
+def test_production_runner_kills_and_reaps_the_process_group_on_wait_errors(
+    tmp_path, monkeypatch, error_type,
+):
+    request, _fixture = _production_request(tmp_path)
+    runner = SubprocessSingleTrackRunner()
+    events = []
+
+    class FakeProcess:
+        pid = 4242
+
+        def __init__(self):
+            self.wait_calls = 0
+
+        def wait(self, timeout=None):
+            self.wait_calls += 1
+            events.append(("wait", timeout))
+            if self.wait_calls == 1:
+                raise error_type("interrupted wait")
+            return -9
+
+    process = FakeProcess()
+
+    def fake_popen(argv, **kwargs):
+        events.append(("popen", argv, kwargs))
+        return process
+
+    monkeypatch.setattr("taic.track_explore.subprocess.Popen", fake_popen)
+    monkeypatch.setattr(
+        "taic.track_explore.os.killpg",
+        lambda pid, sig: events.append(("killpg", pid, sig)),
+    )
+    with pytest.raises(error_type, match="interrupted wait"):
+        runner(request)
+    assert events[0][2]["start_new_session"] is True
+    assert ("killpg", process.pid, signal.SIGKILL) in events
+    assert events[-1] == ("wait", None)
+    assert process.wait_calls == 2
 
 
 @pytest.mark.parametrize(("task", "size"), [("kda", "single"), ("varlen_kda", "mixed")])

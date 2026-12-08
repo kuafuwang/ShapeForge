@@ -445,6 +445,17 @@ class SubprocessSingleTrackRunner:
         environment["TCENV_EVAL_CACHE_DIR"] = str(request.cache_dir.resolve())
         return environment
 
+    @staticmethod
+    def _kill_and_reap(process: subprocess.Popen) -> int:
+        """Terminate the child's private process group and always reap the child."""
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            # The child exited between wait() and the kill; reaping below is
+            # still required and no process group remains to terminate.
+            pass
+        return process.wait()
+
     def __call__(self, request: SingleTrackRequest) -> dict:
         started = time.monotonic()
         process = subprocess.Popen(self.argv(request), cwd=self.repo, env=self.environment(request), start_new_session=True)
@@ -453,8 +464,12 @@ class SubprocessSingleTrackRunner:
             returncode = process.wait(timeout=request.max_wall_sec)
         except subprocess.TimeoutExpired:
             timed_out = True
-            os.killpg(process.pid, signal.SIGKILL)
-            returncode = process.wait()
+            returncode = self._kill_and_reap(process)
+        except BaseException:
+            # Ctrl-C and ordinary wait failures must not leave a paid search or
+            # GPU worker running in its own session after the parent exits.
+            self._kill_and_reap(process)
+            raise
         return {
             "wall_sec": time.monotonic() - started,
             "returncode": returncode,
@@ -1284,11 +1299,21 @@ def explore_tracks(
     metadata_provider = metadata_provider or _default_task_metadata
     runner = runner or SubprocessSingleTrackRunner()
     started = time.monotonic()
+    observations = _load_observations(config)
     spent_by_track: dict[str, float] = {}
     for participant in config.document["participating_tracks"]:
         track = registry.get(participant["track_id"], version=participant["track_version"])
         adapter_factory(track)  # validate the implementation before any run starts
-        spent_by_track[track.track_id] = 0.0
+        # A second invocation skips completed result.json files.  Recover their
+        # recorded costs before that skip, or every invocation would grant the
+        # Track a fresh per_track budget.
+        spent_by_track[track.track_id] = sum(
+            float(observation["actual_spent_usd"])
+            for key, observation in observations.items()
+            if key.startswith(f"{track.track_id}/")
+            and isinstance(observation.get("actual_spent_usd"), (int, float))
+            and not isinstance(observation.get("actual_spent_usd"), bool)
+        )
         for benchmark in config.document["benchmarks"]:
             instance_key = benchmark["instance_key"]
             run_dir = _instance_dir(config.resolve(participant["run_dir"]), instance_key)

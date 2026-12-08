@@ -98,12 +98,18 @@ def test_outbox_refuses_to_replay_a_result_from_another_epoch(tmp_path):
 def test_outbox_refuses_a_completed_replay_signed_by_a_revoked_key(tmp_path):
     """@brief 撤销外部 HMAC key 后，completed outbox 只能 fail closed，不能改写结果或继续发布。"""
     request = _request()
-    outbox = EvaluationOutbox(tmp_path)
+    # A host-signed envelope is independently authentic, so this test isolates
+    # revocation of the external identity instead of relying on a key-id-only replay.
+    key = b"outbox-revocation-test-key"
+    outbox = EvaluationOutbox(tmp_path, signature_key=key)
     outbox.begin(request)
     result = _result(request)
     result.receipt["signature_key_id"] = "site/key-1"
+    result.signature = sign_result(result, key)
     outbox.complete(request, result)
-    revoked = EvaluationOutbox(tmp_path, external_trusted_key_ids=frozenset({"site/key-2"}))
+    revoked = EvaluationOutbox(
+        tmp_path, signature_key=key, external_trusted_key_ids=frozenset({"site/key-2"}),
+    )
     with pytest.raises(EvaluationUnavailable, match="no longer trusts") as excinfo:
         revoked.begin(request)
     # This is the orchestrator's failure path: the completed row stays intact
@@ -113,8 +119,22 @@ def test_outbox_refuses_a_completed_replay_signed_by_a_revoked_key(tmp_path):
     assert state["status"] == "completed"
     assert state["report_path"]
     assert state["error"]["code"] == "signature_key_revoked"
-    rotated = EvaluationOutbox(tmp_path, external_trusted_key_ids=frozenset({"site/key-1", "site/key-2"}))
+    rotated = EvaluationOutbox(
+        tmp_path, signature_key=key, external_trusted_key_ids=frozenset({"site/key-1", "site/key-2"}),
+    )
     assert rotated.begin(request) is not None
+
+
+def test_remote_outbox_requires_retainable_authentication(tmp_path):
+    """A trusted key id alone cannot make an unsigned retained report replayable."""
+    request = _request()
+    outbox = EvaluationOutbox(tmp_path)
+    outbox.begin(request)
+    outbox.complete(request, _result(request))
+    replay = EvaluationOutbox(tmp_path, external_trusted_key_ids=frozenset({"site/key-1"}))
+    with pytest.raises(EvaluationUnavailable) as caught:
+        replay.begin(request)
+    assert caught.value.code == "signature_missing"
 
 
 def test_outbox_rejects_reusing_a_receipt_for_another_digest(tmp_path):

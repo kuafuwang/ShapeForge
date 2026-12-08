@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 import torch
 
@@ -132,3 +134,26 @@ def test_the_chunk_scan_is_causal_inside_a_chunk():
     changed = (out - base).abs().amax(dim=(2, 3))[0]
     assert float(changed[:40].max()) == 0.0  # ... nothing before it,
     assert float(changed[40]) > 0 and float(changed[CHUNK:].max()) == 0.0  # ... itself and the rest of its chunk only
+
+
+def test_opspec_formula_matches_an_independent_two_step_value():
+    """Bind both C[t]·B[s] and exp(cs[t]-cs[s]) to a tiny hand calculation."""
+    import json
+
+    from tasks.mamba2_chunk_scan import reference as current_reference
+
+    formula = json.loads((REPO_ROOT / "tasks" / "mamba2_chunk_scan" / "opspec.json").read_text())["formula"]
+    assert "Cmat[b,t,n] Bmat[b,s,n]" in formula
+    assert "exp(cs[b,h,chunk,t]-cs[b,h,chunk,s])" in formula
+    inputs = {
+        "x": torch.ones(1, 2, 1, 1),
+        "dt": torch.ones(1, 2, 1),
+        "dA_cumsum": torch.tensor([[[[0.0, -1.0]]]]),
+        "Bmat": torch.ones(1, 2, 1),
+        "Cmat": torch.tensor([[[2.0], [3.0]]]),
+        "Dskip": torch.zeros(1),
+        "states": torch.zeros(1, 1, 1, 1, 1),
+    }
+    y = current_reference.reference(inputs, {})["y"]
+    assert y[0, 0, 0, 0].item() == pytest.approx(2.0)
+    assert y[0, 1, 0, 0].item() == pytest.approx(3.0 + 3.0 * math.exp(-1.0))
