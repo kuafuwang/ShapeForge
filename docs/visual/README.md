@@ -15,7 +15,7 @@ uv run python -m http.server --directory docs/visual 8000
 ## 页面
 
 - `index.html`：分类、全文搜索、按角色的阅读路径，以及独立 3D 页面的入口；
-- `system.html`：独立的 3D 系统运行图，包含九条系统学习路径和更大的画布；
+- `system.html`：独立的 3D 系统运行图，包含九条系统学习路径、59 幕白话导览和 16 种机制动画；
 - `reader.html?doc=<仓库相对路径>`：目录、正文、文档内查找、源文件链接、Mermaid；正文不设最大宽度，随视口伸缩，字号可在 12–24px 间调整；左右侧栏可以独立隐藏/展开，选择会保存在本机；
 - `assets/`：本项目的页面样式和交互；
 - `data/`：由构建器生成的文档数据与指纹；
@@ -52,7 +52,9 @@ uv run python scripts/build_doc_visual.py --check
 - **Shape 分派**：ShapePlanner、多个 variant、exact one-of-N dispatch、独立 fallback 与两类加速比；
 - **NPU 模拟边界**：离线张量、协议 fixture、ArtifactBundle、模拟报告与 NPU-P0 blocked。
 
-拖动旋转，滚轮或 `+`/`-` 缩放，空格暂停/继续，进度条可以直接跳到某一步；点击节点进入对应权威文档。每一步都有同步文字说明，不依赖动画才能理解。`prefers-reduced-motion` 默认关闭自动播放，WebGL 不可用时回退到本地 Canvas 投影，文字步骤始终存在。
+`assets/system3d.js` 中的 `STORYBOOK` 为每一步提供生活化比喻和机制类型；`assets/system3d-webgl.js` 据此生成封存、扫描、装订、分派、装箱、计时、签名、重放等当前幕动画。它们只解释既有协议，不是第二份系统规范。新增或删减步骤时，必须同步补足对应叙述与机制元数据，场景校验会拒绝缺项。
+
+默认导览镜头平滑跟随当前幕，上一幕/下一幕、步骤卡片和进度条都可直接定位；拖动画面或按方向键会切换到自由视角，点击“导览镜头”恢复跟拍。滚轮或 `+`/`-` 缩放，空格暂停/继续，点击节点进入对应权威文档。每一步都有同步技术说明和白话比喻，不依赖动画才能理解。`prefers-reduced-motion` 默认关闭自动播放，WebGL 不可用时回退到本地 Canvas 投影，文字步骤始终存在。
 
 ## 离线和链接
 

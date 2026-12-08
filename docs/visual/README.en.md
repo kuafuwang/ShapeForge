@@ -15,7 +15,7 @@ Then open `http://127.0.0.1:8000/`. No npm dependencies are required, no CDN is 
 ## Pages
 
 - `index.html`: categories, full-text search, reading paths by role, and the link to the dedicated 3D page;
-- `system.html`: the dedicated 3D system atlas with nine guided scenes and a larger canvas;
+- `system.html`: the dedicated 3D system atlas with nine guided scenes, 59 plain-language chapters, and 16 mechanism animations;
 - `reader.html?doc=<repository-relative path>`: table of contents, body, in-document find, source-file link, and Mermaid. The body has no maximum width and stretches with the viewport. Font size can be adjusted between 12 and 24px. The left and right sidebars can be hidden or shown independently, and the choice is stored on this machine;
 - `assets/`: page styles and interaction for this project;
 - `data/`: document data and fingerprints produced by the builder;
@@ -52,7 +52,9 @@ The dedicated `system.html` page uses local Three.js/WebGL to show solid nodes, 
 - **Shape dispatch**: ShapePlanner, specialized variants, exact one-of-N dispatch, an independent fallback, and the two speedup metrics;
 - **NPU simulation boundary**: offline tensors, a protocol fixture, ArtifactBundle, simulated reports, and NPU-P0 blocked.
 
-Drag to rotate, use the wheel or `+`/`-` to zoom, press Space to pause/resume, or scrub directly to a step. Selecting a node opens its authoritative document. Every step also has plain text, so the explanation does not depend on animation. `prefers-reduced-motion` disables autoplay by default, a local Canvas projection remains available when WebGL cannot start, and the textual steps are always present.
+`STORYBOOK` in `assets/system3d.js` gives every step a real-world analogy and a mechanism type. `assets/system3d-webgl.js` uses that metadata to build the current chapter's sealing, scanning, binding, dispatch, packing, timing, signing, or replay animation. These visuals explain the existing protocol; they are not a second system specification. Adding or removing a step requires matching narration and mechanism metadata, and scene validation rejects missing entries.
+
+The guided camera follows the current chapter by default. Previous/next, step cards, and the timeline all seek directly. Dragging or pressing an arrow key switches to free camera; select “Guided camera” to resume following. Use the wheel or `+`/`-` to zoom, Space to pause/resume, or select a node to open its authoritative document. Every step has both a technical caption and a plain-language analogy, so the explanation does not depend on animation. `prefers-reduced-motion` disables autoplay by default, a local Canvas projection remains available when WebGL cannot start, and the textual steps are always present.
 
 ## Offline use and links
 

@@ -14,6 +14,12 @@
     const progress = document.querySelector('#scene-progress');
     const play = document.querySelector('#scene-play');
     const reset = document.querySelector('#scene-reset');
+    const previousStage = document.querySelector('#scene-prev');
+    const nextStage = document.querySelector('#scene-next');
+    const cameraMode = document.querySelector('#scene-camera');
+    const chapterCount = document.querySelector('#scene-chapter-count');
+    const chapterTitle = document.querySelector('#scene-chapter-title');
+    const analogy = document.querySelector('#scene-analogy');
     const tabs = [...document.querySelectorAll('[data-scene]')];
     const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let renderer;
@@ -83,9 +89,15 @@
       radius: SCENES.pipeline.camera.distance,
       zoom: SCENES.pipeline.camera.zoom,
       target: new THREE.Vector3(0, 0.1, 0.25),
+      targetGoal: new THREE.Vector3(0, 0.1, 0.25),
+      yawGoal: SCENES.pipeline.camera.yaw,
+      pitchGoal: SCENES.pipeline.camera.pitch,
+      radiusGoal: SCENES.pipeline.camera.distance,
+      guided: true, activeId: '',
       dragging: null, dirty: true, transitionStarted: 0,
     };
     let domain = null;
+    let stageEffect = null;
     let pickables = [];
     let animatedLinks = [];
     let animatedNodes = [];
@@ -300,7 +312,7 @@
       const hour = part(group, new THREE.BoxGeometry(0.3, 0.055, 0.045), '#29435c', [0.13, 0, 0.13], 0.02);
       hour.rotation.z = 0.35;
       symbol(group, item.id === 'fresh' || item.id === 'confirm' ? 'FRESH' : 'CV', '#4dd8ff', [0, -0.25, 0.17], 0.5);
-      return { group, main };
+      return { group, main, minute, hour };
     }
 
     function shieldModel(item) {
@@ -423,14 +435,16 @@
 
     function gearModel(item) {
       const group = new THREE.Group();
-      const main = part(group, new THREE.TorusGeometry(0.45, 0.16, 14, 32), item.color, [0, 0, 0], 0.14);
+      const spinner = new THREE.Group();
+      group.add(spinner);
+      const main = part(spinner, new THREE.TorusGeometry(0.45, 0.16, 14, 32), item.color, [0, 0, 0], 0.14);
       for (let i = 0; i < 8; i += 1) {
         const angle = i / 8 * Math.PI * 2;
-        const tooth = part(group, new THREE.BoxGeometry(0.18, 0.18, 0.22), item.color, [Math.cos(angle) * 0.61, Math.sin(angle) * 0.61, 0], 0.1);
+        const tooth = part(spinner, new THREE.BoxGeometry(0.18, 0.18, 0.22), item.color, [Math.cos(angle) * 0.61, Math.sin(angle) * 0.61, 0], 0.1);
         tooth.rotation.z = angle;
       }
       symbol(group, '{ }', '#e8f6ff', [0, 0, 0.22], 0.7);
-      return { group, main };
+      return { group, main, spinner };
     }
 
     function plugModel(item) {
@@ -485,7 +499,11 @@
       built.group.add(label);
       built.group.position.fromArray(item.pos);
       domain.add(built.group);
-      animatedNodes.push({ item, group: built.group, mesh: primary, ring, baseY: item.pos[1] });
+      animatedNodes.push({
+        item, kind: semanticKind(item), group: built.group, mesh: primary, ring, label,
+        spinner: built.spinner || null, minute: built.minute || null, hour: built.hour || null,
+        baseY: item.pos[1],
+      });
     }
 
     function addLink(item, byId) {
@@ -521,7 +539,277 @@
         domain.add(particle);
         particles.push({ mesh: particle, offset: i * 0.48 });
       }
-      animatedLinks.push({ item, curve, particles });
+      animatedLinks.push({ item, curve, particles, tube, arrow });
+    }
+
+    function effectMesh(group, geometry, color, position = [0, 0, 0], opacity = 0.72, wireframe = false) {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, wireframe, side: THREE.DoubleSide, depthWrite: false,
+      }));
+      mesh.position.fromArray(position);
+      group.add(mesh);
+      return mesh;
+    }
+
+    function effectText(group, text, color, position = [0, 2.05, 0], scale = 0.72) {
+      const sprite = labelSprite(text, '', color, true);
+      sprite.scale.multiplyScalar(scale);
+      sprite.position.fromArray(position);
+      group.add(sprite);
+      return sprite;
+    }
+
+    const ease = (value) => {
+      const t = Math.max(0, Math.min(1, value));
+      return t * t * (3 - 2 * t);
+    };
+
+    function disposeStageEffect() {
+      if (!stageEffect) return;
+      if (domain) domain.remove(stageEffect.group);
+      stageEffect.group.traverse((object) => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) {
+          if (object.material.map) object.material.map.dispose();
+          object.material.dispose();
+        }
+      });
+      stageEffect = null;
+    }
+
+    function buildStageEffect() {
+      disposeStageEffect();
+      const data = SCENES[state.sceneId];
+      const meta = data.story.visuals[state.stageIndex];
+      const item = data.nodes.find((node) => node.id === data.stages[state.stageIndex].active);
+      if (!meta || !item || !domain) return;
+      const group = new THREE.Group();
+      group.position.fromArray(item.pos);
+      group.scale.setScalar(0.86);
+      const color = meta.kind === 'blocked' ? '#ff6b6b' : item.color;
+      effectText(group, meta.label, color);
+      let update = () => {};
+
+      if (meta.kind === 'lock') {
+        const cage = effectMesh(group, new THREE.BoxGeometry(1.95, 2.15, 1.65), color, [0, 0.05, 0], 0.34, true);
+        const shackle = effectMesh(group, new THREE.TorusGeometry(0.32, 0.065, 10, 28, Math.PI), '#f4c95d', [0, 1.55, 0.72], 0.95);
+        const body = effectMesh(group, new THREE.BoxGeometry(0.72, 0.52, 0.18), '#f4c95d', [0, 1.15, 0.72], 0.92);
+        update = (t) => {
+          const closed = ease(Math.min(1, t * 2.2));
+          shackle.position.y = 1.75 - closed * 0.2;
+          body.scale.setScalar(0.88 + closed * 0.12);
+          cage.rotation.y = t * 0.22;
+          cage.material.opacity = 0.18 + closed * 0.24;
+        };
+      } else if (meta.kind === 'assemble') {
+        const pages = [];
+        for (let i = 0; i < 5; i += 1) {
+          const angle = i / 5 * Math.PI * 2;
+          const page = effectMesh(group, new THREE.BoxGeometry(0.64, 0.075, 0.46), i % 2 ? color : '#d7e6f2');
+          const start = new THREE.Vector3(Math.cos(angle) * 2.1, 0.4 + i * 0.18, Math.sin(angle) * 1.5);
+          const end = new THREE.Vector3(0, -0.88 + i * 0.12, 0);
+          page.position.copy(start);
+          page.rotation.y = angle;
+          pages.push({ page, start, end, angle });
+        }
+        update = (t) => {
+          const p = ease(t);
+          for (const entry of pages) {
+            entry.page.position.lerpVectors(entry.start, entry.end, p);
+            entry.page.rotation.y = entry.angle * (1 - p);
+          }
+        };
+      } else if (meta.kind === 'scan') {
+        const bar = effectMesh(group, new THREE.BoxGeometry(1.9, 0.055, 1.35), '#8be6ff', [0, -0.8, 0], 0.8);
+        const rings = [0, 1].map((index) => {
+          const ring = effectMesh(group, new THREE.RingGeometry(0.8, 0.85, 48), color, [0, -0.78, 0], 0.5);
+          ring.rotation.x = -Math.PI / 2;
+          ring.userData.offset = index * 0.5;
+          return ring;
+        });
+        update = (t) => {
+          const wave = 0.5 - Math.cos(t * Math.PI * 2) * 0.5;
+          bar.position.y = -0.8 + wave * 1.8;
+          bar.material.opacity = 0.35 + wave * 0.5;
+          for (const ring of rings) {
+            const p = (t + ring.userData.offset) % 1;
+            ring.scale.setScalar(0.7 + p * 1.2);
+            ring.material.opacity = (1 - p) * 0.55;
+          }
+        };
+      } else if (meta.kind === 'seal') {
+        const stamp = effectMesh(group, new THREE.CylinderGeometry(0.38, 0.52, 0.3, 32), '#f4c95d', [0, 2, 0], 0.94);
+        const handle = effectMesh(group, new THREE.CylinderGeometry(0.15, 0.22, 0.55, 24), '#d7e6f2', [0, 2.35, 0], 0.9);
+        const ring = effectMesh(group, new THREE.TorusGeometry(0.65, 0.055, 10, 40), '#f4c95d', [0, -0.78, 0], 0.8);
+        ring.rotation.x = Math.PI / 2;
+        update = (t) => {
+          const down = ease(Math.min(1, t * 2));
+          stamp.position.y = 2 - down * 1.25;
+          handle.position.y = stamp.position.y + 0.38;
+          const p = Math.max(0, (t - 0.45) / 0.55);
+          ring.scale.setScalar(0.6 + p * 1.1);
+          ring.material.opacity = (1 - p) * 0.85;
+        };
+      } else if (meta.kind === 'split') {
+        const labels = meta.labels || ['SEARCH', 'FRESH'];
+        const left = effectMesh(group, new THREE.SphereGeometry(0.28, 20, 16), '#b79cff', [0, -0.25, 0], 0.95);
+        const right = effectMesh(group, new THREE.SphereGeometry(0.28, 20, 16), '#f4c95d', [0, -0.25, 0], 0.95);
+        const leftText = effectText(group, labels[0], '#b79cff', [-1.25, -0.85, 0], 0.42);
+        const rightText = effectText(group, labels[1], '#f4c95d', [1.25, -0.85, 0], 0.42);
+        update = (t) => {
+          const p = ease(t);
+          left.position.x = -1.25 * p;
+          right.position.x = 1.25 * p;
+          leftText.material.opacity = p;
+          rightText.material.opacity = p;
+        };
+      } else if (meta.kind === 'sign') {
+        const left = effectMesh(group, new THREE.TorusGeometry(0.62, 0.09, 12, 40), '#b79cff', [-0.9, 0, 0.3], 0.9);
+        const right = effectMesh(group, new THREE.TorusGeometry(0.62, 0.09, 12, 40), '#f4c95d', [0.9, 0, 0.3], 0.9);
+        const check = effectText(group, '✓', '#56d98a', [0, 0, 0.55], 1.0);
+        const checkBaseScale = check.scale.clone();
+        update = (t) => {
+          const p = ease(t);
+          left.position.x = -0.9 + p * 0.55;
+          right.position.x = 0.9 - p * 0.55;
+          left.rotation.z = p * 0.5;
+          right.rotation.z = -p * 0.5;
+          check.material.opacity = Math.max(0, (t - 0.45) * 1.9);
+          check.scale.copy(checkBaseScale).multiplyScalar(0.8 + p * 0.35);
+        };
+      } else if (meta.kind === 'boundary') {
+        const wall = effectMesh(group, new THREE.PlaneGeometry(1.75, 2.2), color, [0, 0.1, 0.62], 0.24, true);
+        const token = effectMesh(group, new THREE.SphereGeometry(0.22, 18, 14), '#b79cff', [-1.8, 0, 0.9], 0.95);
+        const rejected = meta.label.includes('拒绝') || meta.label === '不可信输入';
+        update = (t) => {
+          const p = ease(t);
+          if (rejected) {
+            token.position.x = -1.8 + Math.min(1, p * 1.8) * 0.85 + (t > 0.6 ? Math.sin(t * 32) * 0.05 : 0);
+            token.material.color.set(t > 0.55 ? '#ff6b6b' : '#b79cff');
+            wall.material.opacity = 0.24 + Math.sin(t * Math.PI) * 0.35;
+          } else {
+            token.position.x = -1.8 + p * 3.6;
+            wall.material.opacity = 0.36 - p * 0.22;
+          }
+        };
+      } else if (meta.kind === 'replay') {
+        const orbit = effectMesh(group, new THREE.TorusGeometry(1.25, 0.035, 8, 64), color, [0, -0.45, 0], 0.48);
+        orbit.rotation.x = Math.PI / 2;
+        const token = effectMesh(group, new THREE.SphereGeometry(0.2, 18, 14), '#f4c95d', [1.25, -0.4, 0], 0.95);
+        update = (t) => {
+          const angle = t * Math.PI * 2;
+          token.position.set(Math.cos(angle) * 1.25, -0.4, Math.sin(angle) * 1.25);
+          orbit.material.opacity = 0.28 + Math.sin(t * Math.PI) * 0.35;
+        };
+      } else if (meta.kind === 'route') {
+        const chosen = state.sceneId === 'prompt' ? 0 : state.stageIndex % 3;
+        const lanes = state.sceneId === 'prompt' ? [0] : [-1, 0, 1];
+        const tokens = lanes.map((lane, index) => {
+          const token = effectMesh(group, new THREE.BoxGeometry(0.34, 0.34, 0.34), index === chosen ? '#56d98a' : '#7890b2', [lane * 1.25, 1.3, 0], index === chosen ? 0.95 : 0.2);
+          return { token, lane, index };
+        });
+        update = (t) => {
+          for (const entry of tokens) {
+            const p = ease(Math.max(0, Math.min(1, t * 1.35 - entry.index * 0.08)));
+            entry.token.position.y = 1.3 - p * 2.0;
+            entry.token.rotation.y = p * Math.PI;
+            entry.token.scale.setScalar(entry.index === chosen ? 0.85 + p * 0.35 : 0.72);
+          }
+        };
+      } else if (meta.kind === 'compare') {
+        const cells = [];
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 4; i += 1) {
+            const cell = effectMesh(group, new THREE.BoxGeometry(0.38, 0.25, 0.38), side < 0 ? '#4dd8ff' : '#56d98a', [side * 1.5, -0.6 + i * 0.36, 0], 0.88);
+            cells.push({ cell, side, y: cell.position.y });
+          }
+        }
+        const equal = effectText(group, '≈', '#f4c95d', [0, -0.05, 0.3], 0.85);
+        update = (t) => {
+          const p = ease(t);
+          for (const entry of cells) entry.cell.position.x = entry.side * (1.5 - p * 0.65);
+          equal.material.opacity = Math.max(0, (t - 0.35) * 1.6);
+          equal.rotation.z = Math.sin(t * Math.PI * 2) * 0.08;
+        };
+      } else if (meta.kind === 'measure') {
+        const candidate = effectMesh(group, new THREE.BoxGeometry(1.8, 0.22, 0.34), '#b79cff', [0, 0.42, 0], 0.9);
+        const baseline = effectMesh(group, new THREE.BoxGeometry(1.8, 0.22, 0.34), '#4dd8ff', [0, -0.42, 0], 0.9);
+        effectText(group, 'CAND', '#b79cff', [-1.45, 0.42, 0], 0.32);
+        effectText(group, 'BASE', '#4dd8ff', [-1.45, -0.42, 0], 0.32);
+        update = (t) => {
+          const a = 0.45 + (0.5 + Math.sin(t * Math.PI * 4) * 0.5) * 0.55;
+          const b = 0.45 + (0.5 + Math.sin(t * Math.PI * 4 + Math.PI) * 0.5) * 0.55;
+          candidate.scale.x = a;
+          baseline.scale.x = b;
+          candidate.position.x = -0.9 + a * 0.9;
+          baseline.position.x = -0.9 + b * 0.9;
+        };
+      } else if (meta.kind === 'pack') {
+        const lengths = [0.72, 1.28, 0.5];
+        const total = lengths.reduce((sum, value) => sum + value, 0);
+        const bars = [];
+        let cursor = -total / 2;
+        lengths.forEach((length, index) => {
+          const bar = effectMesh(group, new THREE.BoxGeometry(1, 0.34, 0.5), ['#b79cff', '#4dd8ff', '#56d98a'][index], [-1.5, 0.85 - index * 0.65, 0], 0.9);
+          bar.scale.x = length;
+          const end = new THREE.Vector3(cursor + length / 2, -0.55, 0);
+          bars.push({ bar, start: bar.position.clone(), end, index });
+          cursor += length;
+        });
+        const padding = meta.label.includes('poison') ? effectMesh(group, new THREE.BoxGeometry(0.55, 0.34, 0.5), '#ff9f68', [total / 2 + 0.32, -0.55, 0], 0.15) : null;
+        update = (t) => {
+          const p = ease(t);
+          for (const entry of bars) {
+            const local = ease(Math.max(0, Math.min(1, t * 1.3 - entry.index * 0.1)));
+            entry.bar.position.lerpVectors(entry.start, entry.end, local);
+          }
+          if (padding) padding.material.opacity = Math.max(0, (t - 0.5) * 1.5);
+        };
+      } else if (meta.kind === 'timeline') {
+        const values = state.sceneId === 'search' ? ['1st', '2nd', '1st', '2nd'] : [0, 2, 5, 9];
+        const dots = values.map((value, index) => {
+          const x = (index - 1.5) * 0.78;
+          const dot = effectMesh(group, new THREE.SphereGeometry(0.18, 18, 14), color, [x, -0.45, 0], 0.3);
+          effectText(group, String(value), '#e8f6ff', [x, -0.92, 0], 0.3);
+          if (index < 3) effectMesh(group, new THREE.BoxGeometry(0.62, 0.045, 0.045), '#7890b2', [x + 0.39, -0.45, 0], 0.45);
+          return dot;
+        });
+        update = (t) => {
+          dots.forEach((dot, index) => {
+            const p = ease(Math.max(0, Math.min(1, t * 4 - index)));
+            dot.scale.setScalar(0.7 + p * 0.55);
+            dot.material.opacity = 0.25 + p * 0.75;
+          });
+        };
+      } else if (meta.kind === 'budget') {
+        const frame = effectMesh(group, new THREE.BoxGeometry(3.25, 0.72, 0.65), color, [0, -0.35, 0], 0.28, true);
+        const segments = Array.from({ length: 6 }, (_, index) => {
+          const segment = effectMesh(group, new THREE.BoxGeometry(0.42, 0.36, 0.42), index < 4 ? '#4dd8ff' : '#f4c95d', [(index - 2.5) * 0.49, -0.35, 0], 0.15);
+          return segment;
+        });
+        update = (t) => {
+          frame.rotation.y = Math.sin(t * Math.PI) * 0.08;
+          segments.forEach((segment, index) => {
+            const p = ease(Math.max(0, Math.min(1, t * 7 - index)));
+            segment.scale.y = 0.25 + p * 0.75;
+            segment.material.opacity = 0.12 + p * 0.82;
+          });
+        };
+      } else if (meta.kind === 'simulate' || meta.kind === 'blocked') {
+        const cage = effectMesh(group, new THREE.BoxGeometry(2.05, 2.2, 1.75), color, [0, 0, 0], 0.3, true);
+        const ring = effectMesh(group, new THREE.TorusGeometry(1.2, 0.04, 8, 56), color, [0, -0.55, 0], 0.5);
+        ring.rotation.x = Math.PI / 2;
+        const slash = meta.kind === 'blocked' ? effectMesh(group, new THREE.BoxGeometry(0.14, 2.4, 0.12), '#ff6b6b', [0, 0, 0.9], 0.9) : null;
+        if (slash) slash.rotation.z = -0.72;
+        update = (t) => {
+          cage.rotation.y = t * 0.45;
+          ring.rotation.z = t * Math.PI * 2;
+          ring.material.opacity = 0.25 + Math.sin(t * Math.PI * 2) * 0.2;
+          if (slash) slash.scale.y = 0.4 + ease(t) * 0.6;
+        };
+      }
+      domain.add(group);
+      stageEffect = { group, update };
     }
 
     function disposeDomain() {
@@ -538,6 +826,7 @@
         }
       });
       domain = null;
+      stageEffect = null;
     }
 
     function buildScene() {
@@ -569,27 +858,80 @@
       state.dirty = true;
     }
 
-    function updateStage() {
+    function updateCameraMode() {
+      cameraMode.textContent = state.guided ? '导览镜头' : '自由视角';
+      cameraMode.setAttribute('aria-pressed', String(state.guided));
+      cameraMode.title = state.guided ? '镜头会跟随当前一幕；拖动画面可切换自由视角' : '镜头由你控制；点击可恢复逐幕跟拍';
+    }
+
+    function setGuided(value) {
+      state.guided = value;
+      updateCameraMode();
+      if (value) updateStage(true);
+      state.dirty = true;
+    }
+
+    function updateStageGoals(index) {
+      const data = SCENES[state.sceneId];
+      const active = data.nodes.find((node) => node.id === data.stages[index].active);
+      const center = new THREE.Vector3(0, 0.1, 0.25);
+      if (active) center.lerp(new THREE.Vector3().fromArray(active.pos), 0.68);
+      state.targetGoal.copy(center);
+      state.radiusGoal = data.camera.distance * (active ? 0.84 : 1);
+      state.yawGoal = data.camera.yaw + ((index % 3) - 1) * 0.055;
+      state.pitchGoal = data.camera.pitch + (index % 2 ? 0.018 : -0.012);
+    }
+
+    function updateStage(force = false) {
       const data = SCENES[state.sceneId];
       const ratio = state.elapsed / data.duration;
       let index = 0;
       for (let i = 0; i < data.stages.length; i += 1) {
         if (ratio >= data.stages[i].at) index = i;
       }
-      if (index === state.stageIndex) return;
+      if (index === state.stageIndex && !force) return;
+      const initial = state.stageIndex < 0;
       state.stageIndex = index;
       caption.textContent = data.stages[index].text;
+      chapterCount.textContent = `${String(index + 1).padStart(2, '0')} / ${String(data.stages.length).padStart(2, '0')}`;
+      chapterTitle.textContent = data.stages[index].short.replace(/^\d+\.\s*/, '');
+      analogy.textContent = data.story.analogies[index];
       [...steps.children].forEach((item, i) => item.classList.toggle('active', i === index));
       progress.setAttribute('aria-valuetext', data.stages[index].short);
-      const activeId = data.stages[index].active;
-      for (const node of animatedNodes) node.ring.visible = node.item.id === activeId;
+      state.activeId = data.stages[index].active;
+      for (const node of animatedNodes) {
+        const active = node.item.id === state.activeId;
+        node.ring.visible = active;
+        node.group.scale.setScalar(active ? 1.06 : 0.9);
+        node.label.material.opacity = active ? 1 : 0.58;
+        node.mesh.material.emissiveIntensity = active ? 0.25 : 0.06;
+      }
+      updateStageGoals(index);
+      if (initial && state.guided) {
+        state.target.copy(state.targetGoal);
+        state.radius = state.radiusGoal;
+        state.yaw = state.yawGoal;
+        state.pitch = state.pitchGoal;
+        updateCamera();
+      }
+      buildStageEffect();
       state.dirty = true;
+    }
+
+    function seekStage(index) {
+      const data = SCENES[state.sceneId];
+      const wrapped = (index + data.stages.length) % data.stages.length;
+      state.elapsed = Math.min(0.999, data.stages[wrapped].at + 0.002) * data.duration;
+      progress.value = String(Math.round(state.elapsed / data.duration * 1000));
+      updateStage(true);
     }
 
     function setScene(sceneId) {
       state.sceneId = sceneId;
       state.elapsed = 0;
       state.stageIndex = -1;
+      state.activeId = '';
+      state.target.set(0, 0.1, 0.25);
       const data = SCENES[sceneId];
       state.yaw = data.camera.yaw;
       state.pitch = data.camera.pitch;
@@ -598,9 +940,14 @@
       title.textContent = data.title;
       docLink.href = data.doc;
       docLink.textContent = data.docLabel;
-      steps.replaceChildren(...data.stages.map((item) => {
+      steps.replaceChildren(...data.stages.map((item, index) => {
         const li = document.createElement('li');
-        li.textContent = item.short;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.short;
+        button.setAttribute('aria-label', `跳到第 ${index + 1} 幕：${item.short}`);
+        button.addEventListener('click', () => seekStage(index));
+        li.append(button);
         return li;
       }));
       for (const tab of tabs) {
@@ -613,6 +960,7 @@
       updateCamera();
       buildScene();
       updateStage();
+      updateCameraMode();
     }
 
     function updatePlayButton() {
@@ -620,6 +968,9 @@
       play.setAttribute('aria-pressed', String(state.playing));
     }
 
+    previousStage.addEventListener('click', () => seekStage(state.stageIndex - 1));
+    nextStage.addEventListener('click', () => seekStage(state.stageIndex + 1));
+    cameraMode.addEventListener('click', () => setGuided(!state.guided));
     play.addEventListener('click', () => {
       state.playing = !state.playing;
       updatePlayButton();
@@ -632,6 +983,9 @@
       state.radius = data.camera.distance;
       state.zoom = data.camera.zoom;
       state.elapsed = 0;
+      state.stageIndex = -1;
+      state.guided = true;
+      updateCameraMode();
       updateCamera();
       updateStage();
       state.dirty = true;
@@ -655,6 +1009,7 @@
 
     canvas.addEventListener('pointerdown', (event) => {
       canvas.focus();
+      setGuided(false);
       canvas.setPointerCapture(event.pointerId);
       state.dragging = { x: event.clientX, y: event.clientY, yaw: state.yaw, pitch: state.pitch, moved: 0 };
       canvas.style.cursor = 'grabbing';
@@ -693,9 +1048,11 @@
         updatePlayButton();
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
+        setGuided(false);
         state.yaw += event.key === 'ArrowLeft' ? -0.1 : 0.1;
       } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         event.preventDefault();
+        setGuided(false);
         state.pitch = Math.max(0.08, Math.min(1.35, state.pitch + (event.key === 'ArrowUp' ? -0.08 : 0.08)));
       } else if (event.key === '+' || event.key === '=' || event.key === '-') {
         event.preventDefault();
@@ -707,6 +1064,10 @@
         state.pitch = data.camera.pitch;
         state.radius = data.camera.distance;
         state.zoom = data.camera.zoom;
+        state.guided = true;
+        state.stageIndex = -1;
+        updateCameraMode();
+        updateStage();
       } else {
         return;
       }
@@ -735,11 +1096,23 @@
       const data = SCENES[state.sceneId];
       if (state.playing && !document.hidden) {
         state.elapsed = (state.elapsed + delta) % data.duration;
-        if (!state.dragging) state.yaw += delta * 0.00002;
         progress.value = String(Math.round(state.elapsed / data.duration * 1000));
-        updateCamera();
         updateStage();
         state.dirty = true;
+      }
+      if (state.guided) {
+        const moving = state.target.distanceToSquared(state.targetGoal) > 0.00001
+          || Math.abs(state.radius - state.radiusGoal) > 0.001
+          || Math.abs(state.yaw - state.yawGoal) > 0.0001
+          || Math.abs(state.pitch - state.pitchGoal) > 0.0001;
+        if (moving) {
+          const blend = reducedMotion ? 1 : Math.min(1, delta * 0.006);
+          state.target.lerp(state.targetGoal, blend);
+          state.radius += (state.radiusGoal - state.radius) * blend;
+          state.yaw += (state.yawGoal - state.yaw) * blend;
+          state.pitch += (state.pitchGoal - state.pitch) * blend;
+          updateCamera();
+        }
       }
       const transition = reducedMotion ? 1 : Math.min(1, (now - state.transitionStarted) / 550);
       if (domain && transition < 1) {
@@ -748,24 +1121,39 @@
       } else if (domain) {
         domain.scale.setScalar(1);
       }
-      if (state.playing && !reducedMotion) {
-        for (const node of animatedNodes) {
-          node.group.position.y = node.baseY + Math.sin(now / 900 + node.item.pos[0]) * 0.035;
-          if (node.ring.visible) {
-            const pulse = 1 + Math.sin(now / 230) * 0.07;
-            node.ring.scale.setScalar(pulse);
-            node.mesh.material.emissiveIntensity = 0.24 + Math.sin(now / 260) * 0.07;
-          } else {
-            node.mesh.material.emissiveIntensity = 0.13;
+      for (const node of animatedNodes) {
+        const active = node.item.id === state.activeId;
+        const bob = active && state.playing && !reducedMotion ? Math.sin(state.elapsed / 420) * 0.055 : 0;
+        node.group.position.y = node.baseY + bob;
+        if (active) {
+          const pulse = reducedMotion ? 1 : 1 + Math.sin(state.elapsed / 230) * 0.07;
+          node.ring.scale.setScalar(pulse);
+          if (node.kind === 'gear' && node.spinner) node.spinner.rotation.z = state.elapsed * 0.0012;
+          if (node.kind === 'clock' && node.minute && node.hour) {
+            node.minute.rotation.z = -0.35 - state.elapsed * 0.002;
+            node.hour.rotation.z = 0.35 - state.elapsed * 0.00035;
           }
+          if (state.playing && !reducedMotion) node.mesh.material.emissiveIntensity = 0.24 + Math.sin(state.elapsed / 260) * 0.07;
         }
-        stars.rotation.y += delta * 0.000004;
+      }
+      if (state.playing && !reducedMotion) stars.rotation.y += delta * 0.000004;
+      if (stageEffect) {
+        const stage = data.stages[state.stageIndex];
+        const nextAt = state.stageIndex + 1 < data.stages.length ? data.stages[state.stageIndex + 1].at : 1;
+        const ratio = state.elapsed / data.duration;
+        const local = Math.max(0, Math.min(1, (ratio - stage.at) / Math.max(0.001, nextAt - stage.at)));
+        stageEffect.update(reducedMotion ? 0.7 : local, state.elapsed / 1000);
       }
       for (const link of animatedLinks) {
+        const relevant = link.item.from === state.activeId || link.item.to === state.activeId;
+        link.tube.material.opacity = relevant ? (link.item.dashed ? 0.5 : 0.72) : 0.12;
+        link.arrow.material.opacity = relevant ? 0.9 : 0.18;
         for (const particle of link.particles) {
+          particle.mesh.visible = relevant;
+          if (!relevant) continue;
           const t = ((state.elapsed / 2600) + (link.item.phase || 0) + particle.offset) % 1;
           particle.mesh.position.copy(link.curve.getPoint(t));
-          const pulse = 0.85 + Math.sin(now / 180 + t * 8) * 0.18;
+          const pulse = reducedMotion ? 1 : 0.85 + Math.sin(state.elapsed / 180 + t * 8) * 0.18;
           particle.mesh.scale.setScalar(pulse);
         }
       }

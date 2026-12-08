@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -191,6 +192,72 @@ def test_system_3d_uses_domain_objects_instead_of_generic_cubes():
         assert f"function {factory}" in script
     assert "built = semanticModel(item)" in script
     assert "new THREE.Mesh(roundedGeometry(...item.size)" not in script
+
+
+def test_visual_navigation_opens_markdown_in_the_reader():
+    maintenance = 'href="reader.html?doc=docs%2Fvisual%2FREADME.md"'
+    project = 'href="reader.html?doc=README.zh-CN.md"'
+    for page in ("index.html", "system.html"):
+        html = (VISUAL / page).read_text(encoding="utf-8")
+        assert maintenance in html
+        assert project in html
+    reader = (VISUAL / "reader.html").read_text(encoding="utf-8")
+    assert project in reader
+    assert 'href="reader.html?doc=docs%2Fagent-skills.md"' in reader
+    for page in ("index.html", "system.html", "reader.html"):
+        html = (VISUAL / page).read_text(encoding="utf-8")
+        for href in re.findall(r'href="([^"]+)"', html):
+            source_path = href.split("?", 1)[0].split("#", 1)[0]
+            assert not source_path.endswith(".md"), f"{page} bypasses the reader: {href}"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_system_3d_storybook_drives_plain_language_mechanisms():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const context = { window: {} };
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('docs/visual/assets/system3d.js', 'utf8'), context);
+const api = context.window.SFSystem3D;
+api.validateScenes();
+let stageTotal = 0;
+const effects = new Set();
+for (const [sceneId, scene] of Object.entries(api.SCENES)) {
+  if (!api.STORYBOOK[sceneId]) throw new Error(`missing story ${sceneId}`);
+  stageTotal += scene.stages.length;
+  scene.stages.forEach((stage, index) => {
+    const analogy = scene.story.analogies[index];
+    const effect = scene.story.visuals[index];
+    if (!analogy || analogy.length < 18 || !/[。！？]$/.test(analogy)) throw new Error(`weak analogy ${sceneId}/${index}`);
+    if (!effect || !effect.kind || !effect.label) throw new Error(`missing visual ${sceneId}/${index}`);
+    effects.add(effect.kind);
+  });
+}
+if (stageTotal !== 59) throw new Error(`unexpected stage count ${stageTotal}`);
+if (effects.size !== 16) throw new Error(`expected 16 mechanism kinds, got ${effects.size}`);
+console.log(`scenes=${Object.keys(api.SCENES).length},stages=${stageTotal},effects=${effects.size}`);
+"""
+    result = subprocess.run(["node", "-e", script], cwd=ROOT, check=False, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "scenes=9,stages=59,effects=16" in result.stdout
+    html = (VISUAL / "system.html").read_text(encoding="utf-8")
+    for element in ("scene-prev", "scene-next", "scene-camera", "scene-chapter-title", "scene-analogy"):
+        assert f'id="{element}"' in html
+    renderer = (VISUAL / "assets" / "system3d-webgl.js").read_text(encoding="utf-8")
+    assert "function buildStageEffect()" in renderer
+    for kind in (
+        "lock", "assemble", "scan", "seal", "split", "sign", "boundary", "replay",
+        "route", "compare", "measure", "pack", "timeline", "budget", "simulate", "blocked",
+    ):
+        assert f"meta.kind === '{kind}'" in renderer
+    assert "stageEffect.update(" in renderer
+    assert "function seekStage(index)" in renderer
+    assert "state.target.lerp(state.targetGoal" in renderer
+    assert "spinner: built.spinner" in renderer
+    assert "node.minute.rotation.z" in renderer
+    fallback = (VISUAL / "assets" / "system3d.js").read_text(encoding="utf-8")
+    assert "cameraMode.hidden = true" in fallback
 
 
 def test_home_links_to_the_dedicated_3d_page_without_loading_webgl():

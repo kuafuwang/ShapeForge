@@ -12,7 +12,7 @@
 <body class="system-page">
   <header class="topbar">
     <a class="brand" href="index.html"><span class="brand-mark">SF</span><span>ShapeForge 文档</span></a>
-    <nav><a href="index.html">文档库</a><a href="system.html" aria-current="page">3D 系统图</a><a href="README.md">维护说明</a><a href="../../README.zh-CN.md">项目 README</a></nav>
+    <nav><a href="index.html">文档库</a><a href="system.html" aria-current="page">3D 系统图</a><a href="reader.html?doc=docs%2Fvisual%2FREADME.md">维护说明</a><a href="reader.html?doc=README.zh-CN.md">项目 README</a></nav>
   </header>
 
   <main class="page">
@@ -20,19 +20,19 @@
       <div>
         <p class="eyebrow">INTERACTIVE SYSTEM ATLAS</p>
         <h1>看见 ShapeForge 如何工作</h1>
-        <p class="hero-copy">选择一条路径，观察候选、数据与证据如何在系统中流动。所有场景都在本机渲染，不发送文档或遥测数据。</p>
+        <p class="hero-copy">把抽象协议演给你看：考卷如何封存、变长序列如何装箱、候选如何过安检、证据如何盖章。选择一条路径，逐幕看懂 ShapeForge；所有动画都在本机渲染。</p>
       </div>
       <div class="hero-stats" aria-label="3D 场景统计">
-        <div><strong>9</strong><span>个系统场景</span></div>
-        <div><strong>3D</strong><span>立体数据流</span></div>
+        <div><strong>59</strong><span>幕白话导览</span></div>
+        <div><strong>16</strong><span>种机制动画</span></div>
         <div><strong>0</strong><span>运行时网络请求</span></div>
       </div>
     </section>
 
     <section class="panel system-3d" aria-labelledby="system-3d-title">
       <div class="section-head">
-        <h2 id="system-3d-title">3D 系统运行图</h2>
-        <span>拖动旋转 · 滚轮缩放 · 点击节点读文档 · 空格暂停</span>
+        <h2 id="system-3d-title">会讲故事的 3D 技术图</h2>
+        <span>逐幕导览 · 拖动退出跟拍 · 滚轮缩放 · 点击节点读文档 · 空格暂停</span>
       </div>
       <div class="system-3d-controls">
         <div class="scene-tabs" role="group" aria-label="选择系统场景">
@@ -47,6 +47,9 @@
           <button class="scene-tab" type="button" data-scene="npu" aria-pressed="false">NPU 模拟边界</button>
         </div>
         <div class="scene-actions">
+          <button id="scene-prev" class="button" type="button" aria-label="上一幕">← 上一幕</button>
+          <button id="scene-next" class="button" type="button" aria-label="下一幕">下一幕 →</button>
+          <button id="scene-camera" class="button" type="button" aria-pressed="true">导览镜头</button>
           <button id="scene-play" class="button" type="button" aria-pressed="true">暂停动画</button>
           <button id="scene-reset" class="button" type="button">重置视角</button>
         </div>
@@ -55,6 +58,19 @@
         <canvas id="system-3d-canvas" tabindex="0" role="img" aria-label="ShapeForge 三维系统运行图。拖动旋转，滚轮缩放，点击节点阅读对应文档。">
           当前浏览器不支持 Canvas。请使用下方的文字步骤和文档链接理解系统。
         </canvas>
+        <div class="scene-hud" aria-live="polite" aria-atomic="true">
+          <div class="scene-chapter">
+            <span id="scene-chapter-count">01 / 06</span>
+            <strong id="scene-chapter-title">固定任务合同</strong>
+            <p id="scene-analogy">就像考试开始前封存试卷和评分规则，之后谁都不能临时改题。</p>
+          </div>
+          <div class="scene-legend" aria-label="动画颜色图例">
+            <span><i class="legend-input"></i>候选 / 数据</span>
+            <span><i class="legend-check"></i>独立校验</span>
+            <span><i class="legend-proof"></i>证据 / 门禁</span>
+          </div>
+        </div>
+        <div class="scene-gesture-hint">拖动旋转 · 点击物体读原文</div>
         <noscript><p class="map-note">JavaScript 未启用。请使用下方的文字步骤和文档链接理解系统。</p></noscript>
       </div>
       <div class="scene-timeline">
