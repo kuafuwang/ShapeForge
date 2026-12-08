@@ -65,6 +65,17 @@ def test_kda_source_reading_is_a_dedicated_topic():
     assert "['kda', 'KDA 专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
 
 
+def test_harness_paper_readings_are_a_dedicated_topic():
+    """67 篇论文及导读进入 Harness 专题，不与工程计划混排。"""
+    data = payload()
+    topic = [doc for doc in data["docs"] if doc["category"] == "harness-papers"]
+    assert len(topic) == 68
+    assert all(doc["path"].startswith("docs/源码阅读/Harness/") for doc in topic)
+    assert sum(doc["path"] == "docs/源码阅读/Harness/README.md" for doc in topic) == 1
+    assert data["manifest"]["categories"]["harness-papers"] == 68
+    assert "['harness-papers', 'Harness 专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
+
+
 def test_offline_assets_and_licenses_exist():
     for relative in (
         "index.html",

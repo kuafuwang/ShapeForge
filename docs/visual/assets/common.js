@@ -5,6 +5,7 @@
   const categories = [
     ['overview', '项目入口'],
     ['kda', 'KDA 专题'],
+    ['harness-papers', 'Harness 专题'],
     ['tutorials', '新手与专业教程'],
     ['architecture', '架构与协议'],
     ['harness', '可信 harness'],
