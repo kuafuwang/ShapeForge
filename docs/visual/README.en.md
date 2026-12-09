@@ -23,7 +23,7 @@ Then open `http://127.0.0.1:8000/`. No npm dependencies are required, no CDN is 
 
 ## Guided reading flows
 
-Role-based entries on the home page open a sequence rather than an isolated document. The reader sidebar lists every step and the current position, and the bottom navigation moves to the previous or next document. Free reading remains available. Current flows cover new agents, kernel authors, task authors, independent reviewers, and the Prompt/LLM workflow.
+Home-page entries open a sequence, and the reader can switch among the flows that contain the current document, rather than leaving you in an isolated page. The reader sidebar lists every step and the current position, and the bottom navigation moves to the previous or next document. Free reading remains available. Eight flows are available in order: new agents (`agent`, 5 docs), kernel authors (`kernel`, 5), task authors (`author`, 4), independent reviewers (`reviewer`, 4), the Prompt/LLM workflow (`prompt`, 5), debugging (`debug`, 4), offline learning and extension (`extend`, 4), and backend/target/Track integration (`integrate`, 4). They match the [goal directory in agent-skills](../agent-skills.en.md) one for one; the six work goals in the root README lead to `author`, `kernel`, `reviewer`, `integrate`, `extend`, and `debug` respectively.
 
 The table of contents highlights the current section while scrolling, a top bar shows page progress, and a back-to-top button appears after longer reads. Flows are defined by `readingFlows` in `assets/common.js`; every document ID in a new flow must exist in the generated index.
 

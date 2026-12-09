@@ -363,7 +363,7 @@ vm.runInContext(fs.readFileSync('docs/visual/assets/common.js', 'utf8'), context
 const api = context.window.SFVisual;
 const ids = new Set(api.docs.map((doc) => doc.id));
 for (const flow of api.readingFlows) {
-  if (flow.steps.length < 4) throw new Error(`${flow.id}: too short`);
+  if (flow.steps.length < 4 || flow.steps.length > 5) throw new Error(`${flow.id}: expected 4-5 steps`);
   if (new Set(flow.steps).size !== flow.steps.length) throw new Error(`${flow.id}: duplicate step`);
   for (const step of flow.steps) {
     if (!ids.has(step)) throw new Error(`${flow.id}: missing ${step}`);
@@ -374,7 +374,7 @@ console.log(api.readingFlows.map((flow) => `${flow.id}:${flow.steps.length}`).jo
 """
     result = subprocess.run(["node", "-e", script], cwd=ROOT, check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "agent:5,kernel:5,author:4,reviewer:4,prompt:5" in result.stdout
+    assert result.stdout.strip() == "agent:5,kernel:5,author:4,reviewer:4,prompt:5,debug:4,extend:4,integrate:4"
 
 
 def test_reader_sidebars_have_independent_accessible_toggles():

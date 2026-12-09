@@ -95,14 +95,23 @@ A candidate at 80% of peak is not necessarily good: it may be numerically wrong,
 
 ## Do not mix search, confirmation, and publication
 
-| Layer | What to look at | One-sentence boundary |
-| --- | --- | --- |
-| Search selection | Whether the current window is worth changing the seed | It affects only the next round. It is not an external conclusion |
-| Same-window ablation | Whether a change produces a net gain | It proves this change. It does not prove the whole domain |
-| fresh confirmation | Search-seed recheck + fresh-seed remeasurement, with identity bound field by field | A necessary condition before publication |
-| publication | The publication predicate, quiet timing, identity, and authorization | When `publication_allowed=false`, do not publish |
+### What you can say at most right now
 
-Current v2 confirmation targets only the winning candidate: first a recheck on the search seed with `reps=3`, then a remeasurement on a fresh seed with `reps=15`. The old `confirm_batches` and `confirm_top` are legacy fields. Do not read them as a v1 challenger pool.
+Write the conclusion according to the furthest stage the evidence has actually reached, not according to the size of the number:
+
+| Stage | What you can say at most now | What remains unsaid / the next step |
+| --- | --- | --- |
+| Build evidence | `build` / `BuildProvenance` fixes the candidate bytes, artifacts, and toolchain identity | **Build evidence is not evaluation evidence**. Actual execution is still required before claiming correctness or speed |
+| `quick` self-check | Compile, ABI, safety, and differential checks required by this mode passed; there was no timing | There is no performance number. It only decides whether the version is worth continuing |
+| `timed` self-check | Correctness and timing observations for this SHA in this window | They guide only the next version. They are not search best, fresh confirmation, or publication |
+| Search-period search best | After outer `full` reevaluation and the promotion gate, `best_speedup` may be used to select a seed | It has selection bias and is not a confirmed or published value. Search/exploration records without publication rights keep `publication_allowed=false` |
+| `confirm_subject`, first stage | The current winner was rebuilt, executed, and rechecked on search seed 7 with `reps=3` | Passing only admits it to the fresh stage. The first stage is not complete confirmation |
+| `confirm_subject`, fresh stage | Remeasure with a fresh seed different from 7 and `reps=15`. Only when both reports, expected, identity, and quiet timing pass does the sidecar become `status=confirmed`; the confirmed value comes only from the fresh report | **Fresh confirmation is not automatically publication**. `best_speedup` cannot substitute |
+| Unique publication predicate | Only after `conclusion_of_run → conclusion_verdict` (`_v2_conclusion_verdict` for v2) fully passes may a published speedup recomputed from the fresh report be formed | Any sidecar, source/Track, recomputation, or result-value reconciliation failure refuses publication. This does not claim that any existing run is published |
+| Stopped / not publishable | State only the stop, failure, unknown, or non-publication outcome and its reason | With no baseline, no winner, unavailable evaluation, an ultimately rejected confirmation, or a failed predicate, the published value is empty and the external position remains `publication_allowed=false`. Never fall back to `best_speedup` |
+| Separate shape-portfolio decisions | Each shard independently satisfies `latency_ratio <= 1.10`; only then describe `specialized_hit_speedup` and `effective_end_to_end_speedup`, which includes real fallback work, within their respective scopes | Fallback earns no variant credit, and an aggregate cannot hide a local regression. `PerformanceReport.publishable` is not external publication permission |
+
+Current v2 confirmation targets only the winning candidate: first a recheck on the search seed with `reps=3`, then a remeasurement on a fresh seed with `reps=15`. The old `confirm_batches` and `confirm_top` are legacy fields. Do not read them as a v1 challenger pool. The lifecycle flowchart is in [Evaluation architecture](../架构/评测.en.md); its publishable branch does not mean a publishable result currently exists.
 
 ## These six phrasings need to change
 

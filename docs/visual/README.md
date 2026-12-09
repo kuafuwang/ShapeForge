@@ -23,7 +23,7 @@ uv run python -m http.server --directory docs/visual 8000
 
 ## 连续阅读路径
 
-首页的角色入口会进入一条阅读路径，而不是只打开一篇孤立文档。阅读器侧栏显示路径中的全部步骤和当前位置，底部提供上一篇/下一篇；可以选择自由阅读，不被路径限制。当前提供 Agent 新手、Kernel 生成、任务作者、独立复核者，以及 Prompt/LLM 工作流五条路径。
+首页入口会进入一条阅读路径，阅读器也可以切换当前文档所属的路径，而不是只打开一篇孤立文档。阅读器侧栏显示路径中的全部步骤和当前位置，底部提供上一篇/下一篇；可以选择自由阅读，不被路径限制。当前按顺序提供八条路径：Agent 新手（`agent`，5 篇）、Kernel 生成（`kernel`，5 篇）、任务作者（`author`，4 篇）、独立复核者（`reviewer`，4 篇）、Prompt/LLM 工作流（`prompt`，5 篇）、故障定位（`debug`，4 篇）、离线学习与扩展（`extend`，4 篇）、backend/target/Track 接入（`integrate`，4 篇）。它们与 [agent-skills 的目标目录](../agent-skills.md) 一一对应；根 README 的六个工作目标分别进入 `author`、`kernel`、`reviewer`、`integrate`、`extend` 和 `debug`。
 
 正文目录会随滚动高亮当前章节，顶部进度条显示页面阅读进度，滚动较远后可用“返回顶部”。路径只由 `assets/common.js` 中的 `readingFlows` 驱动，新增路径时其每个文档 ID 都必须存在于生成的索引中。
 

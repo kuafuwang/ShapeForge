@@ -22,17 +22,18 @@ ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形�
 | EvalReport | 一次评测留下的 schema-4 报告：`status`、停在哪一关的 `stage`、正确性、按模式取得的计时，以及评测身份 | `--quick` 在 benchmark 前停止；先看 `status` 和 `stage`，再看任何速度数字 |
 | 换一批输入再测（fresh confirmation） | 现行 v2 先在搜索种子上以 `reps=3` 复核优胜候选，再在 fresh 种子上以 `reps=15` 复测 | 它绑定同一候选；不等于搜索期最好值，之后仍要过发布门 |
 
-## 第一次来，按目标选一篇
+## 按目标开始
 
-不必先读完整个架构。按目标选一行；教程会指回权威合同，不另造一套规则。
+按想完成的事选路径，不必按文档分类自己拼图。每行都进入目标目录里的一段短顺序清单；清单同时标出离线阅读器的 flow，可以接着用上一篇/下一篇连续阅读。
 
-| 我想做什么 | 先读 | 第一份有用产物 |
+| 我想做什么 | 详细路径 | 走完得到什么 |
 | --- | --- | --- |
-| 用编程 agent 做一个小的仓库改动 | [Agent 新手第一课](docs/教程/Agent-新手第一课.md)，再读 `CONTRIBUTING.md` | 范围明确的 diff、实际运行的检查和剩余不确定项 |
-| 写第一颗 Metal 候选 | [Kernel 生成新手第一课](docs/教程/Kernel-生成新手第一课.md) | 一颗正确候选、它的 EvalReport，以及解释下一步的笔记 |
-| 读懂计时或确认结果 | [Kernel 测量与证据入门](docs/教程/Kernel-测量与证据入门.md) | 把结论正确标成 quick、timed、`ab`、fresh confirmation 或不可发布 |
-| 不用 GPU 跑通系统，或学习怎样扩展它 | [离线系统演练](docs/教程/离线系统演练.md)，再读[源码导读](docs/教程/源码导读：追踪一个候选.md)和[身份影响地图](docs/教程/源码修改的身份影响.md) | 一次脚本化运行、一张从症状到函数的地图，以及一个边界明确的扩展方案 |
-| 新增任务、复核证据或接入后端 | [专业工作包目录](docs/agent-skills.md#专业人员的工作包) | 对应那件工作的专业检查单 |
+| 新增一道 OpSpec v2 任务 | [任务作者路径](docs/agent-skills.md#新增一道-opspec-v2-任务)（`author`） | 可评审的任务合同、oracle、baseline、case 和负例 |
+| 写第一颗 Metal 候选 | [第一颗候选](docs/agent-skills.md#写第一颗候选)（`kernel`） | 正确候选、EvalReport，以及解释下一步的笔记 |
+| 独立复核证据 | [证据复核](docs/agent-skills.md#独立复核证据)（`reviewer`） | 核过身份、fresh、发布门和 blocker 的范围化结论 |
+| 接入 backend、target 或 Track | [接入路径](docs/agent-skills.md#接入-backendtarget-或-track)（`integrate`） | 分清四层边界、能力拒绝和证据要求的接入方案 |
+| 离线学习与扩展 | [离线实战与扩展](docs/agent-skills.md#离线学习与扩展)（`extend`） | 一次脚本化运行、一张源码地图和一个只读扩展练习 |
+| 读错误并定位源码 | [故障定位](docs/agent-skills.md#读错误并定位源码)（`debug`） | 失败码、聚焦复现、负责函数和受影响身份 |
 
 读文档和跑 CPU 安全套件，不需要做付费模型或 GPU 实验。下面会明确标出哪些命令实际使用 GPU。
 

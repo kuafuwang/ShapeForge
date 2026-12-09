@@ -95,14 +95,23 @@ roofline 先用任务的 `work_accounting`，看**声明的参考算法**给这�
 
 ## 搜索、确认、发布不要混
 
-| 层 | 看什么 | 一句边界 |
-| --- | --- | --- |
-| 搜索选择 | 当前窗口里是否值得换种子 | 只影响下一轮，不是对外结论 |
-| 同窗口消融 | 某个改动是否带来净收益 | 证明这个改动，不证明全域 |
-| fresh confirmation | 搜索种子复核 + fresh 种子复测，身份逐字段绑定 | 发布前的必要条件 |
-| publication | 发布谓词、计时安静、身份和授权 | `publication_allowed=false` 时不发布 |
+### 此刻最多能说什么
 
-当前 v2 的确认只针对优胜候选：先按搜索种子 `reps=3` 复核，再按 fresh 种子 `reps=15` 复测。旧的 `confirm_batches`、`confirm_top` 是遗留字段，不要按 v1 的挑战者池理解。
+按证据已经到达的最远位置写结论，不按数字大小写：
+
+| 阶段 | 此刻最多能说什么 | 仍不能说什么 / 下一步 |
+| --- | --- | --- |
+| 构建证据 | `build` / `BuildProvenance` 固定了候选字节、产物和工具链身份 | **构建证据不是评测证据**；还须实际执行，才能谈正确性或速度 |
+| `quick` 自测 | 本模式要求的编译、ABI、安全和差分通过；没有计时 | 没有性能数字，只能决定是否值得继续 |
+| `timed` 自测 | 这一 SHA 在本窗口里的正确性与计时观察 | 只指导下一版；不等于 search best、fresh confirmation 或发布 |
+| 搜索期 search best | 外层 `full` 复评且过晋升门后，`best_speedup` 可用于选种子 | 有选择偏差，不是确认或发布值；搜索/探索不可发布时保持 `publication_allowed=false` |
+| `confirm_subject` 第一段 | 当前优胜者已按搜索种子 7、`reps=3` 重新构建、执行并通过复核 | 只准进入 fresh 段；第一段不是完整确认 |
+| `confirm_subject` fresh 段 | 按不同于 7 的 fresh 种子、`reps=15` 复测；两报告、expected、身份和安静计时都通过后，sidecar 才为 `status=confirmed`，确认值只取 fresh 报告 | **fresh confirmation 不自动等于发布**；不能用 `best_speedup` 递补 |
+| 唯一发布谓词 | `conclusion_of_run → conclusion_verdict`（v2 为 `_v2_conclusion_verdict`）全部通过后，才可形成从 fresh 报告重算的发布加速比 | sidecar、源码/Track、重算或结果数值对账任一失败都不发布；这里不声明任何现有 run 已发布 |
+| 停止 / 不可发布 | 只能陈述停止、失败、unknown 或不可发布及其原因 | 无基线、无优胜者、评测不可用、确认最终拒绝或谓词失败时发布值为空，对外保持 `publication_allowed=false`；不得回退 `best_speedup` |
+| Shape portfolio 另行判定 | 每个 shard 独立满足 `latency_ratio <= 1.10`，再按各自范围描述 `specialized_hit_speedup` 与含真实 fallback 的 `effective_end_to_end_speedup` | fallback 不给 variant 记功，聚合值不能掩盖局部退步；`PerformanceReport.publishable` 不是对外发布许可 |
+
+当前 v2 的确认只针对优胜候选：先按搜索种子 `reps=3` 复核，再按 fresh 种子 `reps=15` 复测。旧的 `confirm_batches`、`confirm_top` 是遗留字段，不要按 v1 的挑战者池理解。生命周期的流程图见 [架构/评测.md](../架构/评测.md)；图中的可发布分支不表示当前已有可发布结果。
 
 ## 这六种说法要改
 

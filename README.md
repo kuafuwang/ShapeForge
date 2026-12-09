@@ -26,17 +26,18 @@ The rest of this page uses the words below in these senses. Multi-DSL means seve
 | EvalReport | The schema-4 result of one evaluation: `status`, stopping `stage`, correctness, timing when requested, and evaluation identity | `--quick` stops before benchmark timing; read `status` and `stage` before any speed number |
 | Fresh confirmation | Current v2 rechecks the winner on the search seed with `reps=3`, then remeasures it on a fresh seed with `reps=15` | It binds the same candidate; it is separate from search best and still subject to the publication gate |
 
-## New here? Choose one path
+## Start with a goal
 
-You do not need to read the whole architecture before doing useful work. Pick the row that matches your goal; each tutorial points back to the authoritative contract instead of creating a second one.
+Choose an outcome, not a document category. Each link opens a short ordered path in the goal directory; the page also names the matching offline-reader flow, so you can continue with previous/next navigation instead of assembling your own reading list.
 
-| I want to… | Start with | A useful first result |
+| I want to… | Detailed path | You leave with |
 | --- | --- | --- |
-| Make a small repository change with a coding agent | [Agent beginner lesson one](docs/教程/Agent-新手第一课.md), then `CONTRIBUTING.md` | A scoped diff, the exact checks run, and any remaining unknowns |
-| Write my first Metal candidate | [Kernel generation beginner lesson one](docs/教程/Kernel-生成新手第一课.md) | A correct candidate, its EvalReport, and notes explaining the next change |
-| Understand a timing or confirmation result | [Kernel measurement and evidence primer](docs/教程/Kernel-测量与证据入门.md) | A claim labelled correctly as quick, timed, `ab`, fresh confirmation, or not publishable |
-| Run the system without a GPU or learn how to extend it | [Offline system lab](docs/教程/离线系统演练.en.md), then [source guide](docs/教程/源码导读：追踪一个候选.en.md) and [identity impact map](docs/教程/源码修改的身份影响.en.md) | A scripted run, a map from symptoms to functions, and a scoped extension plan |
-| Add a task, review evidence, or attach a backend | [The tutorial directory](docs/agent-skills.en.md#work-packets-for-specialists) | The specialist checklist for that exact job |
+| Add an OpSpec v2 task | [Task authoring](docs/agent-skills.en.md#add-an-opspec-v2-task) (`author`) | A reviewable task contract, oracle, baselines, cases, and negative checks |
+| Write my first Metal candidate | [First candidate](docs/agent-skills.en.md#write-my-first-candidate) (`kernel`) | A correct candidate, its EvalReport, and notes for the next change |
+| Review evidence independently | [Evidence review](docs/agent-skills.en.md#review-evidence-independently) (`reviewer`) | A scoped verdict with identity, freshness, publication, and blockers checked |
+| Attach a backend, target, or Track | [Integration](docs/agent-skills.en.md#attach-a-backend-target-or-track) (`integrate`) | A four-layer integration plan with explicit capability and evidence boundaries |
+| Learn offline and extend the system | [Offline lab and extension](docs/agent-skills.en.md#learn-offline-and-extend-the-system) (`extend`) | A scripted run, a source map, and a small read-only extension exercise |
+| Read an error and locate the source | [Debugging](docs/agent-skills.en.md#read-an-error-and-locate-the-source) (`debug`) | The failure code, focused reproduction, owning functions, and affected identity |
 
 Reading documents and running the safe CPU tests do not require paid-model or GPU experiments. The commands below are marked where they do touch the GPU.
 
