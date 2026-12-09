@@ -148,6 +148,7 @@ def get_similar(run_id: str, seq: int, digest: str, corpus: tuple[int, int]) -> 
     @param corpus ``(候选条数, 候选 rev)``，由调用方按当前索引现算。
     @return 近邻行列表；未命中或语料已变返回 None。
     """
+    # 近邻缓存同时绑定 claim 摘要与语料键；旧语料的结果（包括空结果）不能跨代复用。
     row = _conn().execute(
         "SELECT corpus_count, corpus_rev, payload FROM similar WHERE run_id = ? AND seq = ? AND digest = ?",
         (run_id, int(seq), digest),

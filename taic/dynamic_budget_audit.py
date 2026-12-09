@@ -90,6 +90,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
             if omitted:
                 bucket["receipts_with_omission"] += 1
                 reasons[str(block.get("omission_reason") or "unknown")] += omitted
+            # 回执必须满足“预期等于送达加省略”；不自洽的块只计为异常，不能支持预算充足的判断。
             if expected != delivered + omitted:
                 total["block_accounting_mismatches"] += 1
     block_document = {}

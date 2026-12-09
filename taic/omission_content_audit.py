@@ -80,6 +80,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
             continue
         report = json.loads(report_path.read_text(encoding="utf-8"))
         source = _notes_for_next(_outer(previous, report), notes_path.read_text(encoding="utf-8", errors="replace"))
+        # 只有重建文本的 UTF-8 字节数与回执完全一致才纳入统计，否则无法证明分析对象就是当时被省略的内容。
         if len(source.encode("utf-8")) != block["source_bytes"]:
             counts["reconstruction_mismatch"] += 1
             continue

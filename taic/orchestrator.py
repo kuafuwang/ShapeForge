@@ -1034,6 +1034,7 @@ class Orchestrator:
                 "resolved": resolved,
             }
         execution_path = self.run_dir / "execution.json"
+        # 续跑也固定执行位置、传输、协议与发布白名单；任何身份变化都必须拒绝，不能把旧证据接到新环境上。
         if not resuming:
             try:
                 control.write_json_atomic(execution_path, execution_document)
@@ -1901,6 +1902,7 @@ class Orchestrator:
             replayed_from_outbox = False
             resume_interrupted = False
             if self._outbox is not None:
+                # 远程请求先由 begin 固定持久身份，再选择重放、恢复或提交；全部结果校验通过后才允许 complete。
                 result = self._outbox.begin(request, epoch=current_epoch)
                 # A completed outbox row already owns a durable result envelope;
                 # rewriting it is neither needed nor allowed.
@@ -3404,6 +3406,7 @@ class Orchestrator:
             exit_kind = "normal"
             return outcome
         finally:
+            # 正常、异常与熔断共用这条收尾链：保存反馈、停止桥接、结算宿主配对，最后处理路线 M。
             try:
                 self._record_feedback(tag, member, work, parsed, outcome, cand, exit_kind, seed_label, started=started)
             except OSError:
@@ -4335,6 +4338,7 @@ class Orchestrator:
         entry["coverage_kind"] = document.get("coverage_kind")
         entry["confirmation_seed"] = document.get("confirmation_seed")
         entry["status"] = "ok" if status == "confirmed" else str(reason or status or "not_confirmed")
+        # search_speedup 只保留为搜索背景；只有 fresh 确认成功才写确认加速比与确认胜者，不能用搜索最佳补发布空缺。
         if status == "confirmed":
             speedup = confirmation_report.get("speedup")
             res.confirmed_status = "ok"
@@ -4508,6 +4512,7 @@ class Orchestrator:
         if self._search_seed:
             res.search_seed_label, res.search_seed_speedup = self._search_seed.label, self._search_seed.speedup
         if self._confirm_winner:
+            # 搜索最佳与 fresh 确认始终分字段保存；确认源码 SHA 只在确认成功时绑定，搜索值不能填补发布门空缺。
             res.confirm_winner_label = self._confirm_winner.label
             if res.confirmed_status == "ok":
                 res.confirmation_source_sha256 = hashlib.sha256(self._confirm_winner.source.encode("utf-8")).hexdigest()

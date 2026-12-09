@@ -51,6 +51,7 @@ def load_manifest(path: Path, *, expected_digest: str | None = None) -> ToolMani
     if not isinstance(version, str) or not version or not isinstance(handler, str) or handler.count(":") != 1:
         raise ToolError("tool version and module:function handler are required")
     module, function = handler.split(":")
+    # 这里只接受登记 probe，并把实现源码摘要纳入校验；模型请求不能选择模块、函数或替换 handler。
     if module != "tcenv.backends.metal.probes" or function != "time_msl":
         raise ToolError("a tool handler must name an approved repository probe")
     if impl.get("tool_id") != tool_id or impl.get("handler") != handler or impl.get("version") != version:
@@ -121,6 +122,8 @@ def validate_schema(document: dict, schema: dict, *, what: str) -> None:
 
 
 def validated_result(manifest: ToolManifest, result: dict) -> dict:
+    # handler 返回仍是不受信输入：闭集字段、状态、文本上限和 metric/unit 对应关系必须重新核验，
+    # 工具自述成功不能绕过既定结果合同。
     validate_schema(result, manifest.result_schema, what="tool result")
     if result["status"] not in {"ok", "rejected", "error", "timeout"}:
         raise ToolError("unknown tool result status")

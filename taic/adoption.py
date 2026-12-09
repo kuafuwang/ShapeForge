@@ -78,6 +78,7 @@ def proposal_costs(run_dir: Path) -> list[dict]:
         review_cost = _sum(related_reviews)
         implementation_cost = _sum(related_impl)
         latest_experiments = {}
+        # 同一实验可能追加多次结果，只按实验标识采用最新一条，避免重复回执放大采用成本。
         for row in related_experiments:
             latest_experiments[str(row.get("experiment_id") or row.get("t") or len(latest_experiments))] = row
         experiment_cost = _sum(list(latest_experiments.values()), "spent_usd")
@@ -90,6 +91,7 @@ def proposal_costs(run_dir: Path) -> list[dict]:
         if related_impl and any(row.get("cost_usd") is None for row in related_impl):
             implementation_cost = None
         known = [value for value in (review_cost, implementation_cost, experiment_cost) if value is not None]
+        # 已知成本合计只是下限；任一相关阶段账单不完整都由 cost_unknown 单独标记，不能把未知当成零。
         stage = milestones(decisions + reviews, key)
         first_t = min([float(row["t"]) for row in [proposal, *related_reviews] if isinstance(row.get("t"), (int, float))] or [0.0])
         latest_t = max([float(row["t"]) for row in [proposal, *related_reviews, *decisions] if isinstance(row.get("t"), (int, float))] or [first_t])
@@ -134,6 +136,7 @@ def shortlist(runs: list[Path], *, limit: int = 10) -> list[dict]:
     """Select complete, distinct tool/reporting/wording suggestions; never implement them."""
     groups = {}
     for run in runs:
+        # 这里只按证据完整度与已知成本排序和去重，不因进入候选清单就实现或采纳建议。
         for row in proposal_costs(run):
             key = row["action"].strip().lower()
             if not key or row["kind"] == "hardware_premise":

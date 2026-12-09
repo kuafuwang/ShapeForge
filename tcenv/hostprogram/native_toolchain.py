@@ -126,6 +126,7 @@ class NativeHostBuild:
         }
 
 
+# 缓存只在 worker 内复用已加载构建；键同时绑定各层摘要与分配参数，避免只凭机器码摘要错配合同。
 _BUILT: dict[tuple[object, ...], NativeHostBuild] = {}
 
 
@@ -173,6 +174,8 @@ def recall_native_build(
     ))
 
 
+# 源码预检不能证明最终二进制边界，因此链接后还要检查未解析符号、导出符号和静态存储。
+# 这些检查只覆盖静态可审计面；运行时的死循环和内存故障仍由外部 worker/watchdog 处理。
 def _validate_link_boundary(library: Path, *, entry_path: str, memory_budget_bytes: int) -> None:
     """@brief 最终二进制不得有未解析宿主调用、候选自定义导出或超额静态存储。"""
     nm = shutil.which("nm")

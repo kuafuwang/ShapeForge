@@ -129,6 +129,7 @@ def pack(src: Path) -> str:
     @raises PackError the layout is wrong.
     @raises EnvelopeError the encoder refused the bundle (size/UTF-8/transport role).
     """
+    # 离线打包只读取固定布局的文件字节，不编译或执行候选；语义与资源安全仍由 harness 的注册解码和校验负责。
     entries = collect_entries(src)
     return encode_envelope(CandidateArtifact(track_id=TRACK_ID, entries=entries))
 

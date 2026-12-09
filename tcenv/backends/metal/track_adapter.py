@@ -304,6 +304,7 @@ class MetalTrackBuilder:
             )
         else:
             source_bundle = SourceBundle(text.encode("utf-8"))
+        # 这里的 BuildOutcome 还不是完整评测证据；执行几何随后进入工件集并重算摘要，编译通过也不代表数值或性能通过。
         compiled = builder.build(source_bundle, task_contract=contract)
         host_program = None
         if host_entry is not None and host_entry.kind == "program":
@@ -522,6 +523,7 @@ class MetalV2Executor:
 
         rotation = int(runtime.rotation_sets)
         native_before = getattr(getattr(ctx, "_native_batch", None), "calls", 0)
+        # control 只是同一测量窗口的分辨率对照，不是注册基线，也不能单独推出可发布加速比。
         result = runtime.benchmark(
             seed=seed,
             reps=reps,

@@ -401,6 +401,7 @@ def read_audit(target_id: str, root: Path | None = None) -> list[dict]:
     if not path.is_file():
         return []
     rows = []
+    # 展示时跳过坏行不等于修复日志；这里的只读解析不会改写原始审计字节。
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             row = json.loads(line)
@@ -611,6 +612,7 @@ def check(
     @param now 当前时间戳；``None`` 时取 ``time.time()``。
     @return ``(是否允许, 不允许的原因)``；允许时原因为空字符串。
     """
+    # 每个作用域都重核完整授权身份；缺指纹、提示漂移或协议漂移一律失效关闭。
     if not isinstance(entry, dict):
         return False, "missing trust entry"
     if entry.get("status") != "active":

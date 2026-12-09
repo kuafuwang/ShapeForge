@@ -37,6 +37,8 @@ class ProductionBackend:
                 candidate = decode_envelope(request.source)
             except (EnvelopeError, UnicodeDecodeError) as exc:
                 raise ProtocolError(f"remote candidate envelope is invalid: {exc}") from exc
+            # 远程 durable row 没有本地 run_config 可补 Track 版本；重放必须使用候选清单里的显式版本，
+            # 不能按当前 registry 默认值升级旧候选并改变 candidate_sha256 的含义。
             # A remote durable row has no out-of-band run_config from which to recover a registry
             # default.  The versioned candidate manifest binds the selection into candidate_sha256;
             # refusing older unversioned envelopes here prevents silent upgrades on replay.
@@ -55,6 +57,8 @@ class ProductionBackend:
         # separate image with a different TaskContract.  Never sign the
         # frontend's identity while executing the worker's different oracle.
         actual_fingerprint = binding.contract_fingerprint
+        # frontend 与 worker 可能挂载不同 TaskContract；以 worker 实际加载的指纹再次闭合，
+        # 防止用 frontend 的身份签署另一套 reference/oracle 产生的执行结果。
         if not actual_fingerprint or actual_fingerprint != request.task_fingerprint:
             raise ProtocolError(
                 "task fingerprint does not match the worker's loaded TaskContract"

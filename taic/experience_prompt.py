@@ -45,6 +45,7 @@ def filter_experience_for_prompt(raw: str) -> str:
     kept: list[str] = []
     from taic.experience_draft import verified_section_prompt_ready
 
+    # 过滤以单个小节为单位；某节 verified 不会让同文件里的 reported 或裸推广记录一起进入提示。
     for chunk in parts[1:]:
         title, _, body = chunk.partition("\n")
         match = _CONFIDENCE.search(body)

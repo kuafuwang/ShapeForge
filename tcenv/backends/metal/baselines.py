@@ -86,6 +86,7 @@ def _flatten(x):
         yield x
 
 
+# 基线运行器只执行已登记的框架实现；比较时间与基线输出不能取代任务 reference 和 scaled_error 的判决。
 class BaselineRunner:
     def __init__(self, impl: BaselineImpl, task: Task, rounded_inputs: dict[str, torch.Tensor], rotate: int | None = None) -> None:
         """@brief 为一次评测准备该基线的轮转输入组。
@@ -158,6 +159,7 @@ class BaselineRunner:
             raise RuntimeError(f"baseline {self.impl.name} returned {len(res)} outputs, task has {len(outs)}")
         return {a.name: self._to_torch(r).reshape(a.shape) for a, r in zip(outs, res)}
 
+    # 返回整批 k 次调用的墙钟秒数；输入物化在样本窗外，而保证异步工作完成的同步必须留在窗内。
     # -- timing ----------------------------------------------------------------
     def run_k(self, k: int) -> float:
         """@brief 计时 k 次基线调用，MLX 只计 encode 与 GPU 时间。
@@ -168,6 +170,7 @@ class BaselineRunner:
         self._materialize()
         fn, sets, n = self.impl.fn, self.sets, len(self.sets)
         if self.impl.framework == "mlx":
+            # MLX 先建 lazy graph，再只计 eval 的编码与执行；Torch 路径还包含逐次 Python 调用。
             mx = _mx()
             outs = [fn(*sets[i % n]) for i in range(k)]  # lazy graph construction, untimed
             flat = list(_flatten(outs))

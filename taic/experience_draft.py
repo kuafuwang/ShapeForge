@@ -59,6 +59,7 @@ def clean_practice(value) -> dict | None:
             for key in ("level", "evidence_level", "simulated", "measurement_kind", "measurement_type")
             if key in provenance
         }
+    # 模拟标记会随草稿保留，后续生成与晋升路径必须拒绝它，不能把模拟数字洗成实测经验。
     declared = (
         value.get("simulated") is True
         or declares_simulation(value)
@@ -264,6 +265,7 @@ def validate_section(text: str) -> dict:
     level = _CONFIDENCE.findall(section)[0] if _CONFIDENCE.findall(section) else ""
     if level not in ("reported", "verified"):
         raise DraftError("experience section needs Confidence")
+    # 每一节独立校验重跑指针，防止一节的证据替另一节经验背书。
     pointer = _assert_draft_contract(section, confidence=level)
     return {
         "confidence": level,

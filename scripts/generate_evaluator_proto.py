@@ -114,6 +114,7 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="fail if checked-in artifacts differ")
     args = parser.parse_args()
 
+    # 默认模式只写回 PROTO_TARGETS 列出的登记产物；--check 只在临时目录生成并比对，不会改动工作树。
     with tempfile.TemporaryDirectory(prefix="tcenv-evaluator-proto-") as temporary:
         generated = _generate(Path(temporary))
 

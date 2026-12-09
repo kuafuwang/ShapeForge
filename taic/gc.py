@@ -95,6 +95,7 @@ def apply(rows: list[dict], *, log_path: Path | None = None, now: float | None =
                 # A row outside the archive root is not ours to delete.
                 continue
         if log is not None:
+            # 审计行在删除尝试前追加；是否真正移除仍以 exists 检查和 removed 列表为准。
             with log.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps({
                     "action": "gc", "path": str(path), "files": row.get("files"), "bytes": row.get("bytes"),

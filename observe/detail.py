@@ -790,6 +790,7 @@ def _gpu_locks() -> tuple[list[dict], list[dict]]:
     return holders, waiters
 
 
+# 锁文件、心跳与事件只描述观测到的运行健康状态，不构成内核正确性、性能或发布证据。
 def gpu_snapshot() -> dict:
     """@brief 列出仍在运行的 GPU 持有者与等待者，以及最近的事件。
 

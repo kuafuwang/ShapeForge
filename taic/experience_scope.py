@@ -388,6 +388,7 @@ def _section_doc(
     legacy = bool(legacy_missing)
     device_terms, simulation = _mentions(section_text)
 
+    # eligible 只表示材料可进入人工晋升评审，不代表自动晋升，也不是对经验内容真实性的背书。
     blockers: list[str] = []
     if simulation["declared"]:
         blockers.append("simulated_evidence")

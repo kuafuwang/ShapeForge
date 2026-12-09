@@ -389,6 +389,7 @@ def gap(*, protocol_epoch: str | None = None, task: str | None = None,
     where = " AND ".join(clauses)
     epoch_filter = f"{EPOCH_SQL} = ?" if chosen else "1 = 1"
     epoch_args: list = [chosen] if chosen else []
+    # 面板只消费摄入时形成的发布窄投影；search_best 与 published 保持两列，不能在此互相替代。
     with borrow() as index:
         full = [
             dict(row) for row in index.conn.execute(
@@ -517,6 +518,7 @@ def committees(*, task: str | None = None, protocol_epoch: str | None = None, st
     epoch_filter = f"{_epoch_expression('r.')} = ?" if chosen else "1 = 1"
     epoch_args: list = [chosen] if chosen else []
     where = " AND ".join(clauses)
+    # LEFT JOIN 保留没有候选关联的会话；后续 ok_share 只用成功关联数作分母，不把未关联算失败。
     with borrow() as index:
         rows = [
             dict(row) for row in index.conn.execute(
@@ -665,6 +667,7 @@ def noise(*, task: str | None = None, protocol_epoch: str | None = None, stamp: 
             {"reps": int(row[0]) if row[0] is not None else None, "n": int(row[1] or 0)}
             for row in rep_rows[:PANEL_COLUMNS]
         ]
+        # total、known、hits 分开聚合：cache_hit 为 NULL 是覆盖缺失，不能折算成 false。
         cache = index.conn.execute(
             "SELECT COUNT(*) AS total, COUNT(c.cache_hit) AS known,"
             " SUM(CASE WHEN c.cache_hit = 1 THEN 1 ELSE 0 END) AS hits"

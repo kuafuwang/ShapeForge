@@ -260,6 +260,7 @@ def make_plan(spec: dict, *, change_sha256: str, protocol_version: str, config_s
         raise ExperimentError("only a paired_required change may enter a search A/B plan")
     if spec.get("kind") == "hardware_premise":
         raise ExperimentError("hardware premise evidence stays in the probe/premise path")
+    # 新建计划固定为 dry_run，并把模型花费与 GPU 权限显式置假；后续授权必须生成新的计划身份。
     plan = {
         "schema_version": 2,
         "proposal_key": spec["proposal_key"], "spec_sha256": spec["spec_sha256"],
@@ -365,6 +366,7 @@ def read_plan(document: dict) -> dict:
     return document
 
 
+# 授权不是原地翻转布尔值：复制后重算 experiment_id，使执行批准与原 dry-run 证据可区分。
 def authorize_plan(plan: dict, *, allow_model_spend: bool, allow_gpu: bool, approved_by: str) -> dict:
     """Return a new plan; never mutate the dry-run artifact in place."""
     read_plan(plan)
@@ -732,6 +734,7 @@ def paired_effect(document: dict) -> dict:
             continue
         by_pair.setdefault(cell["pair_index"], []).append(value)
     # One value per pair: repetitions are repeated measurements, not new independent pairs.
+    # 同一 seed 的重复测量先平均为一个独立对，避免 repetitions 被当成更多独立样本来放大置信度。
     pairs = [statistics.mean(values) for _, values in sorted(by_pair.items()) if len(values) == plan["repetitions"]]
     result = {
         "metric": metric, "transform": "log_ratio" if ratio_metric else "difference", "pairs": len(pairs),
@@ -818,6 +821,7 @@ def summarize_result(document: dict) -> dict:
     if required_guards - set(guards):
         raise ExperimentError("declared safety/correctness guardrails are missing")
     effect = paired_effect(document)
+    # supports_effect 只是冻结统计规则的结果；这里仍不落 effect_validated，推广需要另一次具名人工复核。
     return {
         "schema_version": 1, "event": "experiment_result", "experiment_id": plan["experiment_id"],
         "effect": effect,

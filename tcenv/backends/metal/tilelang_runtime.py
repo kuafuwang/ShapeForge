@@ -29,11 +29,13 @@ def _configure_native_batch(ctx: Any, track_version: int) -> None:
     /2 and MSL retain the existing rotation-level barriers.
     CommandBuffer commit/wait, guards, rotation and dispatch evidence stay in the shared runtime.
     """
+    # 这里只选择共享运行时的编码策略；/3 的短 barrier 间隔限制并发宽度，不另建正确性或计时路径。
     ctx.tilelang_barrier_interval = 2 if int(track_version) == 3 else 0
 
 
 def launch_spec_from_geometry(geometry: Any, abi: Any) -> LaunchSpec:
     """@brief 将已冻结的 ResolvedGeometry/ABI 投影成 runtime 的 LaunchSpec（不发明调度）。"""
+    # 适配器只投影已冻结的 ExecutionGeometry/ABI，不从生成的 MSL 反推 grid，也不替候选补 Host Tiling。
     by_name = {tensor.name: tensor for tensor in abi.tensors}
     workspaces: list[WorkspaceDecl] = []
     for use in geometry.workspace_uses:
@@ -183,6 +185,7 @@ class TileLangMetalExecutor:
             kwargs["control"] = bool(control)
         elif control:
             raise UnsupportedContractCapability("this runtime cannot time a same-window control arm")
+        # fresh rotation、交错基线和噪声诊断都由共享 harness 产生；TileLang frontend 自报的耗时不是性能证据。
         result = runtime.benchmark(**kwargs)
         if self.evidence is not None:
             self.evidence["workspace_probe"] = dict(runtime.workspace_probe)

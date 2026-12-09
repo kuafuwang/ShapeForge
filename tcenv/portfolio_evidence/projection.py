@@ -616,6 +616,7 @@ def project_document(
     }
     view_digest = fingerprint(view)
     freeze_digest = freeze.digest
+    # 根摘要只绑定冻结输入、观察和派生视图，不能证明计时来自真实设备；新鲜执行仍是独立信任根。
     root_digest = fingerprint(
         {
             "schema_id": EVIDENCE_SCHEMA_ID,
@@ -640,6 +641,7 @@ def stable_core(document: Mapping[str, Any]) -> dict[str, Any]:
     _json_closure(document, where="evidence")
     evidence = _keys(document, EVIDENCE_KEYS, where="evidence")
     observation = RawPortfolioObservation.from_document(evidence["observation"])
+    # 稳定核心用于跨次比较；墙钟耗时及由它参与的根摘要被排除，避免把波动观察当成稳定身份。
     return {
         "schema_id": EVIDENCE_SCHEMA_ID,
         "freeze_digest": evidence["freeze_digest"],
@@ -684,6 +686,7 @@ def verify_document(
 
     # Pin the archived canonical value before semantic replay.  A different declaration order must
     # therefore be rejected by the external trust root itself, not hidden by a downstream ABI error.
+    # expected_freeze_digest 必须来自调用方受保护的冻结记录；归档里的同名摘要不能自证来源。
     try:
         actual_freeze_digest = fingerprint(document["freeze"])
     except _CONTRACT_ERRORS as exc:
@@ -698,6 +701,7 @@ def verify_document(
             stage=FREEZE_SELF_CONSISTENCY,
             rejected_by="freeze_digest",
         )
+    # 先通过外部钉住值确认语义输入来源，再重放投影；否则攻击者可用另一套自洽输入替换整份证据。
     if actual_freeze_digest != expected_digest:
         raise EvidenceRejection(
             "the archived freeze is not the externally pinned freeze: "

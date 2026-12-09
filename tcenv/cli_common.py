@@ -480,6 +480,8 @@ def cmd_show(a: argparse.Namespace) -> int:
     return 0
 
 
+# 打包、检查和评测必须从同一组 size 重建同一个 domain，否则 variant 投影和 portfolio digest 会失去共同参照。
+# 这里只确定任务与域，不替候选生成 coverage plan 或选择 variant。
 def _prepare_portfolio(task: str, dtype: str, target_id: str, sizes_text: str | None):
     """@brief 绑定题目并造出这次打包/检查/评测的域。失败时已经把原因打到 stderr。
 

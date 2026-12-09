@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "check":
             print(json.dumps({"valid": True, "tool_id": manifest.tool_id, "manifest_sha256": manifest.digest, "gpu_used": False}, ensure_ascii=False))
             return 0
+        # check 只做离线验证；真正 invoke 必须显式 --allow-gpu 和宿主角色，避免把“看请求”意外变成设备执行。
         if not args.allow_gpu:
             print("refusing to invoke a GPU tool without --allow-gpu; use `check` for validation only", file=sys.stderr)
             return 5

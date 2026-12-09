@@ -428,6 +428,7 @@ def preflight_geometry(
         # Only the closed resource type (threads, threadgroup bytes, scratch quota, buffer slot)
         # is a declared resource switch.  A name collision, an unwritten scratch or an unknown
         # symbol is an invalid candidate even when a fallback declared ``resource_unavailable``.
+        # 只有封闭的资源超限类型允许触发已声明的资源 fallback；几何本身非法属于候选缺陷。
         status = "resource_unavailable" if isinstance(exc, ResourceLimitError) else "invalid"
         return GeometryPreflight(status=status, detail=str(exc))
     return GeometryPreflight(status="ok", resolved=resolved)
@@ -703,6 +704,7 @@ class ExactDispatchResolver:
 
         guards: list[GuardOutcome] = []
         unknown: list[str] = []
+        # 每个变体的守卫都必须独立求值；命中即停会把声明顺序偷换成优先级，破坏 exactly-one 语义。
         for variant in self.portfolio.variants:
             try:
                 hit = variant.guard.evaluate(names, where=f"variant {variant.variant_key}")
@@ -737,6 +739,7 @@ class ExactDispatchResolver:
             for variant, outcome in zip(self.portfolio.variants, guards)
             if outcome.result == "true"
         ]
+        # 守卫命中只表示覆盖声明；独立证据未验证时，不能把“可匹配”当成“正确性已验证”。
         unvalidated = [variant for variant in matches if self.evidence.get(variant.variant_id) != "validated"]
         if unvalidated:
             return self._record(
@@ -787,6 +790,7 @@ class ExactDispatchResolver:
         @param request 已通过闭集解析的请求。
         @return 绑定结果或拒绝记录。
         """
+        # 信任根是 OpSpec 派生的权威实例，而不是请求自报的符号、属性或摘要；伪造身份不能借 fallback 进入执行。
         point = self.domain_plan.find(request.dtype, request.size, request.usage)
         if point is None:
             return self._record(
@@ -1009,6 +1013,7 @@ class ExactDispatchResolver:
         fallback_preflight = self._run_preflight(
             fallback.geometry, hook, where="the domain fallback", provider=fallback.fallback_id
         )
+        # fallback 自身也要通过同一资源门；它失败后不得再串联另一个 fallback。
         if fallback_preflight.status not in ("ok", "not_required"):
             return self._record(
                 outcome="variant_unavailable",

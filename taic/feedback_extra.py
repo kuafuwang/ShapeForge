@@ -156,6 +156,7 @@ def threadgroup_limit_note(message: str) -> str | None:
     )
 
 
+# 失败历史只保留有界摘要；原始报告仍是审计依据，这句提示不能代替完整失败记录。
 def failure_phrase(status: str, message: str) -> str:
     """@brief 为「这一支没交出合格内核」生成一行历史记录。
 

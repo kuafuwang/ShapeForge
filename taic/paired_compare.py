@@ -105,6 +105,7 @@ def conclude_samples(
     @return 配对比较记录。``changes_seed`` 恒为 false。
     """
     pair = normalized_pair(sha_a, sha_b)
+    # 排序后的 sha_pair 只用于去重；耗时比和快慢方向仍按调用方原始的 A/B 顺序解释，不能随规范化反转。
     # Keep the caller's A/B labels for direction. The stored pair is canonical.
     label_a = str(sha_a).strip().lower()
     label_b = str(sha_b).strip().lower()
@@ -375,6 +376,7 @@ def run_selected(
         document["rerun_reason"] = "the rerun returned a duration without a paired measurement"
         return document
     measurements = [item for item in list(produced or []) if isinstance(item, dict)]
+    # 只有明确应用且带耗时的完整测量才计入 reviewed 并进入宿主证据；选中提名本身不是复核结果。
     applied = [item for item in measurements if item.get("applied") and "elapsed_s" in item]
     document["measurements"] = measurements
     document["reviewed"] = len(applied)
@@ -534,6 +536,7 @@ def host_select(
     @return 选择记录，含实际复核数、未覆盖项和测量文档。
     """
     rows = apply_premise_citations(load_nominations(directory), feedback_text)
+    # 模型提名只负责提出候选，去重时仅承认宿主权威日志里的既有测量，不信任工作目录中的同名文件。
     selection = select_nominations(rows, host_pairs=load_host_pairs(directory))
     return run_selected(selection, rerun, evidence_dir=directory)
 

@@ -113,6 +113,8 @@ def check_abi(contract: Contract, kernel: "CompiledKernel", *, max_tg_memory: in
     return problems
 
 
+# 多阶段路径允许 launch 为唯一的动态 threadgroup 参数声明字节数；但 workspace 必须由该 stage
+# 显式列出并真实绑定，harness 不会替候选补资源。
 def check_pipeline(contract: Contract, kernels: dict, spec, *, max_tg_memory: int | None = None, max_buffer_index: int | None = None, target_id: str | None = None) -> list[str]:
     """@brief 逐段核对 ``taic-launch`` 流水线的 ABI 与设备上限。
 
@@ -199,6 +201,7 @@ def check_pipeline(contract: Contract, kernels: dict, spec, *, max_tg_memory: in
         for name in listed:
             if name not in names:
                 problems.append(f"stage `{stage.kernel}` lists workspace `{name}` but does not bind it")
+    # 每个 output 至少要在一个 stage 中可写绑定；这只是静态必要条件，实际漏写仍靠运行时的毒化检查判定。
     missing = [a.name for a in contract.outputs if a.name not in writable_outputs]
     if missing:
         problems.append(

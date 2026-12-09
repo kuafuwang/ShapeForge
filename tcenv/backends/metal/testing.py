@@ -263,6 +263,7 @@ def check_case(
                 e = max(e, float(s.max()))
             errs.append(e)
         base_err = min(errs)  # the most accurate baseline defines how well the op *can* be done
+    # 基线误差放宽只属于这条旧辅助路径；现行 v2 在 _check_v2_case 中固定 allow=1.0。
     allow = 1.0
     # 基线自己的误差可以放宽抽样题。全域扫描不放宽，否则一个同样出错的基线会把错值放过去。
     if data.case != "domain" and base_err is not None and not task.exact:
@@ -394,6 +395,7 @@ def run_correctness(
             res.safety = s
             safety.extend(f"[{case}] {m}" for m in s)
         results.append(res)
+        # 后续启动比较输出字节而不是容差：零初值对照抓初值依赖，同初值重跑抓竞态或无序原子操作。
         if determinism and res.ok and not s:  # on every case: a race or an output-dependence can hide behind one input distribution
             out2 = launch_once(ctx, kernel, task, argset, fill_zero=True) if launcher is None else launcher(argset, poison=False, fill_zero=True)
             s2 = argset.safety_violations()

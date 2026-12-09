@@ -80,6 +80,8 @@ _TILELANG_V3 = (
 
 
 def _profile(spec: TrackSpec) -> str:
+    # 这里只识别已发布的实现身份，不因 registry 出现新名字就获得实现；可用性仍由 Track 注册状态单独把关。
+    # 因而 TileLang /1 即使能匹配适配器轮廓，也仍是 interface_only，不能被当作真实设备执行能力。
     identity = _implementation_tuple(spec)
     if identity == _SINGLE:
         return "msl-single"

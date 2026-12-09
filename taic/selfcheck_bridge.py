@@ -410,6 +410,7 @@ class SelfCheckServer:
                 source = _read_workspace_kernel(document["kernel"], self.config.workspace, self.config.max_source_bytes)
             else:
                 source = document["source"]
+            # 请求由宿主配置重建：模型可选择候选与模式，但任务、目标、reps、缓存和评测器都来自宿主。
             request = self.config.request(source, document["mode"], validate=document.get("validate", False))
             quota_error = self._quota_error(request.mode)
             if quota_error is not None:
@@ -431,6 +432,7 @@ class SelfCheckServer:
                 self._active_requests.discard(request.request_id)
             if not isinstance(result, EvaluationResult):
                 raise SelfCheckBridgeError("evaluation_unavailable", "evaluator returned an invalid result", retryable=True)
+            # 返回结果前先落宿主配额；自测回执不替代后续的 fresh confirmation 或发布谓词。
             self._record_usage(request, result)
             _write_document(conn, {"ok": True, "result": result.to_dict(), "presentation": self._presentation(request, result)})
         except SelfCheckBridgeError as exc:

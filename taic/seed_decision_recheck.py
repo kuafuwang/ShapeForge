@@ -68,6 +68,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
                     })
             rows.append((label, direction))
         # 影子规则：只有 diff+a_faster 才换种子；其余结局不换。
+        # 影子回放只重放搜索期 speedup 的选择路径，不重跑 fresh confirmation，不能推出可发布成绩或新规则。
         alternative = trace[0].get("label") if trace else None
         for label, direction in sorted(rows, key=lambda item: next((row.get("idx", 0) for row in trace if row.get("label") == item[0]), 0)):
             if direction == "a_faster":

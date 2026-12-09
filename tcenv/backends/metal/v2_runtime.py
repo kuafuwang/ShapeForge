@@ -492,6 +492,7 @@ class V2ArgSet:
                 self.buffers[name].write(raw)
             else:
                 raise GeometryError(f"reference input {name!r} is not a global ABI tensor")
+        # 原始只读快照必须早于任何候选启动；后续安全检查不能拿计时或探针后的字节重拍基准。
         self._read_snapshot = {
             name: self.buffers[name].read()
             for name, tensor in ((t.name, t) for t in self.contract.tensors)
@@ -1456,6 +1457,7 @@ class MetalV2Runtime:
         candidate would pay for every iteration.  ``host_audit`` separates the audit run (hashes,
         evidence) from a timed run (copy + time only).
         """
+        # 候选提供 stage/grid/workspace，harness 负责真实绑定、启动和 parity 审计；审计回调不进入正式计时样本。
         kernels, grids, threads, tg = self._stage_sets()
         if stage_args is None:
             # The timed Host Program path passes prebuilt stage args; a rebuild here is host work
@@ -2248,6 +2250,7 @@ class MetalV2Runtime:
             host_record["evaluation_case_ordinal"] = 0
             if first.input_digest:
                 host_record["evaluation_input_digest"] = first.input_digest
+        # stats 中的墙钟用于共同加速比口径；GPU 时间戳另存作对照，不能替换候选与框架基线共用的钟。
         return V2Benchmark(
             stats=stats,
             baselines={
@@ -2421,6 +2424,7 @@ def _format_stat(value: float | str) -> str:
     return f"{value:.6g}" if isinstance(value, float) else str(value)
 
 
+# v2 不用基线误差放宽正确性门：allow 固定为 1.0；read_write 终值参与 scaled_error，但不计 unwritten。
 def _check_v2_case(contract: TaskContract, abi: TensorMemoryContract, data: V2Case, out_raw: dict[str, bytes], case: str) -> CaseResult:
     """@brief 按 v2 result tensor 集合比较终值；read_write 参与差值与终值，不参与 unwritten。
 

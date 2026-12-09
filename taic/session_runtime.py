@@ -130,6 +130,7 @@ class LocalHmzKernelSessionRunner:
         to the local runner.
         """
         placement = execution.placement
+        # 执行位置和工作区映射在这里失败关闭，不能把远程或异构请求静默降级成本地会话。
         if placement.agent_kind != "pi":
             raise ValueError(f"LocalHmzKernelSessionRunner only supports pi, got {placement.agent_kind!r}")
         if placement.harness_placement != "local" or placement.workspace_env != "local":
@@ -364,6 +365,7 @@ class SshWorkspaceKernelSessionRunner:
         try:
             self._transport.stage(layout.workdir, host, manifest, receipt)
         except WorkspaceError as exc:
+            # 传输失败发生在模型调用之前，费用已知为零；不能标成成本未知而误触发整场账本停止。
             # Nothing has been billed yet: this is an explicit environment failure, not an
             # unknown bill, so it must not masquerade as cost_incomplete. A partially
             # staged directory still carries our receipt, so a best-effort removal is safe.
@@ -436,6 +438,7 @@ class SshWorkspaceKernelSessionRunner:
                     collection_error = exc
                     identity["collection_error"] = exc.kind
         finally:
+            # 无论授权、调用或回收在哪一步失败，都先撤销短期凭据并清理远端目录，再返回分类后的错误。
             credential_evidence: dict | None = None
             if credential is not None or seam is not None:
                 credential_evidence = identity.setdefault("credential", {})
@@ -496,6 +499,7 @@ class SshWorkspaceKernelSessionRunner:
         except OSError as exc:  # reading the epic root must not discard a billed session
             identity["epic_error"] = f"{type(exc).__name__}: {exc}"[:180]
         if binding is not None:
+            # hmz epic 将费用、会话和执行位置重新绑回本次请求；任何一项对不上都不能把自报账单当作完整成本。
             identity["epic"] = binding.as_dict()
             identity["cost_bound"] = True
             recorded = binding.harness
@@ -553,6 +557,7 @@ class SshWorkspaceKernelSessionRunner:
 
     def _collect(self, layout, prepared, host: Path):
         """Read the declared artifacts back into the canonical host directory."""
+        # 远端工作区没有可信自测通道，回收清单刻意排除自测日志，防止远端伪造行触发宿主挂死熔断。
         # Self-check records are deliberately not collected: a remote workspace has no
         # self-check channel, and remote-authored rows must not reach the outer hang breaker.
         basis = [

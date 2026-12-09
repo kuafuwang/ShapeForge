@@ -708,6 +708,8 @@ def _read_candidates(run_dir: Path, notes: list[str]) -> list[dict]:
         # fixed-schema document plus a row-existence probe: the HMAC/result checks belong to
         # ``Orchestrator.restore`` -> ``EvaluationOutbox.load_completed_context``, which runs after
         # the outbox (and its signature key) exists.  A local candidate simply has no projection.
+        # 这里只读取远程上下文投影和 outbox 状态；结果认证、身份核对与 HMAC 校验留给完整恢复流程。
+        # pending、缺失或 unknown 都不能把候选静默当成本地结果，completed 也还需后续认证。
         context = read_evaluation_context(d / EVALUATION_CONTEXT_FILE_NAME)
         context_state = "local"
         if context is not None:
@@ -848,6 +850,7 @@ def _check_run_config_version(run_dir: Path) -> None:
         # A run of another loop protocol is already refused by the protocol gate (readable, not
         # continuable); the report epoch only governs runs this code would otherwise continue.
         return
+    # 报告世代在 outbox 重放或远程 formal_resume 之前检查，避免跨 schema 的测量进入同一选择链。
     epoch = document.get("report_schema_epoch")
     if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch != REPORT_SCHEMA_VERSION:
         raise NeedsInspection(

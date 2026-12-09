@@ -30,6 +30,7 @@ def _error(message: str) -> Exception:
     return TargetError(message)
 
 
+# 缓存的是后端适配器实例而非设备上下文；父进程也会加载它，因此 import 和构造函数都不能初始化 Metal。
 @lru_cache(maxsize=16)
 def load_backend(name: str):
     """@brief 按名称加载并校验一个后端。

@@ -54,6 +54,8 @@ def authority_log(directory: Path) -> Path:
     return _authority_root() / key / LOG_NAME
 
 
+# 权威记录存在时，坏行必须显式失败，不能静默忽略后把预算误判为未使用。
+# 权威记录尚未建立时才读取工作区镜像并容忍其中的坏行；后续权威记录优先于镜像。
 def _read_rows(directory: Path) -> tuple[list[dict], bool]:
     authority = authority_log(directory)
     if authority.is_file():

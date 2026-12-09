@@ -37,6 +37,7 @@ class Params(FlowParams):
 async def code_patch(task: str, *, agents: Agents, envs: Envs, params: Params, ctx: FlowContext) -> None:
     del ctx
     session = await agents["assistant"].spawn()
+    # 这里只限制一次编码会话的成本、输出和时间；补丁仍交外层人工处理，不会自动应用或提交。
     await agents["assistant"].run(
         task,
         session=session,

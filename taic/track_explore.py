@@ -274,6 +274,7 @@ class TrackExploreConfig:
         return output.with_name(output.stem + "-observations.json")
 
 
+# 可比性元组固定共同任务、设备、协议与输入生成边界；各 Track 的 fresh seed 仍独立，不能宣称同批 fresh 输入。
 def comparability_document(document: Mapping[str, Any], *, actual: Mapping[str, Any] | None = None) -> dict:
     """Return the one canonical common tuple used for cross-Track comparability."""
     shared = document["shared"]
@@ -702,6 +703,7 @@ def _metric(report: Mapping[str, Any], verdict_speedup: Any) -> tuple[float, flo
     return ratio, speedup, str(best)
 
 
+# 排名只接受与当前 instance 和 confirm_report 完全一致的一份 candidate 确认；fallback 不能替 variant 记功。
 def _publication_subject(run_dir: Path, confirm_report: Any, instance_key: str) -> dict:
     folder = run_dir / "confirmations"
     matches = []
@@ -1207,6 +1209,7 @@ def summarize_track_explore(
             [item["candidate_sha256"] for item in row["per_instance_candidate_vector"]],
             row["track_id"], row["track_version"],
         ))
+    # 这里的 winner 只是探索选择结果；逐实例确认和延迟门通过也不形成跨 Track 运行时组合或正式发布。
     winner = None
     if eligible:
         best = eligible[0]

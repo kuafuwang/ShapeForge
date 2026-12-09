@@ -103,6 +103,7 @@ def command_keyring_rotate(args: argparse.Namespace) -> int:
     revoked = frozenset(document.get("revoked", []))
     if args.key_id in keys:
         raise SystemExit(f"key id {args.key_id!r} already exists")
+    # 旧密钥继续保留用于验证在途结果，新密钥只接管后续签名；轮换本身不等于撤销旧密钥。
     keys[args.key_id] = new_key()
     write_keyring_file(path, KeyringFile(keys, revoked, args.key_id))
     print(f"rotated keyring {path} active_key_id={args.key_id}")
@@ -146,6 +147,7 @@ def command_grant_mint(args: argparse.Namespace) -> int:
         expires_at = datetime.now(timezone.utc).timestamp() + args.expires_in
     kinds = frozenset(part.strip() for part in args.kinds.split(",") if part.strip())
     modes = frozenset(part.strip() for part in (args.modes or "").split(",") if part.strip())
+    # 授权同时绑定会话、目标、操作种类和资源上限；show 只展示元数据，原始令牌不会打印到终端。
     grant = SessionGrant(
         token=secrets.token_urlsafe(32),
         run_id=args.run_id,

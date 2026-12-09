@@ -341,6 +341,8 @@ def check_parent(entries, domain: AssemblyDomain) -> CheckReport:
             )
         )
     problems.extend(projection_problems)
+    # 某行即使选出了 provider，只要其 Track/Host 投影失败，整份检查仍必须失败；
+    # 路由表存在不等于候选已经具备可构建、可评测的交付形状。
     return CheckReport(
         ok=not problems,
         problems=tuple(problems),

@@ -71,6 +71,7 @@ class Totals:
             "cache_read_tokens": 0, "cache_write_tokens": 0,
         })
         row["sessions"] += 1
+        # 费用缺失或非有限时仍保留会话与 token 计数，但不把它当作 0 美元计入总成本。
         cost = event.get("cost_usd")
         if isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(float(cost)):
             row["cost_usd"] += float(cost)
@@ -94,6 +95,7 @@ class Totals:
             row["cost_usd"] = round(row["cost_usd"], 6)
             cost_values = row.pop("_cost_values")
             row["sessions_with_cost"] = cost_values
+            # 没有费用样本时派生效率保持空值；sessions_with_cost 用来暴露汇总覆盖缺口。
             cost = row["cost_usd"] if cost_values else None
             row.update(efficiency_fields(
                 tokens_cache_read=row["cache_read_tokens"], tokens_output=row["output_tokens"],

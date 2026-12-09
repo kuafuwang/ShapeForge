@@ -39,6 +39,7 @@ class KeyringFile:
 
     @property
     def trusted(self) -> dict[str, bytes]:
+        # 撤销立即收窄可用密钥集合，且与测量纪元无关；历史结果不能借旧 key_id 恢复已撤销信任。
         return {key_id: key for key_id, key in self.keys.items() if key_id not in self.revoked}
 
     def require_active(self) -> tuple[str, bytes]:
@@ -108,6 +109,7 @@ def parse_keyring(document: object) -> KeyringFile:
 
 
 def load_keyring_file(path: Path | str) -> KeyringFile:
+    # keyring 是宿主验签信任根；只接受权限收紧的普通文件，避免把其他本地主体可读的密钥当作受控凭据。
     path = Path(path)
     try:
         info = path.stat()

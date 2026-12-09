@@ -832,6 +832,8 @@ class PortfolioCandidate:
             max_buffer_length=max_buffer_length,
             where="registration check",
         )
+        # 有限域注册只暴露 overlap、空 variant 和 unknown；运行时仍须由 ExactDispatchResolver
+        # 保证 exactly-one 命中，零命中只能按已声明原因进入独立 fallback。
         return RegistrationReport(
             domain_plan_digest=domain_plan.digest,
             portfolio_digest=self.digest,
@@ -1170,6 +1172,8 @@ class EvaluationBinding:
 
         @raises TaskContractError 非法。
         """
+        # 绑定同时钉住父包、投影候选和几何来源，且 variant/fallback 身份恰好二选一；
+        # 这样 fallback 的构建与评测结果无法被记到生成 variant 名下。
         if self.provider not in ("candidate", "fallback"):
             raise TaskContractError(f"unknown provider {self.provider!r}")
         for name in ("domain_plan_digest", "portfolio_digest", "parent_portfolio_sha256", "candidate_sha256"):
@@ -1499,6 +1503,7 @@ def project_provider(
                 "portfolio's fallback"
             )
         if provider.kind == "refuse":
+            # refuse 表示明确没有可执行 provider，应形成 dispatch_unmatched，而不是投影一个空实现。
             raise TaskContractError(
                 "a refusing domain fallback is not projected: it is the declared absence of a provider, so the "
                 "resolver reports dispatch_unmatched instead"

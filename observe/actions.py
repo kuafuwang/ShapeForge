@@ -424,6 +424,7 @@ def _review_harness(run_id: str, proposal_key: str, body: dict) -> dict:
     prompt = review_mod.build_review_prompt(proposal.get("proposal") or {}, run_id=str(proposal.get("run_id") or run_dir.name), bundle=bundle)
     plan = review_mod.estimate_review_budget(prices, prompt)
     try:
+        # 只有显式独立评审会在这里调用模型；普通看板读取、结构化转换与预算估算都不会产生这笔评审费用。
         verdict = review_mod.run_review(
             work, prompt=prompt, provider=provider, model=model,
             effort=member.cfg.reasoning_effort, prices=prices,

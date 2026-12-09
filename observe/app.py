@@ -1144,6 +1144,8 @@ async def api_stream(request) -> StreamingResponse:
     )
 
 
+# 查询路由只组织已有快照与索引投影；显式 POST/DELETE 才可能写评审、改预算、续跑或停止进程、启动 sidecar。
+# “只读看板”指普通查看不改变实验事实，不代表所有路由都无副作用；GET 也可能刷新派生索引。
 app = Starlette(
     routes=[
         Route("/", index),

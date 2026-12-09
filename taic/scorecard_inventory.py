@@ -134,6 +134,7 @@ def classify_run(run_root: Path, runs_root: Path) -> dict[str, Any]:
     has_result = result_path.is_file() and bool(result) and ("trace" in result or "task" in result)
     execution_evidence = any((run_root / name).exists() for name in ("result.json", "state.json", "transcript.jsonl", "candidates"))
     preparation = any((run_root / name).exists() for name in (*PREP_FILES, *PREP_DIRS))
+    # lifecycle 只描述落盘进度，不推导搜索成功、证据可信或发布资格；这些结论由独立字段保留。
     if has_result:
         lifecycle = "finalized"
     elif not result_path.exists() and execution_evidence:

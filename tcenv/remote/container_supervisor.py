@@ -135,6 +135,7 @@ def container_name_for(attempt_id: str) -> str:
 def _validate_env(env: Mapping[str, str]) -> dict[str, str]:
     """Validate the explicit worker environment; fail closed on secrets."""
 
+    # 环境变量是跨信任边界的输入：宿主 Docker/SSH 控制量和凭据不得随 attempt 进入 worker。
     normalized: dict[str, str] = {}
     for key, value in env.items():
         if not isinstance(key, str) or _ENV_NAME.fullmatch(key) is None:
@@ -470,6 +471,7 @@ class DockerAttemptSupervisor:
             )
             if error:
                 raise SupervisorError(error)
+        # create 与 start 分离，使作业引擎能在进程出现前持久化 container 身份，崩溃恢复才有明确清理对象。
         digest_error = self.verify_image()
         if digest_error:
             raise SupervisorError(f"worker image identity check failed: {digest_error}")
@@ -552,6 +554,7 @@ class DockerAttemptSupervisor:
         container, so it must never be mistaken for a verified cleanup.
         """
 
+        # “另一个 daemon 上看不到容器”不是清理证明；所有观察与信号都必须绑定创建它的 Engine。
         bound = getattr(handle, "container_daemon", "") or ""
         if not bound:
             return "worker handle carries no Docker daemon identity; refusing to act on it"
@@ -602,6 +605,7 @@ class DockerAttemptSupervisor:
             return "worker container image id differs from the pinned digest"
         host = document.get("HostConfig") or {}
         container_config = document.get("Config") or {}
+        # 启动前以 inspect 独立复核实际隔离配置，不能只相信先前提交的 create 参数。
         checks = (
             (host.get("NetworkMode") == "none", "network mode is not none"),
             (host.get("ReadonlyRootfs") is True, "root filesystem is not read-only"),
@@ -1068,6 +1072,7 @@ class DockerAttemptSupervisor:
         error = self.verify_absent(handle)
         if error:
             return error
+        # 容器记录消失不代表宿主 attach 客户端也消失；最后还要按完整 argv 搜查并回收它。
         # A lost attach client is not observable through the handle or the
         # container record: prove none survives by argv.
         return self._reap_attach_survivors(handle.container_id or handle.container_name)
@@ -1101,6 +1106,7 @@ class DockerAttemptSupervisor:
         engine's is a hard stop: "absent on another daemon" proves nothing.
         """
 
+        # 恢复只清理与持久化 attempt、标签和 daemon 全部匹配的容器；身份不确定时直接失败并拒绝猜测。
         if getattr(attempt, "execution_kind", "") != self.kind:
             return (
                 "running attempt was not started by the container supervisor; "

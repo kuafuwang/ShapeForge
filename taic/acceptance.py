@@ -109,6 +109,7 @@ def make_spec(proposal_row: dict, review: dict | None = None) -> dict:
     metric_id = _text(evidence.get("effect_metric_id") or "first_eligible_cost_usd", name="effect_metric_id")
     if metric_id not in METRIC_IDS:
         raise AcceptanceError("unknown effect_metric_id")
+    # 验收合同把提案、适用范围和复核结论绑定成一份数据；它本身既不执行检查，也不证明改动已经有效。
     spec = {
         "schema_version": SCHEMA_VERSION,
         "proposal_key": key,
@@ -151,6 +152,7 @@ def read_spec(document: dict) -> dict:
         raise AcceptanceError("acceptance spec has unknown fields")
     if document.get("kind") not in KINDS:
         raise AcceptanceError("unknown proposal kind")
+    # 读回时由落盘字段重新生成合同并核对摘要，不能只信任文件里自报的 spec_sha256。
     normalized = make_spec({"proposal_key": document.get("proposal_key"), "proposal": {"surface": "premise" if document.get("kind") == "hardware_premise" else "skill" if document.get("kind") == "wording" else "tip", "scope": document.get("scope"), "action": document.get("expected"), "practice": document.get("practice"), "evidence": {"reproduction": document.get("reproduction"), "expected": document.get("expected"), "risk_tier": document.get("risk_tier"), "host_checks": document.get("host_checks"), "acceptance_checks": document.get("acceptance_checks"), "effect_metric": document.get("effect_metric"), "effect_metric_id": document.get("effect_metric_id"), "guardrail_metrics": document.get("guardrail_metrics"), "control": document.get("control"), "rollback": document.get("rollback"), "allowed_paths": document.get("allowed_paths")}}, "run_id": (document.get("source") or {}).get("run_id"), "seq": (document.get("source") or {}).get("seq"), "claim_digest": (document.get("source") or {}).get("claim_digest")}, document.get("review"))
     # Restoration above deliberately uses a generic surface; category is an explicit stored fact.
     normalized["kind"] = document["kind"]
@@ -207,6 +209,7 @@ def classify_change(spec: dict, patch: str) -> dict:
         raise AcceptanceError(f"cannot classify patch paths: {exc}") from exc
     if not paths:
         raise AcceptanceError("a change needs at least one reviewed path")
+    # 风险等级由补丁实际触及的路径和内容重新判定，提案声明的低风险不能收窄这道门。
     if any(any(path == root.rstrip("/") or path.startswith(root) for root in SECURITY_CRITICAL) for path in paths):
         return {"risk_tier": "human_gated", "reason": "the patch touches security- or evaluator-critical paths", "paths": paths}
     if any(path.startswith("tests/") or path.startswith("taic/acceptance") for path in paths):

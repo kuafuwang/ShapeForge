@@ -1068,4 +1068,5 @@ def confirmation_publication(
     labels = [batch.get("label") for batch in batches]
     if winner not in labels:
         return _publication("未确认", "label_mismatch")
+    # 只有全部批次属于胜者、身份一致且重算加速比吻合，才到达唯一允许发布的出口。
     return _publication("confirmed", "confirmed")

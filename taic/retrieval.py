@@ -102,6 +102,7 @@ def models(*, limit: int = 50) -> dict:
     return _query().model_stats(limit=limit)
 
 
+# 建议查询只是反馈分诊入口；返回原文或聚类不代表已经复核、授权或自动落地。
 def suggestions(**kwargs: Any) -> dict:
     """@brief 把自由文本的系统建议按 digest 归组，只给摘要预览。
 

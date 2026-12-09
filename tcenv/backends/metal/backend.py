@@ -654,6 +654,8 @@ class MetalBackend:
             elif name in base_runners:
                 runners[name] = base_runners[name].run_k
 
+        # 这里对所有已启动组做安全检查，但只抽查首末已启动组的输出数值。
+        # 这只是计时后的完整性复核，不替代 quick/full 的 tolerances + scaled_error 正确性判定。
         def spot_check() -> list[str]:
             bad: list[str] = []
             checked = sorted(launched)

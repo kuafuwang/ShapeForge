@@ -96,6 +96,7 @@ def source_state(directory: Path | None, winner_label: str, source_sha256: str) 
         dirs = sorted(item for item in folder.iterdir() if item.is_dir())
     except OSError:
         return False, False
+    # 先按标签缩小范围，再用内容摘要消歧；仍不唯一时报告歧义，不能任取一份候选充当来源。
     matched = [item for item in dirs if not winner_label or item.name.endswith("_" + winner_label)]
     if not matched:
         return False, False
@@ -239,6 +240,7 @@ def publications(*, task: str | None = None, target: str | None = None, dtype: s
     @param stamp 客户端持有的戳。
     @return 面板字典；戳匹配时只回 ``same``。
     """
+    # 目录史数值与当前发布判定来自不同读路径：前者保留历史事实，后者重新检查当前 run 证据。
     get_index().ensure_kernel_history()
     rows, revision, catalog_revision = _rows()
     filtered = [

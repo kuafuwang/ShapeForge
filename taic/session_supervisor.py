@@ -35,6 +35,7 @@ def session_origin(*, provider: str, model: str, committee: str, session_label: 
     }
 
 
+# 先区分交付拒绝、provider 结构化失败和普通未交卷；这里只分类，不决定是否重试或计入失败预算。
 def classify_result(result, seed_source: str | None) -> str:
     """Classify one session without deciding what to do with it.
 
@@ -100,6 +101,7 @@ class ProviderRetryController:
         @param sleep injected backoff sleep.
         @return the final attempt outcome, including ``provider_failed`` for a terminal marker.
         """
+        # 重试标记先持久化再继续；崩溃续跑看到终止标记时直接失败，绝不重开最后一次付费会话。
         attempt = int(self.attempts.get(candidate_label, 0) or 0)
         if attempt > self.retries:
             # A terminal marker from a crashed final attempt. Do not open another paid session;
@@ -108,6 +110,7 @@ class ProviderRetryController:
         while True:
             session_tag = ProviderAttempt(candidate_label, attempt).session_tag
             outcome = await attempt_fn(session_tag, attempt)
+            # 只有 provider_failed 进入有界重试；timeout、进程失败、正常未交卷与已有交付都原样返回。
             if outcome != "provider_failed":
                 self.clear(candidate_label)
                 publish(None)

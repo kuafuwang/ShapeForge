@@ -125,6 +125,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
         verdict = "no_observed_misdecision"
     else:
         verdict = "insufficient_decisive_evidence"
+    # too_noisy 和缺失轨迹保持不可判，审计不会据单次不一致自动修改换种子规则。
     return {
         "schema": SCHEMA,
         "runs_root": str(runs_root),

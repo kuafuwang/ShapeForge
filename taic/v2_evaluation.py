@@ -50,6 +50,7 @@ class V2LocalEvaluator:
     def _provenance(self, request: EvaluationRequest) -> EvaluatorProvenance:
         backend, backend_version = _backend_identity(request)
         pack_digest = self.binding.task_pack_digest or ""
+        # 本地身份明确固定 site=local，并把任务包、后端、目标和协议纳入 epoch；这不等于远程站点授权。
         epoch = _epoch(
             site_id="local", device_id=request.target_id, backend=backend,
             backend_version=backend_version, target_id=request.target_id,
@@ -173,6 +174,7 @@ class V2LocalEvaluator:
         """
         from tcenv.track.envelope import decode_envelope, is_candidate_envelope
 
+        # 版本化远程 envelope 只走 quick/formal；明确拒绝把它带入尚未实现的 fresh confirmation 或激活路径。
         if is_candidate_envelope(source) and decode_envelope(source).track_version is not None:
             from tcenv.contract_errors import UnsupportedContractCapability
 

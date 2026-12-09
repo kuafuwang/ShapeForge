@@ -117,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no such kernel: {kernel}", file=sys.stderr)
         return 2
 
+    # 辅助副本和 self-check ledger 都限制在临时目录；诊断通过也不构成可发布性能证据。
     work = Path(tempfile.mkdtemp(prefix="sf-probe-"))
     copy = work / f"{kernel.stem}_bytecopy{kernel.suffix}"
     shutil.copyfile(kernel, copy)

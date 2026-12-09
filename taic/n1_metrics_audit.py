@@ -39,6 +39,7 @@ def _run_id(run: Path, root: Path) -> str:
         return str(run)
 
 
+# 同一会话的正本与 candidate 副本按 (run, session_label) 去重，避免把交付复制误算成额外样本。
 def _selection_documents(runs_root: Path) -> tuple[list[tuple[Path, Path, dict[str, Any]]], int]:
     """@brief 每个 (run, session) 只取 session 正本；candidate 副本只作缺失时的退路。"""
     grouped: dict[tuple[Path, str], dict[str, list[Path]]] = {}
@@ -148,6 +149,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
                 pair_elapsed += elapsed
     selections, duplicate_copies = _selection_documents(runs_root)
     selection_counts = Counter()
+    # 只有选择记录明确 ran_gpu 且带 gpu_seconds 才累计；覆盖缺失保持不可用，绝不按零秒处理。
     gpu_seconds = 0.0
     selection_rows = []
     for run, path, document in selections:

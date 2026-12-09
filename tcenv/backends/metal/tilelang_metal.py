@@ -312,6 +312,7 @@ class TileLangMetalBuilder:
             kernel_text = generated["kernel.metal"].decode("utf-8")
         except UnicodeDecodeError as exc:
             raise _codegen_failure(candidate, exc, started, track_version=self.spec.track_version) from exc
+        # DSL 只改变源码来源，不放宽 harness 边界：生成 MSL 仍要过静态筛查，并复用同一 Metal builder/ABI 路径。
         refused = screen_v2_source(kernel_text)
         if refused:
             raise _codegen_failure(
@@ -356,6 +357,7 @@ class TileLangMetalBuilder:
             math=math,
             kernel_names=kernel_names,
         )
+        # DSL 候选、生成 MSL 和 native descriptor 是不同层次的身份；candidate_sha256 始终绑定原始候选清单。
         source_bundle = SourceBundle(
             generated["kernel.metal"],
             media_type=contract.SOURCE_ONLY_ARTIFACT_MEDIA_TYPES["kernel.metal"],
@@ -461,6 +463,7 @@ class TileLangMetalBuilder:
         canonical_bundle: Any,
     ) -> tuple[list[dict[str, Any]], set[str]]:
         """@brief 独立核对 worker 生成物闭集、frontend/source-only 身份与 native entry。"""
+        # 控制端只接受可从候选、前端观察和生成物重算的身份；worker 自报描述符本身不是信任根。
         from ...remote.execution_geometry import EvaluatorBuildError
 
         by_path: dict[str, Mapping[str, Any]] = {}

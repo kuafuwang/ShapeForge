@@ -40,6 +40,7 @@ def write_checkpoint(
         ):
             raise TaskContractError("cannot change an existing active checkpoint's run_config or manifest")
     run.write_atomic(run_dir)
+    # 先完整落盘 sidecar，再推进 active pointer；中途崩溃也不会让指针指向半写的检查点。
     ActivePortfolioPointer(manifest.digest, manifest.activation_generation).write_atomic(
         Path(run_dir) / "active_portfolio_pointer.json"
     )
@@ -78,6 +79,7 @@ def revoke_checkpoint(run_dir: str | Path, *, reason: str) -> PortfolioRun:
     path = Path(run_dir) / "portfolio_run.json"
     document = load_strict_json(path)
     run = PortfolioRun.from_document(document).revoke(reason=reason)
+    # 撤销墓碑必须先于 live sidecar 落盘；即使随后崩溃，恢复也会因墓碑存在而失败关闭。
     run.write_revocation_marker(run_dir)
     run.write_atomic(run_dir)
     return run

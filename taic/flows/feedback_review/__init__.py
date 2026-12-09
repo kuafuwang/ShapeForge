@@ -38,6 +38,7 @@ class Params(FlowParams):
 async def feedback_review(task: str, *, agents: Agents, envs: Envs, params: Params, ctx: FlowContext) -> None:
     del ctx
     session = await agents["assistant"].spawn()
+    # 预算只约束这次 advisory 调用；复核 JSON 仍是意见，不会直接授予信任或落地修改。
     await agents["assistant"].run(
         task,
         session=session,

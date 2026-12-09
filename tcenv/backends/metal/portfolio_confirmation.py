@@ -363,6 +363,8 @@ def confirmation_expected(
     )
 
 
+# 搜索种子复核和 fresh 复测都重新走 builder/evaluator；expected 由冻结合同、投影与 probe 独立重建，
+# 不从 search_report 复制身份，也不能沿用搜索 best 作为确认结论。
 def confirm_subject(
     *,
     locator: TaskLocator,
@@ -448,6 +450,7 @@ def confirm_subject(
             confirmation=confirmation_report,
             scope="local",
         )
+        # 只有 timing_uncertain 会进入下一次有界重试；身份或 provider 不一致不会靠再测一次变成通过。
         document = {
             "schema_id": CONFIRMATION_SCHEMA_ID,
             "instance_key": request.instance_key,

@@ -582,6 +582,7 @@ def _file_stamp(path: Path) -> str:
     return f"{info.st_mtime_ns}:{info.st_size}"
 
 
+# 面板戳只回答“这份展示缓存能否复用”，不是候选或证据身份，也不能替代源码与确认摘要校验。
 def _panel_stamp(kind: str, parts: list[str]) -> str:
     """@brief 把面板名、版本与源指纹拼成面板戳。
 
@@ -1255,6 +1256,7 @@ def raw_panel(run_id: str, key: str, *, stamp: str = "") -> dict | None:
     directory = _read_run(run_id)
     if directory is None or key not in RAW_KEYS:
         return None
+    # 原始面板只用于核对落盘原文；能解析 JSON 不代表它通过当前 schema、确认门或发布判定。
     path = directory / RAW_KEYS[key]
     current = _panel_stamp(f"raw:{key}", [_file_stamp(path)])
     same = _same_panel(run_id, stamp, current)
@@ -2251,6 +2253,7 @@ def best_confirmed(*, task: str | None = None, target: str | None = None, limit:
     # 不变的行一个字节都不读，也不必每请求重摄取全部已确认运行。
     # 新 run 的发现：节流后只 stat 可能包含 run 的父目录（不扫全部 watched）。旧实现每个 /best
     # 都 tick()，这里保留同样的发现语义，只把 O(全部历史) 的周期核对留给其他入口。
+    # 这里维护的是发布视图的派生索引；可否发布仍由确认门和源码绑定决定，不能从排序或最大值反推。
     now = time.monotonic()
     if now - _BEST_DISCOVER["at"] >= _tick_interval():
         _BEST_DISCOVER["at"] = now
@@ -2415,6 +2418,7 @@ def compare(experiment_id: str) -> dict:
             judge_slug = f"{arm_id}#{key}" if len(keys) > 1 else arm_id
             judge_slugs.append(judge_slug)
             members = grouped[(arm_id, key)]
+            # 各臂统计只收已发布数值；未确认运行的搜索最优值不会混进中位数或胜负判定。
             speeds = [row["published_speedup"] for row in members if isinstance(row["published_speedup"], (int, float))]
             metrics = suite_metrics([
                 {"published_speedup": row["published_speedup"], "spent_usd": row["spent_usd"]}

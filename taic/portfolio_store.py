@@ -71,6 +71,7 @@ class PortfolioRun:
     ) -> "PortfolioRun":
         if manifest.status != "active":
             raise TaskContractError("only an active DispatchManifest can be checkpointed")
+        # active 只说明清单可用；不是由确认记录派生的文档清单仍不得生成可恢复检查点。
         if not manifest._derived_from_confirmations:
             raise TaskContractError("a document-only manifest cannot be checkpointed")
         if manifest.portfolio_freeze_digest != freeze.digest or manifest.validation_plan_digest != validation.digest:
@@ -189,6 +190,7 @@ class PortfolioRun:
         except (IdentityError, OSError) as exc:
             raise TaskContractError(f"cannot read portfolio_run.json: {exc}") from exc
         run = cls.from_document(value)
+        # 恢复同时绑定冻结组合、验证计划、清单、运行配置和主体集合，任何身份漂移都不能靠同一路径蒙混过去。
         if manifest.status != "active":
             raise TaskContractError("a non-active DispatchManifest cannot resume execution")
         if manifest.portfolio_freeze_digest != freeze.digest or manifest.validation_plan_digest != validation.digest:
@@ -214,6 +216,7 @@ class PortfolioRun:
         return run
 
     def revoke(self, *, reason: str) -> "PortfolioRun":
+        # 撤销推进代数并留下失效记录，使旧指针和旧检查点在恢复时低于新的代数下限。
         if self.status != "active":
             raise TaskContractError("only an active portfolio_run can be revoked")
         _string(reason, where="portfolio_run.revocation_reason")

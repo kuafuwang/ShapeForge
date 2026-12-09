@@ -28,6 +28,7 @@ def request_digest(request: dict) -> str:
 
 
 def validate_request(manifest, request: dict, *, session_role: str = "") -> dict:
+    # role 和 capabilities 由宿主会话授予；模型请求只能绑定已批准 manifest，不能自行提权或更换工具身份。
     if "role" in request:
         raise ToolError("role is assigned by the host, never by the model request")
     validate_schema(request, manifest.request_schema, what="tool request")
@@ -77,6 +78,7 @@ def invoke(request: dict, *, session_role: str = "", timeout_s: float = DEFAULT_
         for key in ("TCENV_TOOL_REGISTRY", "TCENV_TOOL_REGISTRY_TEST"):
             env.pop(key, None)
         with (folder / "stdout.txt").open("w") as stdout, (folder / "stderr.txt").open("w") as stderr:
+            # 子进程使用显式环境和独立进程组；心跳监督、超时与最终 kill/forget 共同限定工具生命周期。
             proc = popen_group([sys.executable, "-m", "tcenv.tools.worker", str(request_path)], cwd=ROOT, env=env, stdout=stdout, stderr=stderr)
             try:
                 from tcenv.evaluate import supervise
@@ -90,6 +92,7 @@ def invoke(request: dict, *, session_role: str = "", timeout_s: float = DEFAULT_
         except (OSError, json.JSONDecodeError):
             result = None
         stdout_excerpt = (folder / "stdout.txt").read_text(encoding="utf-8", errors="replace")[-MAX_STDOUT_BYTES:]
+        # result.json 仍是子进程自报数据，必须通过 schema 与 request/manifest/tool 身份复核后才能成为宿主结果。
         if reason:
             status, error = "timeout", f"tool supervisor stopped the worker: {reason}"
         elif not isinstance(result, dict):
@@ -115,6 +118,7 @@ def invoke(request: dict, *, session_role: str = "", timeout_s: float = DEFAULT_
 
 def write_evidence(run_dir: Path, request: dict, result: dict) -> Path:
     """Store host-produced evidence atomically and bind it to the source/request digest."""
+    # 证据由宿主重新校验并原子写入，文件名绑定请求摘要；不能直接保存 worker JSON 就当作可信证据。
     from .registry import get_tool
     manifest = get_tool(result["tool_id"])
     from .manifest import validated_result

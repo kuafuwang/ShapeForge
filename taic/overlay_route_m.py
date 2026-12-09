@@ -220,6 +220,7 @@ def judge(
         return _finish(base, gates=_not_run(why), task_line="", measured_text="", model_in_line="", withheld=False, withheld_reason=why, overlay=None)
     measured, model_in_line, withheld, withheld_reason = _compose(case, attribution)
     line = _join_line(measured, model_in_line)
+    # 五道门都作用于宿主合成行；模型提名不能跳过作用域、设备和信任检查。
     gates = [
         _route_gate(line),
         _never_gate(line),
@@ -229,6 +230,7 @@ def judge(
     ]
     passed = all(gate["passed"] for gate in gates)
     overlay = None
+    # 全通过也只写 shadow overlay；这里不改变激活状态，任务书注入字节数保持为 0。
     if passed and line:
         overlay = _overlay_event(
             case, line=line, target_id=target_id, task=task,

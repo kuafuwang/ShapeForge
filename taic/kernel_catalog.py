@@ -187,6 +187,7 @@ def archive_confirmed(
     with (folder / "history.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
     best = folder / f"best{file_ext}"
+    # best 缺失或出现更高确认加速比时才写当前指针；每次确认仍追加 history，旧证据不会被抹掉。
     if not best.is_file() or speedup > previous:
         # 源码和 meta 必须一起落地：先写 best 再写 meta 时崩在中间，会让下次确认读到
         # previous=0，用一颗更慢的核覆盖掉最快的核。两个文件各自原子替换。

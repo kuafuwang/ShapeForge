@@ -669,6 +669,7 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
         execution = json.loads(execution_path.read_text(encoding="utf-8")) if execution_path.is_file() else None
     except (OSError, ValueError) as exc:
         raise ResumeRefused(f"cannot resume: execution.json is unreadable ({exc})", 5) from exc
+    # 续跑不得借新配置切换执行位置或放宽发布白名单；身份不一致必须在首个请求前拒绝。
     if execution is not None:
         if not isinstance(execution, dict) or execution.get("evaluation") not in {"local", "remote"}:
             raise ResumeRefused("cannot resume: execution.json has no valid evaluation mode", 5)
@@ -1667,6 +1668,7 @@ def cmd_harness(a: argparse.Namespace) -> int:
         elif a.harness_action == "shortlist":
             from .adoption import shortlist
             print(json.dumps(shortlist([Path(path) for path in a.runs], limit=a.limit), ensure_ascii=False, indent=2, default=str))
+        # 默认只展开 dry-run；--execute 才进入执行器，模型花费与 GPU 仍需分别具名授权。
         elif a.harness_action == "execute-experiment":
             from experiments.harness_runner import dry_run, execute_plan
             from .harness_experiment import read_plan
@@ -1765,6 +1767,7 @@ def cmd_harness(a: argparse.Namespace) -> int:
             print(json.dumps({key: len(value) for key, value in result.items() if isinstance(value, list)} | {"result": result}, ensure_ascii=False, indent=2, default=str))
         elif a.harness_action == "patch":
             print(json.dumps(harness.write_patch(run, target_id=a.target, proposal_key=a.key), ensure_ascii=False, indent=2))
+        # implement 与后面的 review 是真实付费模型边界；生成补丁和复核意见都不等于已经应用代码。
         elif a.harness_action == "implement":
             from . import code_agent
             from .llm import load_config, load_raw_config

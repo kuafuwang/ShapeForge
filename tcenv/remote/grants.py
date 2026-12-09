@@ -101,6 +101,8 @@ def parse_grants(document: object) -> list[SessionGrant]:
 
 
 def load_grants_file(path: Path | str) -> list[SessionGrant]:
+    # 授权文件先闭合普通文件与 0600 权限，再解析内容；坏权限、坏 JSON 或空授权都拒绝启动，
+    # 不能降级成默认 grant，也不能把原始 token 扩散到 durable job store。
     path = Path(path)
     try:
         info = path.stat()

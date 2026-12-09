@@ -244,6 +244,7 @@ class SessionGrantInterceptor(grpc.ServerInterceptor):
                     handler_call_details.method, grpc_code_for(limit), sanitize_error_text(limit),
                 )
             return _rejecting_handler(handler_call_details.method, code, details)
+        # 拦截器只检查 Bearer 语法；真正的会话授权仍在 JobEngine 内逐 RPC 完成，连接建立不授予长期权限。
         return continuation(handler_call_details)
 
 
@@ -379,6 +380,7 @@ class EvaluatorService(pb_grpc.EvaluatorServicer):
             raise JobError("invalid_argument", "job reference requires exact expected identities")
         gc.reject_unknown_fields(reference.expected, "JobRef.expected")
         gc.reject_unknown_fields(reference.expected.evaluator, "JobRef.expected.evaluator")
+        # 作业引用必须同时绑定 request_id、request_digest 和预期身份，不能只凭客户端提供的 ID 读取结果。
         request_id = reference.request_id
         gc.identifier(request_id, "request_id")
         digest = gc.hex64(reference.request_digest, "request_digest")
@@ -468,6 +470,7 @@ class EvaluatorService(pb_grpc.EvaluatorServicer):
                 ))
                 return
             event_window = self.engine.store.event_window
+            # 每轮都重新经 engine 授权并读取持久状态；慢消费者和终态都不能只依赖内存事件流。
             while context.is_active():
                 events = self.engine.watch(
                     request_id=request_id,
@@ -563,6 +566,7 @@ class EvaluatorService(pb_grpc.EvaluatorServicer):
 
 # -- TLS credentials --------------------------------------------------------
 def _read_secret_file(path: Path, name: str) -> bytes:
+    # 证书与私钥文件权限属于信任根配置；组或其他用户可读时直接拒绝，而不是仅告警。
     path = Path(path)
     try:
         info = path.stat()
@@ -663,6 +667,7 @@ class RunningServer:
         old server is still running.
         """
 
+        # 先等入口线程退出，调用方才关闭持久引擎，避免旧 RPC 跨前端生命周期继续访问状态。
         stopped = self.server.stop(grace_s)
         timeout_s = max(0.1, float(grace_s) + 1.0)
         if stopped is not None:

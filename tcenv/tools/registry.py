@@ -15,6 +15,8 @@ DEFAULT_REGISTRY = ROOT / "backends" / "metal" / "tools.json"
 
 def load_registry(path: Path | None = None) -> dict:
     path = Path(os.environ.get("TCENV_TOOL_REGISTRY", path or DEFAULT_REGISTRY)).resolve()
+    # 生产 worker 只能使用仓库默认 registry；测试重定向必须显式 opt in，避免环境变量把
+    # broker 指向未审查 manifest。后续 import 也只发生在这条已核验的 handler 链上。
     # The worker inherits a scrubbed environment, but a user may not redirect a broker to
     # an unreviewed manifest. A custom registry is for offline tests and must opt in explicitly.
     if path != DEFAULT_REGISTRY.resolve() and os.environ.get("TCENV_TOOL_REGISTRY_TEST") != "1":

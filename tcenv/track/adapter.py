@@ -31,6 +31,7 @@ class LazyTrackAdapter:
 
     def resolve(self, service: str) -> Any:
         """Construct and cache one named service, or refuse an unknown binding."""
+        # 服务对象绑定当前冻结 TrackSpec；未知 binding 直接拒绝，绝不因后端缺失而静默退回 MSL。
         if service in self._resolved:
             return self._resolved[service]
         factory = self._factories.get(service)

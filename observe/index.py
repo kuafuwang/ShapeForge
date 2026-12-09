@@ -220,6 +220,7 @@ def reader() -> sqlite3.Connection:
             conn.close()
         except sqlite3.Error:
             pass
+    # 长任务使用独立的只读连接：不占唯一写者锁，也没有借后台查询写索引的通道。
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
@@ -682,6 +683,7 @@ def _read_run_payload(directory_text: str) -> dict | None:
     if not (current == root_text or current.startswith(root_text + os.sep)):
         return None
     directory = Path(current)
+    # 前后指纹一致只证明读取窗口稳定；它不把派生 payload 提升为新的原始证据。
     for _attempt in range(3):
         before = _payload_read_key(directory)
         state = _read_json_file(directory / "state.json")
@@ -2982,6 +2984,7 @@ class Index:
         @param path 活动事件日志。
         """
         self._meta_set("gpu_events_truncated", "1")
+        # 这里只写“历史不完整”标记，不修补或重排原始事件；派生表可以重建，缺失历史不能伪造。
         try:
             marker = self._gpu_marker(path)
             if not marker.is_file():
@@ -4127,6 +4130,7 @@ class Index:
         @param run_id 运行 id。
         @return 这次调用是否真的把行改成 missing。
         """
+        # missing 只撤销派生视图中的候选和发布状态；不删除源目录，也不抹掉账本里的历史支出。
         previous = self.conn.execute(
             "SELECT status, task, dtype, size, target_id, protocol_version, started_at, spent_max_usd,"
             " publication, published_speedup FROM runs WHERE run_id = ?", (run_id,)
@@ -4274,6 +4278,7 @@ class Index:
         @param source_sha256 目录史记下的内核摘要。
         @return 解析到的 run id，或空串。
         """
+        # 消歧失败就返回空串，让调用方标 source_unknown；不能为了展示而任选一个同名 run。
         raw = str(raw or "").strip()
         if not raw:
             return ""
@@ -4372,6 +4377,7 @@ class Index:
                 self._register_blob_refs()
                 self.conn.commit()
                 return
+            # kernel_history 是 history.jsonl 的查询投影；面板与告警可读投影，但不能用它替代确认证据本身。
             pending: list[tuple] = []
             for path in files:
                 relative = path.parent.relative_to(root)

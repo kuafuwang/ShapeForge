@@ -288,6 +288,7 @@ class DispatchManifest:
             )
 
     def activate(self, freeze: PortfolioFreeze, validation: ValidationPlan) -> "DispatchManifest":
+        # 仅从磁盘读回的 manifest 没有本轮 sidecar 验证上下文，不能靠改 status 自激活。
         if self.status != "validated":
             raise TaskContractError("only a validated manifest can be activated")
         if not self._derived_from_confirmations:
@@ -390,6 +391,7 @@ class ActivePortfolioPointer:
 
     @classmethod
     def read(cls, path: str | Path, manifest: DispatchManifest, *, minimum_generation: int = 1) -> "ActivePortfolioPointer":
+        # 指针必须同时匹配 active manifest 的摘要和代次；通过校验不等于重新生成确认证据。
         try:
             value = load_strict_json(path)
         except (IdentityError, OSError) as exc:

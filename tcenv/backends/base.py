@@ -94,6 +94,7 @@ class Backend(Protocol):
     runtime_headers: str
     capabilities: Capabilities
 
+    # 父进程只处理文本和契约；设备初始化留给受监督的 worker，避免加载后端时意外触碰 GPU。
     # Parent-process methods must be CPU/text only.  They may import the
     # backend module, but must not initialise the device runtime.
     def screen(self, source: str, task: Any = None) -> list[str]:

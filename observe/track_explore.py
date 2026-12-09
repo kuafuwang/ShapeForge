@@ -17,6 +17,7 @@ def read_track_explore(evidence_dir: str | Path) -> dict:
         instance = row["instances"][0]
         key = f"{row['track_id']}/fp16/small/benchmark"
         observation = observations["runs"][key]
+        # 摘要快照必须与独立 observations 文件一致；冲突时拒绝出视图，不能任选一份数字。
         if instance["observation"] != observation:
             raise ValueError(f"observation snapshot differs from summary: {key}")
         tracks.append({
@@ -36,6 +37,7 @@ def read_track_explore(evidence_dir: str | Path) -> dict:
             "actual_spent_usd": observation["actual_spent_usd"],
         })
     winner = summary.get("winner")
+    # 这里固定保留探索只读边界：即使存在 winner，也不生成正式发布或跨 Track 组合结论。
     return {
         "schema_id": "observe.track-explore.1",
         "status": summary["status"],

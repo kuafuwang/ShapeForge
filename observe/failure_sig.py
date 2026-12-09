@@ -64,6 +64,7 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:SIGNATURE_CHARS]
 
 
+# 签名把状态、阶段与归一化消息绑在一起，只用于聚合相似失败；它不判定根因，也不替代单条候选报告。
 def signature(status, stage, message) -> str:
     """@brief The candidate signature: sha256(status \\x1f stage \\x1f normalized)[:16].
 

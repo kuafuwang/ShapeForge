@@ -62,6 +62,8 @@ def metal_contract(
     instance = task_contract.instance
     args: list[AbiArg] = []
     for position, tensor in enumerate(abi.tensors):
+        # 跳过 workspace 时仍沿用原 ABI 位置作为 index，不为其余参数重新编号。
+        # 这个编号是后续绑定要核对的槽位身份，不是 args 列表的下标。
         if tensor.space == "workspace":
             continue
         role = "input" if tensor.role == "input" else "output"
