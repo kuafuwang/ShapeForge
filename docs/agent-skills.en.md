@@ -34,6 +34,19 @@ These three are not introductory reading. They are checklists for someone who ha
 | Independently review a candidate, a run, or a phase package | [Kernel evidence review specialist guide](教程/内核证据复核专业指南.md) | How to write the evidence level, the identity chain, the fresh/publication predicate, negative cases, and blockers |
 | Attach a backend, a target, a Track, or a remote site | [Backend and target integration specialist guide](教程/后端与目标接入专业指南.md) | The four-layer boundary, capability refusal, measured calibration, interface_only/available, and the simulation boundary |
 
+## Offline labs and source navigation
+
+These four guides form a learn-by-doing path, not another protocol or project entrypoint. Start with scripted temporary runs, then production objects, then finish a small read-only extension.
+
+| Order | Guide | When to read it | Practical result |
+| --- | --- | --- | --- |
+| 1 | [Offline system lab](教程/离线系统演练.en.md) | No GPU/model credential, or you want to see the search loop first | A scripted run, its directory, budget control, and failure experiments |
+| 2 | [Source guide: follow one candidate](教程/源码导读：追踪一个候选.en.md) | You want to modify the system but do not know which function to open | A function map from task contract to worker, report, and dashboard |
+| 3 | [How a source edit changes identity](教程/源码修改的身份影响.en.md) | Before editing source, tasks, skills, tools, or the index | Affected identities, check commands, and epoch boundaries |
+| 4 | [Extend Observe with a read-only panel](教程/Observe-只读面板扩展实战.en.md) | You want a low-risk, reviewable system extension | Query, cache, HTTP, page, and tests for `raw?key=execution` |
+
+Reading and CPU exercises need no GPU or paid model. Scripted speedups are control values, not performance evidence. Real Metal, search, and remote execution need separate authorization.
+
 ## Document visualization
 
 [docs/visual/index.html](visual/index.html) is an offline document reader: a categorized home page, full-text search, a reading outline, and Mermaid. It is generated directly from the current Markdown and can be opened without starting a server. After editing documents, run `uv run python scripts/build_doc_visual.py` to rebuild the index. Maintenance rules are in [docs/visual/README.md](visual/README.md).

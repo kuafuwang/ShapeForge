@@ -35,6 +35,7 @@ You do not need to read the whole architecture before doing useful work. Pick th
 | Make a small repository change with a coding agent | [Agent beginner lesson one](docs/教程/Agent-新手第一课.md), then `CONTRIBUTING.md` | A scoped diff, the exact checks run, and any remaining unknowns |
 | Write my first Metal candidate | [Kernel generation beginner lesson one](docs/教程/Kernel-生成新手第一课.md) | A correct candidate, its EvalReport, and notes explaining the next change |
 | Understand a timing or confirmation result | [Kernel measurement and evidence primer](docs/教程/Kernel-测量与证据入门.md) | A claim labelled correctly as quick, timed, `ab`, fresh confirmation, or not publishable |
+| Run the system without a GPU or learn how to extend it | [Offline system lab](docs/教程/离线系统演练.en.md), then [source guide](docs/教程/源码导读：追踪一个候选.en.md) and [identity impact map](docs/教程/源码修改的身份影响.en.md) | A scripted run, a map from symptoms to functions, and a scoped extension plan |
 | Add a task, review evidence, or attach a backend | [The tutorial directory](docs/agent-skills.en.md#work-packets-for-specialists) | The specialist checklist for that exact job |
 
 Reading documents and running the safe CPU tests do not require paid-model or GPU experiments. The commands below are marked where they do touch the GPU.

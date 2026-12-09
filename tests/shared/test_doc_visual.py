@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -45,6 +46,10 @@ def test_manifest_covers_the_tutorials_and_mermaid():
         "docs/教程/Agent-新手第一课.md",
         "docs/教程/Kernel-生成新手第一课.md",
         "docs/教程/OpSpec-任务作者专业指南.md",
+        "docs/教程/离线系统演练.md",
+        "docs/教程/源码导读：追踪一个候选.md",
+        "docs/教程/源码修改的身份影响.md",
+        "docs/教程/Observe-只读面板扩展实战.md",
         "docs/架构/搜索.md",
         "docs/架构/评测.md",
         "README.zh-CN.md",
@@ -53,6 +58,32 @@ def test_manifest_covers_the_tutorials_and_mermaid():
     tutorial = next(doc for doc in data["docs"] if doc["path"] == "docs/教程/Agent-新手第一课.md")
     assert tutorial["mermaid"] == 1
     assert any(heading["title"] == "最小改动怎么落地" for heading in tutorial["headings"])
+
+
+def test_learning_guides_are_linked_and_lab_nodes_exist():
+    guide_names = (
+        "离线系统演练",
+        "源码导读：追踪一个候选",
+        "源码修改的身份影响",
+        "Observe-只读面板扩展实战",
+    )
+    for language in ("md", "en.md"):
+        navigation = (ROOT / "docs" / f"agent-skills.{language}").read_text(encoding="utf-8")
+        for name in guide_names:
+            assert f"教程/{name}.{language}" in navigation
+    lab = (ROOT / "docs" / "教程" / "离线系统演练.md").read_text(encoding="utf-8")
+    module = ast.parse((ROOT / "tests" / "shared" / "test_orchestrator.py").read_text(encoding="utf-8"))
+    test_functions = {
+        node.name for node in ast.walk(module)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    referenced = set(re.findall(r"tests/shared/test_orchestrator.py::([A-Za-z_][A-Za-z0-9_]*)", lab))
+    assert len(referenced) >= 6
+    assert referenced <= test_functions, f"stale offline-lab test nodes: {sorted(referenced - test_functions)}"
+    assert 'Path(os.environ["LAB_DIR"]) / "budget"' in lab
+    observe = (ROOT / "docs" / "教程" / "Observe-只读面板扩展实战.md").read_text(encoding="utf-8")
+    assert "raw?key=execution" in observe
+    assert "INDEX_SCHEMA_VERSION" in observe
 
 
 def test_kda_source_reading_is_a_dedicated_topic():
