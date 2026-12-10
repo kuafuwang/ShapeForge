@@ -112,7 +112,7 @@
 
 | 论文 | 主要问题 |
 | --- | --- |
-| [Recursive Self-Improvement in AI](28-2607.07663-RSI-Survey.md) | 如何区分有界自我改进与开放式 RSI，以及不同程度的闭环？ |
+| [Recursive Self-Improvement in AI](28-2607.07663-RSI-Survey.md) | 如何区分有界自我改进与开放式 RSI，以及不同程度的自动循环？ |
 | [One Recipe, Many Harnesses](35-2608.10178-One-Recipe-Many-Harnesses.md) | 同一演化配方跨语言和模型时到底学到了什么？ |
 | [HarnessDev](38-2609.01437-HarnessDev.md) | 模型能不能创建并演化自己的 harness，而不只是使用它？ |
 | [Ecdysis](40-2609.11677-Ecdysis.md) | 为什么孤立失败甚至重复失败都不必然说明 harness 有缺陷？ |
@@ -133,7 +133,7 @@
 | [Dr. Kernel](12-2602.05885-Dr-Kernel.md) | 怎样把作弊率和计时环境纳入内核 agent 的评估？ |
 | [DRTriton](14-2603.21465-DRTriton.md) | 怎样识别“调用了正确库回退”以及选择效应对加速比的影响？ |
 | [Xe-Forge](21-2605.26118-Xe-Forge.md) | 为什么测量路径必须留在优化者控制之外？ |
-| [Compiler-Grounded Hierarchical Diagnosis](33-2607.23089-Compiler-Grounded-Diagnosis.md) | 轮合同、编译诊断和分层审计怎样指导经验沉淀？ |
+| [Compiler-Grounded Hierarchical Diagnosis](33-2607.23089-Compiler-Grounded-Diagnosis.md) | 轮合同、编译诊断和分层审计怎样指导经验积累？ |
 
 ### L. 经验、技能、指标与评审治理
 
@@ -150,7 +150,7 @@
 | --- | --- |
 | [CAKE: Compiler–Agent Co-Design](36-2608.12629-CAKE-Compiler-Agent-CoDesign.md) | 编译器、IR、诊断、verifier 和 agent 怎样共同演化？ |
 | [CANNBot-CAKE](48-2610.31034-CANNBot-CAKE.md) | Ascend 上怎样组织多 DSL 路由、部署级交付和经验升格？ |
-| [ForgeKernel](49-ForgeKernel.md) | 黑盒参考、架构里程碑、测量认证与决策记忆怎样组成内核优化流程？ |
+| [ForgeKernel](49-ForgeKernel.md) | 只看输入输出的参考实现、架构里程碑、测量认证与决策记忆怎样组成内核优化流程？ |
 
 ### N. 2026-12-08 新增：可信验收、测量、记忆、迁移与形式验证（16 篇）
 

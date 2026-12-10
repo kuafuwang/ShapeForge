@@ -1,348 +1,405 @@
-# ShapeForge：从库 baseline 驱动升级为硬件 SOL 驱动
+# ShapeForge：候选独立计时与硬件 SOL 主链路升级计划
 
-> **状态：设计计划，尚未实施。**本次只编写计划，不授权代码实施、GPU 标定/实验、付费模型、trust 重签或 push。
-> 设计基线：2026-11-26，`bb37147ddf3da931a3f2df6f3cd4b04e25af0ecf`；实施开始时须重新冻结真实 HEAD 与工作树。
-> 方向修订：本文件取代同路径此前的“baseline 评分锚点 + advisory 工具”草稿。**目标是迁移生产主链路，不是给旧 baseline 体系添加可选分析器。**此前草稿的审查结论不自动适用于本版。
-> 2026-11-26 可行性复核：无库计时和按 latency 搜索在现有结构上有明确改造点，**工程方向可行**；但 Apple GPU 没有可直接当作全芯片精确上界的公开参数表，必须区分条件硬件模型和物理证明，不能把文档通过或纯 CPU fixture 当作真实 SOL 已建立。
-> 进度含义：本文“SOL 模式/主链路/默认”均指规划完成状态，不是当前代码事实；只有各阶段单独完成验收后才能登记为已实现、真机已验证或可发布。
-> 外部依据：[SOL-ExecBench、KDA 与 SOLAR 如何组合](../可信harness/SOL-ExecBench-KDA-SOLAR组合机制.md)。采用硬件 SOL 建模思想，**不采用依赖 `t_b` 的 SOL-ExecBench 排行榜公式**；不是官方 SOL Score，也不宣称已经复现外部系统。
+> **状态：重写后的设计稿，尚未实施，也未获 SOL0 开工批准。**
+>
+> 本文取代此前草稿及 2026-12-09 未完成的 RLAR 中间稿。那次 RLAR 没有 reviewer 签署，不能作为设计或验收证据。
+>
+> 现状核对基线：`9d635026cc606c3b1444643a194c2feff188c2bc`。实施 SOL0 时仍须重新冻结真实 HEAD、工作树和任务包闭包；本文引用的行号只用于说明设计依据。
+>
+> 本文不授权生产代码修改、GPU/NPU 实验、硬件标定、付费模型搜索、trust 重签、发布或 push。各阶段需要真实设备或付费实验时，仍须单独具名授权。
 
-## 导读：SOL 是什么，先怎样算
+## 0. 先做什么，后做什么
 
-**SOL（speed of light，光速）** 在这里是一个比喻：给定题目、硬件、精度和数据驻留假设后，理想实现也不应低于的**时间下限** `t_sol`。它不是光速的物理测量，不是某个实测最快 kernel，也不是加速比。
+这次升级拆成两条可以独立验收的交付线：
 
-计算分三步：
+- **A 线：候选独立计时与 latency-only 搜索。** 不依赖任何 SOL 模型，也不要求 Torch-MPS、MLX 或其他库 baseline 存在。先解决“没有 baseline 就只能 correctness-only”的主链路限制。
+- **B 线：条件化硬件 SOL。** 只对语义工作、硬件参数、测量 scope 和适用范围都经过审核的 workload 提供 `t_sol`。模型不可用时保留真实 latency，不伪造效率，也不退回库 baseline 充当主目标。
 
-1. **算语义工作**：冻结这道题必须做多少计算 `W_r`、跨每层存储必须搬多少字节 `B_l`，并写明 MAC 怎样折算 FLOP、累加精度和缓存假设。
-2. **选硬件能力**：为对应执行资源选择峰值 `P_r`，为对应存储层选择带宽 `BW_l`；公开规格、推断参数和实测可达值必须分开标记。
-3. **取最慢的必要条件**：分别算 `W_r / P_r`、`B_l / BW_l`，有证据时再加入串行依赖下限 `T_dependency`，取最大值得到 `t_sol`。可重叠的计算和访存不能机械相加；共享执行单元上的工作也不能漏算。
+最终状态不是“所有题都必须有一个看似精确的 SOL 数字”，而是：
+
+1. 所有支持计时的任务都能不运行库 baseline 地完成候选评测、latency 搜索和 fresh confirmation。
+2. 有 active `SOLRelease` 的任务可以额外确认和发布 SOL 指标；没有模型的任务继续使用 latency-only。
+3. 库比较只是显式启用的旁证，不影响候选资格、主排序、噪声判定、fresh confirmation 或发布身份。
+4. 安全、正确性、Host Tiling 计时边界、fallback 分账、候选自由和既有证据权威不让位于新指标。
+5. 当前 `publication_allowed=false` 保持不变；技术字段齐全不等于获得对外发布许可。
+
+**审查完成、阶段完成和批准开工是三件事。** 一份审查可以完整地得出“仍需修订”或“不建议实施”；不得为了 RLAR 或 reviewer 收敛而把未解决 blocker 改写成通过。
+
+## 1. 问题定义与非目标
+
+### 1.1 当前要解决的问题
+
+当前主链路把“候选是否可计时、能否成为种子、如何确认和发布”多处绑定到库 baseline 与 `speedup`。这造成：
+
+- 没有 baseline 时，即使候选本身可以计时，也不能完整参与搜索和确认；
+- 候选合格但缺 `speedup` 时，部分路径把它映射成 `1.0`，而不是表达“该指标不存在”；
+- 旧 roofline/calibration 可能在不属于主目标的情况下触发库导入或重标定；
+- 新指标如果只加到报告或 UI，而 policy、resume、verdict、confirmation 和读盘发布仍使用旧口径，会形成两套互相矛盾的主链路。
+
+### 1.2 非目标
+
+本计划不包括：
+
+- 用 ReLU/GEMM 微基准外推所有 Metal 任务的物理解析上界；
+- 给每个任务强行指定一种算法、tiling、host plan 或 per-task lowering registry；
+- 让候选根据自己的算法或实测结果选择更有利的 `t_sol`；
+- 把经验 roofline、库最优时间或搜索最好值改名为 SOL；
+- 改写旧 run、旧 schema-4 报告或已关闭验收包的历史含义；
+- 修改六-RPC、字段号、HMAC、BlobChannel 或清微 NPU 的既有合同；
+- 真实清微设备、第三种 DSL、新模型委员会、容器 Metal 通路或远程 versioned confirmation；
+- 在没有独立 fresh evidence 的情况下，用 SOL 效率替代现有发布纪律。
+
+## 2. 当前实现事实与可复用边界
+
+下表左边是当前代码事实，右边是规划处置。规划列不表示已经实现。
+
+| 当前代码事实 | 规划处置 |
+| --- | --- |
+| 缺 baseline 会推出 `correctness_only`；`load_task_contract` 会加载 baseline（`tcenv/taskcontract/loader.py:234-239,371-390`） | 把正确性、是否计时、metric mode 和可选库比较拆开；默认路径不执行 baseline runner 模块 |
+| 评测会准备 baseline，并计算旧 roofline/calibration（`tcenv/evaluate.py:575-584,659-676`） | latency/SOL 主路径只构造候选测量；旧库诊断只能显式另窗运行 |
+| 候选参与计时搜索需要 `speedup`，缺值还可能被合成 `1.0`（`taic/policy.py:12-40`） | 用候选 latency 与噪声证据判断资格和替换；禁止虚构 speedup 或噪声 |
+| 无 baseline 时会跳过 v2 确认（`taic/orchestrator.py:4307-4314`） | fresh confirmation 绑定 metric identity，不要求 baseline 存在 |
+| `tcenv/verdict.py:11-52`、`tcenv/sweep.py`、`taic/resume.py:743-797` 仍围绕 speedup 做反馈、排名或回放 | 全部迁入同一 objective/policy；不能只改 orchestrator 而留下 resume/verdict 暗门 |
+| Metal `_measure` 在没有 baseline arms 时已经能形成候选 `fast` 组（`tcenv/backends/metal/v2_runtime.py:2302-2313`）；空 baseline 时噪声判断可使用候选 CV/reps（`tcenv/bench.py:435-477`） | 复用现有计时、输入恢复、安全检查和安静样本选择，不另造时钟；真实 candidate-only 爬频和冷热可比性另做 Metal 验收 |
+| 当前 report/request schema 都是 4，protocol 为 3（`tcenv/schema.py:13-17`）；result/state 为 1、run_config 为 3（`taic/artifacts.py:14-17`） | 新语义走显式新版本；旧文档只读，不向旧闭集字段塞新含义 |
+
+两个边界必须特别保留：
+
+- **无库 baseline 不等于无 Torch。** `reference.py` 仍可使用 CPU Torch 生成输入和数值 oracle；要移除的是 baseline runner 及其可选 MLX/Torch-MPS 依赖，不是破坏 reference。
+- **现有无 baseline 分支只是可复用机制。** CPU 测试通过不能证明真实 Metal 上 candidate-only 的爬频、缓存和 quiet attempt 已与交错库比较等价。
+
+## 3. 指标与状态语义
+
+### 3.1 两种不可静默切换的 metric mode
+
+每个新 run 在创建时冻结：
+
+| mode | 主目标 | 必需资产 | 可以发布的性能量 |
+| --- | --- | --- | --- |
+| `latency_only` | 降低候选端到端 latency | 候选测量合同，不需要 SOLRelease | 经 fresh 确认的原始 latency |
+| `sol` | 在同一 SOLRelease 下降低 latency，并报告离 SOL 的距离 | 候选测量合同 + active、适用的 SOLRelease | fresh latency、SOL efficiency 和 SOL gap |
+
+`metric_mode` 进入 run 与 evaluation identity。**同一个 run 不能在模型缺失、噪声过大或模型失效后自动改写成另一种 mode。** SOL run 始终保留原始 latency 和失败原因；若还要按 latency-only 发布，必须创建具有相应身份的新 run 并重新确认。
+
+### 3.2 时间与 SOL 公式
+
+主时间 scope 是现有端到端边界：
+
+- 保留 Host Program、输入相关 prepare、workspace fill、编码、提交和等待等既定成本；
+- 输入无关且可复用的准备仍须绑定候选、target、实例和缓存身份；
+- GPU timestamp、device span、逐 launch busy 和 E2E wall 分别记录，不互换。
+
+对一个冻结 workload 和 active release：
+
+```text
+sol_efficiency_e2e = t_sol / t_candidate_e2e
+sol_gap_e2e        = t_candidate_e2e / t_sol
+```
+
+其中 `t_sol` 必须有限且大于零。它是**在声明的语义工作、硬件能力、数据驻留和算法适用范围下成立的条件化时间下界**，不是实测最快 kernel，也不是库 baseline。
+
+没有有效 `t_sol` 时，SOL 字段一律为 `null`。只有存在冻结的有限 `t_sol` 时，才可以保留一个明确标为诊断的比值；不能凭空保留所谓 `raw_efficiency`。
+
+### 3.3 最小状态模型
+
+不另造一个把所有问题压成 `confirmed/uncertain/unavailable` 的大状态机。保留四个正交维度：
+
+| 维度 | 值与职责 |
+| --- | --- |
+| 既有候选结果 | 编译、ABI、安全、正确性继续由现有 EvalReport 表达；unsafe/incorrect 永不获得性能信用 |
+| 测量状态 | `not_measured`、`measured`、`uncertain`、`failed`；基础设施失败和噪声不可判不补零 |
+| 模型适用性 | `not_requested`、`applicable`、`unsupported`、`unknown`、`invalidated`；只对 `sol` mode 有意义 |
+| Release 生命周期 | 受信 release 文档中的 `draft`、`active`、`revoked`；只有 active 可以支持新 SOL 发布 |
+
+**发布结果不是候选或 sidecar 自报的状态。** 它是由唯一谓词从原始报告、外部 expected、active release 和人工发布授权重算出来的派生结果，并带明确拒绝原因。
+
+## 4. 单向身份图与版本迁移
+
+### 4.1 身份对象
+
+所有新对象使用严格 JSON、闭集字段和现有 canonical digest 基础设施。最小身份图如下：
 
 ```mermaid
 flowchart TD
-  work["冻结 workload<br/>OpSpec、reference、shape、dtype"] --> semantic["语义工作模型<br/>每类计算量 W、每层字节 B、依赖"]
-  hardware["版本化硬件模型<br/>资源峰值 P、层级带宽 BW、假设"] --> sol
-  semantic --> sol["t_sol = max<br/>计算项 W/P、访存项 B/BW、依赖下限"]
-  sol --> candidate["独立测同一候选的<br/>端到端 t_candidate_wall"]
-  candidate --> efficiency["sol_efficiency = t_sol / t_candidate<br/>sol_gap = t_candidate / t_sol"]
-  efficiency --> audit{"模型、身份、计时都有效？"}
-  audit -->|否| unknown["保留真实 latency<br/>SOL 为 unavailable / unknown / invalidated"]
-  audit -->|是| fresh["仍需 fresh confirmation<br/>不是搜索分数直接发布"]
-  candidate -->|快于 t_sol| review["保留原始值并审计模型<br/>不截成 100%，也不自动判作弊"]
+    P[ProblemDigest] --> R[SOLReleaseDigest]
+    H[HardwareModel] --> R
+    W[SemanticWorkModel] --> R
+    M[MeasurementContract] --> R
+    P --> E[EvaluationDigest]
+    M --> E
+    X[MetricEpoch + MetricMode] --> E
+    T[TargetRuntime + HardwareEnvironment] --> E
+    R --> E
+    C[Candidate + Geometry + Artifact] --> F[FreshConfirmation]
+    E --> F
+    S[Search Report + Fresh Report + Expected] --> F
+    F --> D[PublicationDecision]
 ```
 
-| 尺子 | 回答的问题 | 与 SOL 的关系 |
+依赖方向必须保持单向：**SOLRelease 不包含 EvaluationDigest，EvaluationDigest 可以引用 SOLReleaseDigest。** 若需要反向索引，放在不参与双方摘要计算的独立索引中。latency-only 的 release 引用为 `null`，但其余身份字段仍完整保留。
+
+| 对象 | 至少绑定 | 明确不包含 |
 | --- | --- | --- |
-| **roofline（屋顶线模型）** | 计算能力或内存带宽哪一边先限制性能 | 最简单的 SOL 可以就是 `max(FLOPs / 计算峰值, bytes / 带宽)`；本文的 SOL 还允许细分执行资源、存储层级和依赖 |
-| **经验 roofline** | 用实测可达吞吐估计当前机器上的参考边界 | 适合诊断，不能只因改个名字就成为可发布的物理解析 SOL |
-| **库 baseline** | 当前候选比某个 Torch/MLX/旧实现快还是慢 | 是实现间比较；SOL 不需要库时间 `t_b`，两者不能混成分母 |
-| **headroom** | 当前实现离某个边界还有多少空间 | 是优化线索，不是保证收益；换算法后原模型可能不再适用 |
-| **实测最快值** | 已观察到的最好一次或中位时间 | 只是样本，不自动成为理论下限 |
+| `ProblemDigest` | OpSpec、semantic instance、reference/input-generator 合同、正确性与 tolerances、shape/dtype/attrs/usage | 候选字节、库 baseline、候选实测时间 |
+| `MeasurementContractDigest` | E2E/device scope、clock policy、warm-up、batch/rotation、Host/prepare 边界、quiet/attempt 政策 | 某次测量得到的 latency |
+| `HardwareEnvironmentDigest` | 实际设备与 GPU 配置、backend/runtime/environment 版本及要求的匹配字段 | 仅以 `target_id` 或设备名代替实际配置 |
+| `SOLReleaseDigest` | Problem、HardwareModel、SemanticWorkModel、适用算法/驻留假设、`t_sol`、不确定性与 authority | EvaluationDigest、候选、搜索结果 |
+| `EvaluationDigest` | Problem、mode、metric epoch、measurement contract、hardware environment、target runtime；SOL 模式再加 release | 库 baseline 必须存在的条件 |
+| `Candidate/Artifact` | 沿用候选源、冻结几何和 artifact identity | 不因改作者或会话改变 |
 
-例如固定 `t_sol=10 µs`，候选端到端为 `20 µs`，则 SOL 效率是 50%、gap 是 2；这只表示“在该模型下用了理想下限的 2 倍时间”。若候选测得 `8 µs`，效率超过 100%，优先检查模型、单位、计时边界和身份，而不是发布一个“超过物理极限”的分数。
+两种 mode 都必须绑定硬件环境与测量合同。latency-only 没有 release，不意味着可以降低环境证据要求。
 
-## 0. 最终要变成什么
+`deployment_pack_digest` 继续证明实际执行包闭包。首版迁移采取保守边界：baseline 文件变化不改变 ProblemDigest 或 SOLRelease，但若它改变了实际 deployment pack，仍可要求重新构建/确认；不得声称这种变化永远无成本，也不得让它改变 `t_sol` 或主排序。
 
-升级后的默认链路：
+多实例 `DispatchManifest` 绑定的是完整 subject confirmation/variant/portfolio 集合及各自摘要，**不把整个 manifest 塞给一个含义不清的单数 EvaluationDigest**。
 
-```text
-OpSpec + reference + 原始 workload
-              │
-              ▼
-离线语义工作分析 + 版本化 Metal 硬件模型
-              │
-              ▼
-冻结 SOLRelease：每个 workload 的 t_sol、假设、适用范围
-              │
-候选 ──► 编译 / ABI / 安全 / 正确性 / 候选独立计时
-              │
-              ▼
-SOL 效率、离 SOL 倍数、资源限制与模型异常
-              │
-              ▼
-程序决定下一颗种子 ──► fresh confirmation ──► 唯一发布门
-```
+### 4.2 计划中的版本表
 
-**生产目标必须同时满足：**
+以下是 SOL0 要冻结并落实到测试的目标版本，不是当前代码已经支持的版本：
 
-1. 没有 MLX/PyTorch baseline 的任务也能完整计时、搜索、确认和发布合格的 SOL 指标，不再因缺 baseline 自动退成 correctness-only。
-2. 主指标是 `sol_efficiency = t_sol / t_candidate`；另报 `sol_gap = t_candidate / t_sol` 与原始 latency。不需要 `t_b`，不需要专家核先“定分”。
-3. 新搜索、任务书、结果、看板、确认和发布共同使用 SOL metric epoch；不能 UI 改名而内部继续按 library speedup 决策。
-4. 库比较只允许显式启用的旁证；默认不创建/运行 baseline runner，不影响主指标、噪声判定、种子、早停、确认或发布。
-5. 正确性仍由独立 reference 和既有 `tolerances + scaled_error` 决定；安全、候选身份、未见分片、fallback 分账不让位于性能分数。
-6. SOL 模型缺失时仍允许候选计时和按 latency 优化；标为 `sol_unavailable`，不能回退为“看库 baseline”，也不能伪造 SOL 效率。
+| 对象 | 当前 | 新主链路目标 | 旧文档处理 |
+| --- | --- | --- | --- |
+| metric epoch | 无独立字段 | `shapeforge.metric-e1`，并显式携带 mode | 旧 run 不回填 |
+| EvalReport | schema 4 | schema 5，增加严格 metric/measurement/release 投影 | schema 4 按原义只读 |
+| Worker request | schema 4 | schema 5；若请求不需要新字段则保持 4，但必须在 SOL0 用调用面证明 | 旧 worker 对新 metric 请求 typed refuse |
+| Timing protocol | 3 | 测量窗口不变就保持 3；实际改变窗口/轮转/attempt 才升版 | 不用 metric epoch 偷换 timing protocol |
+| run_config | 3 | 4，冻结 mode/objective/release 政策 | 旧配置不可原地按新目标 resume |
+| result/state | 1 | 2（闭集确需新增字段时） | 不重用旧 speedup 字段表示 SOL |
+| portfolio/confirmation/manifest | 现有 v1 系列 | 新 v2 系列，在 portfolio 阶段单独验收 | 旧 active pointer 和证据只读、按原合同撤销 |
 
-**不是目标：**CUDA/B200 移植、第三种 DSL、Graph Track、自动知识库、模型委员会扩张、真实 NPU、容器 Metal 通路或补做 remote versioned confirmation。生产首先覆盖本地 Apple GPU/Metal。
+如果 SOL0 发现上述版本分配与真实调用面冲突，应先修订计划和版本表，再写代码。新 reader 可以只读解释旧版本；旧 reader 遇到新版本必须拒绝，不能删字段后继续运行。
 
-## 1. 指标定义：不要再引入 baseline
+首版生产仍为 local-only。远程端不识别新 metric/schema 时明确拒绝；不修改六-RPC 来“顺便适配”。
 
-### 1.1 SOL 是哪一把尺
+## 5. 主链路设计
 
-对一个冻结 workload，在硬件模型与语义工作假设下：
+### 5.1 装配与候选独立计时
 
-\[
-t_{sol}=\max\left(\max_r\frac{W_r}{P_r},\ \max_l\frac{B_l}{BW_l},\ T_{dependency}\right).
-\]
+1. **拆分 baseline 装配。** 从 `baselines.json` 和包字节读取可选元数据，不等于导入或执行 `baselines.py`。只有显式库比较才创建 baseline runners。
+2. **计时由请求决定。** `full/timed` 不因 baseline 数为零退成 correctness-only；只有显式 quick/correctness-only 请求跳过计时。
+3. **复用现有测量窗口。** 候选单独或候选 + 同字节 A/A control 均可形成测量组。预热、rotation、输入恢复、workspace、安全抽查、watchdog 和 gpulock 不变。
+4. **旧诊断隔离。** 旧 roofline/calibration 不得在主路径自动导入 MLX 或重标定；显式诊断失败不抹掉已经获得的候选 latency。
+5. **原始样本优先。** 保留每次 attempt、clock/scope、batch/rotation、输入状态和选择理由；可选库 arm 不参与主目标的 quiet attempt 选择。
 
-- `W_r`：各执行资源必须承担的模型工作量；`P_r`：对应精度/执行方式的硬件峰值。
-- `B_l`：模型规定必须跨过第 `l` 个存储层级的字节；`BW_l`：该层带宽。
-- `T_dependency`：有证据支持的串行依赖下限。首批可不启用；缺少该项必须标明模型忽略什么，不能假装已经分析依赖。
-- 模型参数必须是无量纲一致的：`P_r` 用每秒操作数、`BW_l` 用每秒字节、`T_dependency` 用秒；所有工作/字节在求 max 前统一基本单位。禁止以 float 单位换算、MAC 约定或精度选择造成隐式“快一千倍”。
-- 同一资源上的工作先按模型合并；不能对共享执行单元的工作分别取 max 后漏算，也不能把可重叠的 compute/memory 时间机械相加。
+### 5.2 Latency 搜索与 resume
 
-最小模型可以退化为普通 roofline，但不是所有算子都能用一个 FLOP 数除以 GEMM peak。融合、复用、矩阵/标量执行单元、特殊函数、累加精度、稀疏条件都属于合同。
-
-### 1.2 主指标和原始量
+同一 workload、mode、measurement contract 和 SOLRelease 下，降低 latency 就是主目标。首颗安全、正确且测量合格的候选即可成为种子，挑战者与 incumbent 的比较量为：
 
 ```text
-sol_efficiency_e2e = t_sol_work / t_candidate_wall
-sol_gap_e2e        = t_candidate_wall / t_sol_work
-candidate_wall_s   = 候选完整测量边界内的每次逻辑工作耗时
+gain = incumbent_latency / challenger_latency
 ```
 
-**默认搜索目标采用 E2E wall 口径**，保留候选的 Host Program、输入相关 prepare、workspace fill、编码、提交和等待等既定成本。
+这里的 incumbent 是搜索内已有候选，不是库 baseline。
 
-`t_sol_work` 是理想语义工作的模型时间；它不包含可随具体实现改变的 Host/launch 开销。因此 `sol_efficiency_e2e` 明确表示“理想工作时间 / 实际端到端时间”，不是声称建出了全部 Host 调度的精确时间预测。设备工作下界仅在所声明的执行与数据驻留假设下才能作为 E2E 的乐观参照；CPU/GPU 混合执行须有相应模型，不能套用纯 GPU 假设。
+- 保留既有最小增益、噪声和可分辨性纪律；具体 SE/CI 合成公式由 SOL0 根据当前 policy 与 A/A 证据冻结，不能在没有依据时临时换成更宽松的公式。
+- 缺有效噪声证据是 `uncertain`，不补 `0.0`，也不把缺 speedup 合成 `1.0`。
+- `tcenv/verdict.py` 的候选反馈、live policy 和 resume replay 必须调用同一个纯函数决策器；同一报告在 live 与 resume 中得出同一结论。
+- search best 只用于继续搜索，永远不是 fresh confirmation 或发布值。
+- 新 run 只能按相同 metric epoch、mode 和 identity resume。旧 run 不原地迁移；可从固定候选创建新 run。
 
-可附加 `sol_efficiency_device`，但必须有独立、匹配的 GPU 测量 scope。它不替代 E2E 主指标，也不能用来把 Host 工作藏到计时外。GPU span、逐 CommandBuffer busy 加总、逐 launch latency、批量摊销量分别记录，不互换。
+### 5.3 Fresh confirmation
 
-固定向量：`t_sol=10 μs`，候选 `40/20/12.5 μs`，效率为 `25%/50%/80%`，gap 为 `4/2/1.25`。**任何公式都不出现库基线时间。**
+复用现有两阶段纪律：搜索种子报告与 fresh 种子报告分开，fresh 输入/seed 按 ValidationPlan 派生，expected 从外部权威重建。
 
-### 1.3 SOL 的可信程度
+Fresh confirmation 至少重新核对：
 
-- `analytic_hardware_sol`：按审核过的硬件资源与语义模型计算的 SOL；公开发布必须带模型版本、算法/数值/存储假设和适用范围。它是条件模型，不宣称对所有合法算法都给出了数学最优证明。
-- `empirical_attainable_roofline`：按实测可达带宽/GEMM 吞吐得到的经验参考，只做诊断。旧 `profile.roofline` 属于这一类，**不能直接改名升格为生产 `t_sol`**。
-- `unsupported/unknown/invalidated`：模型不可用；保留真实 latency，SOL 字段为 null。
+- candidate source、geometry、artifact、native execution 和 deployment pack；
+- ProblemDigest、EvaluationDigest、metric mode、measurement contract、hardware environment；
+- SOL 模式下的 active release、workload 和适用范围；
+- 安全、正确性、fresh、非缓存、真实执行、计时安静及 clock/scope；
+- 候选和参与判断的 arm 的原始样本，而非 sidecar 自报 speedup/efficiency。
 
-Apple 参数不公开时允许由独立微基准与公开信息做硬件参数识别，但必须区分“观测值/推断参数/公开规格”，保存推导与误差。未经论证的微基准最好值只配当经验 roofline，不冒充物理峰值；某资源缺参数时阻断依赖该资源的 SOL 认证，而不是阻断整套 latency 搜索。
+`confirmed measurement` 与 `publication allowed` 分开：前者说明 fresh 测量成立，后者还要通过下节唯一谓词及人工授权。
 
-**参数识别的额外要求：**每个峰值/带宽参数给出上限证据或明确的推断状态、误差范围、原始样本和适用范围。独立 analyst 需复核“把这条微基准外推到这类资源”的理由；没有用假说覆盖全部共享执行单元时，保持经验诊断或 unknown，而非生成带有“analytic”标签的下界。
+### 5.4 唯一发布谓词
 
-## 2. 现状与主链路改造点
+只设一个公共实现，供 live confirmation、读盘 `conclusion_of_run`、导出和 activation 调用。伪代码如下：
 
-本表是代码阅读快照，不是新执行证据。
+```text
+decide_publication(search_report, fresh_report, expected, authority):
+    if not common_fresh_gate(...):
+        return not_publishable(reason)
 
-| 当前事实 | 必须升级的部分 |
+    if mode == latency_only:
+        require finite positive confirmed_latency
+        return latency_result(confirmed_latency, sol_fields=null)
+
+    if mode == sol:
+        require authority active release, applicable model,
+                finite positive t_sol, matching identities and scope
+        classify_candidate_against_lower_bound(...)
+        if SOL publication is blocked:
+            return not_publishable(reason, raw_latency_preserved=true)
+        return sol_result(confirmed_latency, efficiency, gap, release_digest)
+```
+
+公共门至少包括：真实 native、安全且正确、独立 expected、fresh、非 cache、候选/几何/artifact/environment/clock/scope identity match、安静计时和 authority 允许发布。报告中可以缓存判定结果，但读盘必须能重算，不能信任自报 `confirmed=true`。
+
+**候选快于 `t_sol` 的处理：**
+
+- 原始 latency、原始样本和计算出的比值都保留，不截断成 100%，也不自动判候选作弊。
+- 噪声内无法区分时，标记 `sol_bound_uncertain`，不发布 SOL。
+- 经 fresh、单位、identity、clock/scope 和正确性复核后仍显著突破下界时，标记 `sol_bound_violation`，冻结该 release 的新 SOL 发布并发起模型审计；它不是正常 `confirmed` 的条件。
+- 是否撤销 release 由独立审计决定。撤销通过新 release/epoch 和受审撤销记录完成，不改写旧报告。
+
+正常范围内的候选不需要“显著慢于”或“显著快于”下界才能确认；只需满足完整公共门和 SOL 附加门。
+
+## 6. SOLRelease：模型怎样才配进入主链路
+
+### 6.1 SemanticWorkModel
+
+从 OpSpec、reference 和实际 workload 构造可审计 WorkLedger：必要运算、数据移动、依赖、精度、MAC/FLOP 约定、可复用与缓存假设。
+
+- 候选不能决定自己的分母；同一 release 对同一 workload 的所有候选给出同一个 `t_sol`。
+- direct conv 的模型若只覆盖 direct 工作量，就不能自动约束合法 Winograd；应收窄适用范围或完善模型。
+- L2/varlen 按 resolved inputs 与冻结 mixture 分析，不能用 capacity 代替实际工作。
+- 数据相关分析在受信侧完成；未见 key、master seed 和私密输入不能泄漏给写核代理。
+- 语义分析器不是 PatternResolver、LoweringRuleRegistry 或 per-task tiling registry，不生成候选调度。
+
+### 6.2 HardwareModel 与证据等级
+
+每个参数必须标记来源：
+
+| 来源 | 可以支持什么 |
 | --- | --- |
-| `tcenv/taskcontract/baselines.py` / `loader.py` 把缺 baseline 与 `correctness_only` 联系起来 | 拆成显式 `correctness_only`、是否计时、是否有 SOL、是否请求库比较四件事；没有库不影响计时资格 |
-| `tcenv/evaluate.py` 创建 baseline runners，并用 `speedup_policy` 生成主性能值 | 候选独立 benchmark 成为默认；SOL 来自冻结 release；库比较惰性、显式、隔离 |
-| `profile.py::roofline` 用参考 FLOPs/min_bytes 和实测峰值，候选时间是 wall，标定有混合时钟 | 新硬件模型/工作分析独立建版；旧经验 roofline 不作新发布权威 |
-| `taic/policy.py::candidate_eligible` 依赖 speedup；orchestrator/Candidate 多处按 speedup 排序 | 以原始目标 latency、候选自身噪声和 SOLRelease 评估；不往 `speedup` 字段塞 SOL 效率 |
-| `_confirm_v2`、结果读盘、`experiments/common.py` 等有 baseline/speedup 前提 | 改为 metric-aware 的确认和唯一发布分支；SOL 没有库也可确认 |
-| `tcenv/bench.py` 的部分 SE/CI/uncertain 判定依赖 baseline | 新候选自身 latency 统计、必要的 incumbent 配对和 SOL 数值投影；不把缺失 baseline 的 SE 补 0 |
-| `at_roofline` 是当前经验早停启发式 | SOL epoch 不调用它；采用冻结 SOL 目标达成策略，不宣称达到物理最优 |
-| portfolio 每 shard 1.10 与两本账已有冻结合同 | 设计新的无库依赖政策并显式批准迁移；旧 1.10 合同/证据保留，不能偷偷改分母 |
-| schema-4 / run_config-3 / result、observe、resume 围绕旧字段 | 新 metric epoch、显式版本升级、旧报告只读隔离；所有消费者同步迁移 |
+| 公开规格、可审计的保守能力上界推导 | 可参与 analytic SOL，但仍需证明资源/精度/共享执行单元适用 |
+| 推断参数或微基准点估计 | draft 模型或敏感性分析，不能自动升格为解析上界 |
+| 实测可达带宽/吞吐 | `empirical_attainable_roofline`，只作诊断，不发布为 analytic SOL |
 
-`TaskContract.fingerprint()` 及任务包当前包含 baseline 相关事实。不得通过悄悄删字段制造“同一旧身份”。新建 SOL problem/model/metric 身份，明确独立于库实现和库可用性；任务包摘要仍如实覆盖实际文件。
+必须显式处理：共享执行资源、不同 dtype/累加精度、特殊函数、cache/工作集、DRAM 与实际驻留、无法锁频、Host/launch 和 E2E/device scope。512 MiB 流式带宽不能直接解释 small 热缓存任务。
 
-## 3. 离线 SOL 生产：硬件和语义都要建模
+### 6.3 Release 生命周期
 
-### 3.1 HardwareModel
+`draft → active → revoked` 的转换都由受信 authority 和人审记录驱动：
 
-**规划资产位置：**`targets/apple-m4-max/sol/`；不是现有能力。
+- draft 可用于离线公式测试，不支持生产 SOL 发布或早停；
+- active 必须绑定独立手算向量、参数来源、适用范围、测量合同和审查记录；
+- revoked 停止新 run 复用，并触发受影响 active portfolio 的受审撤销/替换；
+- 旧 release、旧报告和旧分数只读保留，不能回填新模型后冒充当时证据。
 
-每份模型固定：硬件配置、资源/执行单元、各精度及累加方式的峰值、带宽层级、频率政策、来源与不确定性、模型工具版本、适用缓存/驻留条件、原始参数识别证据。
+首批只尝试 `relu/fp16` 的一个 memory 切片和 `gemm/fp16` 的一个 compute 切片。若 small 实际受 launch/cache 支配，就如实标模型缺口，不为了凑正例修改公式。首批失败不阻塞 A 线，也不证明其他任务不可用。
 
-- 不以 `target_id` 或设备名相同代替 GPU 配置相同。
-- Apple 无法锁频时明确 `clock_policy` 与观测限制，不伪造固定频率；搜索/确认必须符合注册的环境政策。
-- `bf16`、标量 ALU、矩阵 MMA、特殊函数不互相静默借用参数。
-- DRAM、系统缓存、threadgroup、寄存器复用分开；ABI 声明 global buffer 不等于每次都从 DRAM 读取。
-- 工作集/轮转/冷热状态属于测量合同；不能用 512 MiB 流式带宽解释全部 small/热缓存任务。
+## 7. Portfolio、fallback 与激活
 
-### 3.2 SemanticWorkModel
+Portfolio 迁移放在 latency-only 和单实例 SOL 确认之后，不作为第一天的前置条件。
 
-从 OpSpec、reference 及具体原始 shape 构造可审计的 WorkGraph/WorkLedger：操作类别、张量域、必要输入输出、依赖、允许的融合与复用假设、MAC/FLOP 规则及精度。
+1. 旧 1.10 政策、P3/P4 证据和已关闭 manifest 按原合同解释，不机械换成 `t_candidate/t_sol <= 1.10`。
+2. 新 epoch 的逐 shard 激活门必须事先登记：安全、覆盖、正确性、fresh、适用的 active release，以及预先批准的绝对 SOL 目标 `eta_min_i`。没有批准该政策，就不能激活新 SOL portfolio。
+3. 更新已有部署时，另要求同 measurement contract 下逐 shard `new_wall / previous_active_wall <= 1.10`。前代只用于回归比较，不是 SOL 分母。
+4. 首次激活的 predecessor 回归为 `not_applicable_first_activation`，不能写成“回归门已通过”。
+5. specialized 账户只含生成 variant；effective 账户包含真实 fallback、dispatch 和 Host 成本。fallback 的正确性与时间不能记成 variant 成绩。
+6. 聚合仅在所有必需 shard 都有有效值时计算：
 
-现有 `work_accounting` 是入口和交叉检查，不是自动可信的通用下界。对 ReLU/GEMM 先做独立手算与语义核对；对复杂题再引入受验证的图/DSL 翻译。若采用 SOLAR，固定源码版本、许可、适配器、原始 shape 分析与缩小 shape 数值验证；运行翻译代理必须另批付费，工具环境不污染生产 `.venv`。
-
-这是**语义分析器**，不是 per-task kernel/tiling registry。它不生成候选调度，也不规定候选必须用某种算法。
-
-候选算法不能决定自己的分母：同一 workload/release 的 `t_sol` 对全部候选相同。direct conv 工作量若不能约束合法 Winograd，就不能称全任务通用 SOL；应收窄模型声明或改进 workload 模型，而不是按候选自报算法给更有利分母。无适用 SOL 的合法候选仍可计时、搜索和确认原始 latency，不按作弊处理。
-
-### 3.3 SOLRelease
-
-题目/硬件版本构建期生成，不在每轮搜索里重新拟合。至少绑定：
-
-- problem/OpSpec/reference/input-generator 身份；dtype、shape/layout/attrs、usage；
-- HardwareModel、WorkModel、分析器、模型假设与验证范围；
-- 每 workload 的 `t_sol`、资源限制项、单位、模型不确定性、支持状态；
-- 测量边界、batch/rotation、环境匹配政策；
-- 外部冻结的 authority/review 记录与 release digest。
-
-候选字节、候选 latency 和可选库 baseline **不进入 SOLRelease 的推导**。模型变更产生新 release；原始观察不回写，旧分数不静默换尺重算。
-
-fixed/L1 按实际 workload 分析；L2 按 resolved inputs 和冻结的 mixture/顺序/权重分析，不能拿 capacity shape 或 `sum(t_sol)/median(batch_time)` 拼错量。数据相关工作模型若需要宿主分析输入，分析在受信侧完成，其成本按预先定义的基准范围处理；私密输入和未见 key 不暴露给写核代理。
-
-## 4. 评测、搜索和反馈迁移
-
-### 4.1 无 baseline benchmark
-
-- `full/timed` 是否计时由请求决定，不由 baseline 数量决定；只有显式 quick/correctness-only 才跳过计时。
-- benchmark 支持“只有候选”和“候选 + 同字节 A/A control”；不要求库 arm 存在。
-- 预热、rotation、输入恢复、workspace fill、Host Program、safety spot-check、watchdog 与 gpulock 语义不变。
-- 抖动/attempt 选择只看主目标样本及明示 control；可选库 arm 不影响 quiet attempt、样本选取和 SOL 值。库旁证另窗执行并标明干扰风险，不回灌主窗口。
-- 默认不 import/初始化 MLX/Torch baseline；reference 自己声明的依赖与 baseline 依赖分开处理。
-- 缺 SOL 模型不阻断 benchmark；返回 `latency_measured + sol_unavailable`，不是 correctness-only。
-
-### 4.2 种子晋升
-
-同一 workload、目标与 metric/SOLRelease 下，`t_sol` 恒定，所以提高效率等价于降低目标 latency。直接比较：
-
-\[
-G=\frac{t_{incumbent}}{t_{challenger}}.
-\]
-
-这里 incumbent 是本次搜索已有候选，**不是库评分 baseline**。首颗安全、正确、计时合格的候选即可成为种子。
-
-沿用“必须快过最小增益和噪声”的纪律，默认增益/噪声数值不因换指标被放宽；SE/CI 从候选自身样本推导。对当前同 seed 7 下的新候选报告和缓存种子报告，分别取 `s_c=sqrt(pi/2)*cv_c/sqrt(n_c)`、`s_i=sqrt(pi/2)*cv_i/sqrt(n_i)`。在没有配对/相关性证据时，按一阶近似用 **`s_c + s_i`** 保守合成比值不确定性，不能直接按独立误差 `hypot(s_c,s_i)`；只有有相应测量依据时才可缩小。各中位数 SE 公式本身依赖分布与有效样本量假设，不保证严格统计上界；必须经 A/A 验证适用范围，它不是置信区间。缺有效 SE 为不可判，不补 0。有必要时加入同窗口 E2E incumbent/challenger 比较，明确测量成本；现有 GPU-clock `ab` 不能直接代替 E2E 晋升证据。
-
-无适用 SOL 时依然可按 latency 接力优化，标记为 `latency_only_until_sol_available`；不能伪造效率或以库 speedup 兜底。模型审计状态不应把“更快且正确”改判为 incorrect。
-
-### 4.3 任务书和早停
-
-任务书主成绩单展示：安全/正确性、latency、SOL 效率与 gap、限制资源、模型版本/假设、噪声可分辨增益、候选历史。`t_sol` 与粗粒度模型解释可以候选可见；unseen keys、master seed 和确认输入不可见。
-
-SOL 模式停用旧 `stop_at_roofline`。新 `sol_target_reached` 仅指达到运行前冻结的任务目标效率，并满足模型有效、身份匹配、计时可判等条件；最终仍须 fresh confirmation。目标值必须事先登记，不预设“80% 就物理最优”。模型未知、效率异常或模型敏感性使达标不可判时，不据 SOL 早停，只用预算、patience、轮数与安全熔断。
-
-两个委员会、`hmz` 新会话、费用上限、provider retry、checkpoint、NOTES/FEEDBACK、任务书预算/回执机制继续复用，不新增第三个常驻代理。
-
-## 5. 确认、发布和 portfolio
-
-### 5.1 Fresh SOL confirmation
-
-复用 search/fresh 两份原始报告、独立 expected 重建与新输入纪律。模型/metric/environment/clock/scope 的身份加入三方核对，不要求 baseline 存在或 library speedup 非空。
-
-发布记录包括 `confirmed_latency_s`、`confirmed_sol_efficiency_e2e`、`confirmed_sol_gap`、SOLRelease/Workload/HardwareModel/metric 身份、噪声与模型适用状态。搜索最好效率与 fresh 确认效率分列，不能互相回填。
-
-- 正常发布 SOL 必须：真实 native 执行、安全且正确、fresh、无 cache、身份/模型匹配、计时可判、适用性有效。模型版本或假设改变意味着新 metric/release，旧发布不得自动沿用；只允许原样重放旧证据或创建显式标注的新复核，不能悄悄替换分数。
-- `t_candidate < t_sol`：保留原始 `raw_efficiency > 1` 作为模型审计信号，不截成 100%、不奖励超物理高分、不自动判作弊；该次 SOL 发布为空。原始 latency 是否可发布由同一谓词的 latency-only 分支独立核验。
-- 模型缺失/失效可发布合格原始 latency，但不能声称拥有已确认 SOL 效率。
-- 发布是**一个 metric-aware 谓词**，不是旁路 JSON 自报。现行 `publication_allowed=false` 不被本计划直接开启；完成证据与人工批准后才允许对应范围的 SOL 发布。
-
-### 5.2 新 portfolio 政策与历史 1.10
-
-**这是必须显式审批的合同迁移，不能把旧门偷偷改分母。**
-
-- 现有基于库比较的 1.10 规则、历史 P3/P4 证据与已关闭策略原样保留，仍按当时合同解释。
-- 新 SOL metric epoch 不要求库 baseline；定义新的逐 shard 政策：每 shard 有冻结的 SOL 适用性/绝对目标 `eta_min_i`，首次激活必须逐 shard 通过。阈值在设备验收前制定、登记、审批，不能看到结果再调。只读规划、无 predecessor 的 latency-only 测试和非 active 开发 candidate 可以先运行，但不能据此制造一个已激活 SOL portfolio；该边界必须在 SOL0 的政策文本中显式区分。
-- 更新已有部署时还要求逐 shard `new_wall / previous_active_wall <= 1.10`，以同量新鲜证据比较实际前代；前代是已有部署的回归对象，不是 SOL 分母。比值不可比/缺测则不能声称回归门通过。
-- 首次部署没有前代时，回归项明确 `not_applicable_first_activation`，不是“1.10 已通过”；其绝对 SOL 门、安全/覆盖/fresh 门必须成立。该新政策若未获批准，新 SOL portfolio **不得激活，也不得标迁移完成**。
-- 禁止把 `t_candidate/t_sol <= 1.10` 当作旧回归门的机械替换，那等于凭空要求约 90.9% SOL。
-- 保留两个账户：specialized 只算生成 variant 命中；effective 包括真实 fallback 与端到端 dispatch/Host 成本。fallback 自己的正确性/时间/模型资格独立，不能记为生成 variant 的成绩。
-- 聚合使用冻结工作分布与单位：对同一 release 的真实工作可报 `sum(weight_i*t_sol_i)/sum(weight_i*t_wall_i)`；不混用它与各项效率的均值。缺项不丢弃，任何汇总都不能遮蔽单 shard 失败。
-
-## 6. 数据模型、版本与安全
-
-**新增对象均为规划：**`HardwareModel`、`SemanticWorkModel`、`SOLRelease`、`SOLMeasurement`、`SOLConfirmation`、`SOLPortfolioPolicy`。
-
-- 模型、计时、候选、expected 与 authority 分别有 digest；canonical/严格 reader 复用现有基础设施，不另造宽松序列化器。
-- 模型的权威不能来自候选工作区，也不能仅靠 sidecar 自带 expected 自证；从独立冻结 release/authority 重建期望。模型生成若运行可执行 reference/图翻译器，使用独立受信生产工具、白名单输入与执行边界；候选没有其权限。纯 replay 只解析冻结数据，不能借此在审计 CLI 里隐式运行任意代码。
-- SOL problem 身份独立于可选库实现/可用性。可选比较有自己的环境与实现摘要，不能让缺库使 SOL evaluation identity unknown。
-- 计时保持原始样本、selected attempt、clock/scope、batch/rotation、输入状态、device/environment；GPU scope 缺失不能伪装成 wall 或反之。
-- `SOLMeasurement` 区分 measured/unmeasured、metric available/unavailable、model applicable/unknown/invalidated，禁止把这些状态压成一个布尔 `ok`。
-- 正确性失败时效率不具有性能信用；benchmark release 可按预登记规则给已裁定失败提交零分，但搜索报告保留 `efficiency=null`/失败原因。未执行、基础设施失败、噪声不可判和缺失不补 0；不为补分给 unsafe 候选计时。
-- `t_sol=0`、非有限值或不确定资源参数必须有类型化处理；零工作题不制造无限/满分效率。
-
-**版本策略：**新 metric epoch 与请求/报告/run_config/result 必须显式版控。SOL0 冻结确切版本表；需要扩展闭集报告时新建 schema，不向 schema-4 塞未知字段，也不将效率伪装为 `speedup`。账本若不变无需为了迁移随意升版。
-
-旧 run 只读保持原义；不根据本机当前模型回填 SOL。旧 run 不可按新目标原地 resume；要继续则从固定候选创建新的 SOL run 并重新评测。旧数据读盘不等于保留一套永久可写的 baseline 搜索引擎。
-
-生产第一阶段 local-only；remote 的 metric/schema capability 不支持时 typed 拒绝，不降级旧身份或旧评分。六 RPC、字段号、HMAC 和 BlobChannel 不因本次迁移改语义；versioned remote confirmation 仍是单独未实现范围。
-
-## 7. 分阶段施工计划
-
-使用 **SOL0–SOL8** 新阶段名，替换此前草稿的 SR 阶段；不改已关闭验收包。阶段之间有退出门，不把 CPU mock、真机机制和搜索效果混为一个完成状态。
-
-| 阶段 | 主要交付 | 退出条件与权限 |
-| --- | --- | --- |
-| **SOL0：合同与迁移冻结** | 真实起点 manifest；主指标/两种时间 scope；模型资格；新 schema/metric epoch 表；旧数据、portfolio 1.10 迁移政策；完整调用面清单 | 人审批准目标与合同，不跑 GPU/模型；不以旧草稿 reviewer 代审 |
-| **SOL1：硬件与语义建模** | HardwareModel、WorkLedger、SOLRelease；ReLU/GEMM 独立手算向量；参数来源与误差；SOLAR/自有分析适配设计 | CPU 验证数据结构/公式；真实参数识别和 GPU 标定另批；实测参数未齐只能 draft，不能假装模型 ready |
-| **SOL2：候选独立计时** | 无 baseline 的 full/timed；候选自身噪声；A/A；不加载库 runner；计时边界/guard/Host 保持 | CPU fake + 固定人工候选真实 Metal 另批；“无 baselines.json”和“库完全不可用”均必须走完整 timing |
-| **SOL3：SOL 评价与搜索核心** | 新指标投影、候选资格、latency/效率排序、噪声晋升、TASK/receipt、SOL 目标早停、预算与 resume | fake-session 无付费验证全部决策；更快候选/噪声/模型异常负例固定；不是仅添加 audit CLI |
-| **SOL4：fresh、发布、portfolio** | metric-aware expected/confirmation；唯一发布谓词；新逐 shard 政策、两本账、激活/撤销/恢复 | 无库可完成全链路；模型/计时/身份失效必拒；1.10 迁移政策须批准；必要真实 GPU 另批 |
-| **SOL5：消费者迁移与切换准备** | CLI/brief/observe/index/导出/计分卡/track-explore/doctor/任务作者文档全部识别 SOL；新 run 默认配置准备 | 不再要求 speedup 非空；旧值不重命名；默认切换前相关回归与独立复核通过 |
-| **SOL6：真实 Metal 垂直验收** | 固定人工候选从模型到发布/激活的完整证据，包含故意失败/不支持路径 | 另行具名 GPU 授权；必要节点不能 skip，模型失效如实保留；有限成功不称全任务覆盖 |
-| **SOL7：默认主链路切换与覆盖扩展** | 在已验证范围将新 run 默认目标切为 SOL；移除 baseline 必需分支；扩展 reduction/fusion/conv2d/KDA/varlen | 每一类单独建模/验收；未支持题仍能 latency 搜索，不自动找库兜底；不以只读工具交付收尾 |
-| **SOL8：真实搜索与收益评估** | 用户批准的有限付费 SOL 搜索；可选与冻结旧版本做受控对照；成本/结果对账 | 预算/pair/任务/模型/主指标预登记；同一 SOL release 复算对照；收益不成立不改数字，也不冒称因果 |
-
-### 7.1 真实验收样本分两层
-
-**首个模型切片：**`relu/fp16/{small,paper}`、`gemm/fp16/{small,paper}`；先覆盖一个 DRAM/流式 memory-bound 与一个 compute/GEMM-bound 范围。small 若实际属 launch/缓存敏感，就只能标依赖/缓存模型缺失，不能用两个公式凑正例。
-
-**首个主链路闭环：**选择真实参数识别已完成、语义假设和测量 scope 均审核通过的一个 memory 与一个 compute 切片，包含无 baseline 任务包和基线库不可用环境。不是通过删除现有 `tasks/` 文件制造条件，而是在测试 fixture/隔离安装中构造。
-
-**推广覆盖矩阵：**reduction（依赖/特殊函数）、`gemm_silu`（混合执行资源与融合）、conv2d（算法模型不适用/修订）、KDA（递推状态）、varlen L1/L2（实际输入和 mixture）、bundle Host Program、TileLang。逐类区分：模型支持、正确性、独立计时、确认、portfolio/发布；CPU 和真实设备证据各列。
-
-SOL 模型 invalidated 是有效实验发现，但该题不能标 SOL-ready。完整交付需有正向可发布的有限切片，不以“全部 unknown 但工具通过”冒充主链路升级成功；不要求候选必须达到某个事后挑选的高效率。
-
-### 7.2 效果实验不是主链路替换的全部依据
-
-SOL 驱动是产品目标迁移，不以“可选提示能否提升一点 speedup”决定是否实施。模型可信、独立计时、安全/确认/版本迁移通过是技术切换门；真实搜索收益另作实证问题，不能承诺换指标必然产出更快 kernel。
-
-SOL8 的对照应分清两类：
-
-- 指标/测量体系迁移：同一固定候选，在冻结合同下核对独立计时与 SOL 投影，不需要模型调用。
-- 优化效果：同任务/模型/起始候选/预算/工具，分层 AB/BA；对照是固定旧系统，处理是 SOL 系统，最终用共同冻结 SOL release/测量合同复算。不能直接比较旧 speedup 数值与新效率数值。
-
-预算、pair 数、设备时间、最小有意义效果、失败/中断/缺失规则须运行前填齐，不因 inconclusive 追加付费样本。最少跨两类任务才讨论 harness 一般收益；无结果前保持未验证。
-
-## 8. 代码落点与验收清单
-
-**规划新增：**backend-neutral 的 `tcenv/sol/`（model/semantic/release/metric/strict projection）；`tcenv/backends/metal/sol_model.py`（Metal 参数与分析适配）；`targets/apple-m4-max/sol/`；离线 producer/只读 replay CLI。名字在 SOL0 最终冻结，不要求直接引入完整 SOLAR 作为运行时依赖。
-
-**必须迁移的现有接线：**
-
-- 任务与执行：`tcenv/taskcontract/{loader,runner,portfolio_runner,baselines}.py`、`tcenv/evaluate.py`、`tcenv/schema.py`、`tcenv/bench.py`、Metal `v2_runtime.py` / profile。
-- 搜索与确认：`taic/{task_binding,orchestrator,policy,feedback_extra,kernel_agent,task_delivery,artifacts}.py`、portfolio confirmation、store/manifest 与 track-explore。
-- 发布和展示：`experiments/common.py`、brief/query、observe、结果导出、harness scorecard、任务 headroom、doctor、相关教程/AGENTS/主入口文档。
-
-不能凭这份列表断言已经穷尽调用面；SOL0 要搜索所有 `speedup/baseline/effective_correctness_only/at_roofline` 消费者并登记处置，不保留隐藏的主路径依赖。任务闭包与提示面若变化，新增 epoch、更新 live anchors；不改旧 manifest 或撤授权求绿。
-
-### 必须有的正负例
-
-1. 当前不存在 baseline 的 v2 题仍可作为“runner 必须被调用”的反例，不能冒充计时已被阻断；要证明新契约，需构造能成功计时、但 baseline 数为零的隔离 fixture，并在缺库/baseline runner 主动抛错时验证默认 SOL full/timed/search/confirm 不调用它。
-2. 首颗候选可入种子；更快且显著的替换；噪声内平局不替换；缺噪声证据不可判；不存在以 speedup=null 拒绝候选的暗门。
-3. 单位、bool/NaN/Inf、零工作、未知字段、重复键、伪造 digest、协同篡改并重算摘要。
-4. 模型/target/shape/precision/存储层级/clock/scope/metric epoch 错配；当前 calibration 冒充历史 release。
-5. DRAM 字节误用于缓存命中、GEMM peak 定价所有运算、bf16 借 fp16、direct conv 限制 Winograd、L2 capacity 冒充实际 work。
-6. 同候选改作者/会话不改变模型；候选改 scratch/算法不能自动抬高分母；合法快过 SOL 触发模型审计而非 incorrect。
-7. E2E/设备混算、busy/span 混算、Host prepare 移到窗外、fill/read_write/rotation 漏记、unsafe 继续计时。
-8. search best 冒充 fresh、缺外部 expected 权威、source_only/simulated/cache 伪装真实发布、模型失效仍出 confirmed efficiency。
-9. fallback 记为生成 variant；缺/多 shard；聚合使用与 t_sol/t_wall 同一 mixture 权重，不同分布不能拼接；均值遮蔽失败；首次激活冒称回归通过；未批准政策绕过旧 1.10。
-10. 旧 run 被回填 SOL、原地换 epoch resume、可选库版本改变主目标身份、旧 worker 接新报告默默删字段。
-11. 任务书遗漏静态合同、提示改字指纹未变、unseen/master seed 泄漏；模型资产可被候选写入或路径逃逸。
-12. 只读 replay 装配可执行 task/reference、调用标定、联网、写 observe DB 或改历史文件。
-
-shared 测试不 import backend；Metal 专属测试进 `tests/backends/metal/`；helper/golden 进 `tests/support/`。每阶段固定 node id、负例理由、原始证据与 reviewer；测试数量由实际运行产生，不预写通过数。
-
-### 8.1 可行性与改进后的拆分
-
-**已核对的可复用点：**`MetalV2Runtime._measure` 在没有 baseline arms 时仍能以候选（及可选 control）建立 `fast` 组；`timing_is_uncertain` 在没有基线 CV 时以候选 CV/reps 判定；`_measure` 的基准噪声和 E2E 窗口不需重做。这支持先复用 benchmark，而非另造时钟。
-
-**真正的依赖：**`TaskContract.correctness_only`、任务的 baseline 投影、evaluation 创建 baseline runners、run_config/confirmation 判断、Candidate/policy/resume 主排序以及发布/readers 必须一起改。只将 `effective_correctness_only` 置 false 不够。
-
-**风险排序：**高风险的 Apple 峰值/共享执行资源识别与算法通用 SOL，和低风险的 candidate-only 计时/latency 搜索必须分离。允许后者先验收、前者逐步覆盖；禁止用一个简单 ReLU/GEMM 的百分比外推所有 Metal 任务，或在缺参数时退回 baseline。
-
-**明确的模型验收矩阵：**硬件参数与上限/推断依据、语义工作正确性、算法覆盖声明、驻留/cache/频率假设、实测 time scope、模型敏感性、审计后的可用范围分别成列。没有一项就只能是相应 unknown，不是以别的绿色项互证。
-
-现有安全检查命令：
-
-```bash
-uv run pytest -q tests/shared/test_docs_integrity.py tests/shared/test_structure.py
-uv run pytest -q -m 'not gpu and not llm and not slow'
-git diff --check
+```text
+aggregate_efficiency = sum(weight_i * t_sol_i) / sum(weight_i * t_wall_i)
 ```
 
-真实 GPU、标定、模型调用及完整端到端搜索均须另批，不把规划命令写成已执行。失败先看 triage/handoff；历史 trust/环境问题与新回归分开，不削弱断言。
+权重和工作分布事先冻结。缺项不能丢弃，聚合不能遮蔽任一 shard 失败。
 
-## 9. 切换、回滚与完成定义
+模型失效影响已激活组合时，复用现有 manifest/active pointer 的 generation、撤销和防回滚机制：停止新自动续用，写受审撤销/替换记录，旧 pointer 因 digest/generation/active 状态失配而失败关闭。不得直接删除 pointer 或复活旧 generation。
 
-- 迁移期可用显式 SOL 配置验证，**最终必须将新 run 的默认性能目标切为 SOL**；不能永远停在实验开关或 advisory 工具。
-- 旧 baseline 字段保留只读历史语义；新结果用明确 SOL 字段，不给旧 `best_speedup/confirmed_speedup` 换含义。
-- 技术切换前审查模型、设备证据、版本、候选自由、噪声与发布权威；独立 reviewer `done=true` 才交付对应阶段。
-- 回滚是停止创建该 SOL epoch 的新 run；发现错误模型影响已激活组合时，先停止后续自动续用并生成撤销/替换的受审变更，不能把还在使用的 active 指针直接删掉。必要时对新 run 使用上一个已验收软件版本；不在同一 run 内偷偷切回 library baseline，不清除坏证据，也不将错误模型用于既有激活。
-- 清微 NPU 保持 simulation-only；本计划不解除 NPU-P0，不外推 Metal 参数或收益。
+## 8. 消费者迁移清单
 
-**完成判据：**在声明的真实 Metal 覆盖范围内，不安装/运行库 baseline，也能从任务合同生成审核过的 `t_sol`，完整执行候选计时、SOL 搜索决策、fresh confirmation、metric-aware 发布与 portfolio 生命周期；每一步有独立身份与可重放证据。没有模型的任务仍可计时优化，但不冒称 SOL-ready。主链路完成、任务覆盖和付费搜索效果分别汇报。
+下表是首版最小调用面，不声称已经穷尽。SOL0 必须继续搜索 `speedup`、`baseline`、`effective_correctness_only`、`at_roofline`、`confirmed_speedup` 和 `candidate_eligible`，把新增发现加入同一表。
 
-**建议开工顺序：**先批准 SOL0，再将“候选独立计时 + latency-only 搜索/确认”与“SOL 模型/发布认证”拆成可并行验收的两条工作流：前者不依赖硬件参数识别，可在缺 SOL 时安全落地；后者阻塞 SOL 效率发布但不阻塞独立计时。SOL 模型 ready 后才合流进行 SOL 搜索反馈与认证。尽早识别 Apple 硬件参数和计时边界的硬阻塞，不是先做 dashboard，也不是先付费搜索；最终交付必须到主链路切换，不能用只读分析器代替升级。
+| 调用面 | 必须完成的处置 | 阶段 |
+| --- | --- | --- |
+| `tcenv/taskcontract/{loader,runner,baselines}.py` | 正确性/计时/metric mode 解耦；baseline 元数据与 runner 执行分离 | SOL1 |
+| `tcenv/evaluate.py`、Metal `v2_runtime.py` / `profile.py` | candidate-only full/timed；旧 calibration/roofline 退出默认主路径 | SOL1 |
+| `taic/policy.py`、`tcenv/verdict.py`、`tcenv/sweep.py` | 统一 latency objective、噪声与反馈；禁止伪造 speedup/SE | SOL2 |
+| `taic/orchestrator.py`、`taic/resume.py`、`taic/artifacts.py` | 首颗种子、替换、确认、run_config 和同 identity resume；旧 run 拒绝原地迁移 | SOL2 |
+| `taic/task_binding.py`、prompts/TASK/receipts | 任务书表达 latency/SOL，候选看不到 unseen/master key | SOL2/SOL4 |
+| `taic/portfolio_confirmation.py`、Metal `portfolio_confirmation.py` | metric-aware expected 和 fresh identity；区分测量确认与发布 | SOL2/SOL4 |
+| `experiments/common.py`、`taic/track_explore.py` | 读盘与 track 结论调用同一发布谓词，不要求 speedup 非空 | SOL4 |
+| `tcenv/portfolio_performance/`、`taic/portfolio_{manifest,store}.py` | 新 portfolio 政策、两本账、代次撤销和恢复 | SOL5 |
+| brief/query/observe/export/scorecard/doctor/教程 | 识别新字段和 unavailable，不把旧 speedup 换名；不伪造有模型状态 | SOL4/SOL6 |
+| remote evaluator/worker | 不识别新协议时 typed refuse；不改变六-RPC | 各对应阶段 |
+
+任何新增“只读分析 CLI”都不能代替上述主链路迁移。
+
+## 9. 分阶段实施与退出门
+
+阶段状态分开记录：`not_started`、`code_complete`、`metal_verified`、`done`。CPU 验收和真实 Metal 验收不能互相冒充。
+
+| 阶段 | 主要交付 | 退出门 |
+| --- | --- | --- |
+| **SOL0：合同冻结** | 真实起点 manifest；最终版本表；完整消费者清单；唯一谓词输入/输出；旧 run、remote 和 portfolio 迁移政策；正负例矩阵 | 纯 CPU/文档人审。只表示可以开始实施，不表示任何阶段已经实现 |
+| **SOL1：候选独立计时** | baseline 惰性装配；无 baseline full/timed；候选 A/A；原始样本与 scope；旧诊断隔离 | 三类 fixture：无 baseline 文件、baseline 模块主动抛错、库不可用；真实 Metal 节点另批 |
+| **SOL2：Latency-only 主链路** | 首颗种子、替换、噪声、任务书、fresh confirmation、resume、CLI/读盘 latency 结果 | fake-session 全决策负例；无付费模型；不宣称已有 SOL 或真实搜索收益 |
+| **SOL3：离线 SOL 资产** | HardwareModel、WorkLedger、draft SOLRelease、手算向量、适用范围与敏感性报告 | CPU 公式和身份测试；active release 必须有足够参数证据与人审，否则保持 draft |
+| **SOL4：SOL 搜索与发布** | SOL 投影、早停、唯一发布谓词、release 撤销、读盘/track/observability 消费者 | 正常、噪声内越界、显著越界、模型失效和 stale release 全有负例；不默认切换全任务 |
+| **SOL5：Portfolio v2** | 新逐 shard 政策、两本账、激活/撤销/恢复、旧 1.10 只读迁移边界 | 政策单独批准；首次激活、fallback、缺 shard 和前代不可比负例通过 |
+| **SOL6：真实 Metal 垂直验收** | 固定人工候选在一个 memory 与一个 compute 切片走完对应全链路，包括无库环境和故意失败路径 | 另行 GPU 授权；必要节点不得 skip。只在验收范围开放 allowlist 默认 SOL |
+| **SOL7：可选效果评估** | 用户批准的有限付费搜索或冻结旧系统对照 | 预算/pair/任务/指标预登记；没有收益也如实记录，不影响前面技术证据 |
+
+实施顺序为 **SOL0 → SOL1 → SOL2**；SOL3 可在 SOL0 后离线并行，但不得阻塞 A 线。SOL4 依赖 SOL2 和可审查的 SOL3 资产，SOL5/6 依次推进。SOL7 不是证明代码正确性的替代品。
+
+默认切换采取 allowlist：通过 SOL6 的任务可默认 `sol`；其他任务默认 `latency_only`，而不是自动寻找库 baseline。
+
+## 10. 必须通过的测试与攻击样例
+
+### 10.1 独立计时与搜索
+
+1. 无 baseline、baseline runner 抛错、库不可用时，候选仍能 full/timed/search/confirm，且默认路径没有执行 baseline 模块。
+2. 首颗合格候选可入种子；显著更快才替换；噪声内不替换；缺 SE/CI 不可判，不补零或合成 1.0。
+3. live、verdict、sweep 和 resume 对同一报告给出同一决策。
+4. Host prepare、fill、read_write、rotation、GPU/wall scope 不漏记、不混算；unsafe 候选不进入计时。
+
+### 10.2 身份与版本
+
+5. 身份图无环；Release 不含 EvaluationDigest；候选/作者/会话变化不会改写 release。
+6. 可选 baseline 改变不改变 ProblemDigest、t_sol 或主排序；deployment pack 若变化，其重新确认行为符合冻结政策。
+7. 两种 mode 都绑定 hardware environment 和 measurement contract；run 中切换 mode、release 或 clock/scope 必须被拒绝。
+8. 旧 report/run/config 只读；旧 run 原地按新 epoch resume、旧 worker 静默删新字段、远程降级均被拒绝。
+9. 协同篡改字段并重算摘要仍因外部 expected/authority 不匹配而失败。
+
+### 10.3 SOL 与发布
+
+10. `t_sol` 的 bool、零、负数、NaN/Inf、单位错误、零工作和共享资源漏算均类型化处理。
+11. 正常候选可确认；噪声内越界不可发布；显著越界不确认 SOL而进入模型审计；模型失效不得仍发布 efficiency。
+12. search best、cache、非 fresh、缺 expected、错误 release、错误 scope、非 native、unsafe/incorrect 均不能发布。
+13. SOL run 不自动改写为 latency-only；无有效 `t_sol` 时效率字段为 null。
+14. fallback 不进入 specialized 成绩；缺 shard、聚合遮蔽局部失败、首次激活冒充 predecessor 回归通过均被拒绝。
+15. 只读 replay 不执行候选/reference/baseline 任意代码，不联网、不触发标定、不写观察数据库或历史证据。
+
+Shared 测试不得 import backend；Metal 专属测试放 `tests/backends/metal/`。每阶段记录真实执行的 node、负例理由、原始证据与 reviewer，不预写通过数，不删除或放宽既有断言求绿。
+
+## 11. 回滚、开放问题与完成定义
+
+### 11.1 回滚
+
+- 停止创建新 metric epoch 的 run，不删除旧 run 或旧证据。
+- 模型问题只撤销相应 release/epoch；不能把仍在使用的 active pointer 直接删掉。
+- 回滚到旧软件版本只影响新 run；旧 run 继续按旧代码和旧合同只读解释。
+- 不在同一 run 内偷偷切回库 baseline，也不把错误模型用于后续激活。
+- 任务包闭包或提示面变化时新增 epoch、更新 live anchors；不改旧 manifest 求绿。
+
+### 11.2 只能由真实设备或后续实验回答的问题
+
+- candidate-only 与 A/A 在真实 Metal 上的爬频、冷热 cache、rotation 和 quiet attempt 可比性；
+- Apple 各执行资源和精度是否有足够依据形成保守 analytic 上界；
+- small 任务中 launch/Host 开销对 E2E SOL 解释的影响；
+- reduction、fusion、conv2d、KDA、varlen、Host Program 和 TileLang 的模型适用范围；
+- latency-only 或 SOL 反馈是否提高真实搜索收益与成本效率。
+
+这些问题不阻塞 SOL0 的合同审查，也不能用 CPU fixture 提前宣布答案。
+
+### 11.3 完成定义
+
+**A 线完成：** 在声明的 Metal 覆盖范围内，没有可用库 baseline 也能完成候选计时、latency 搜索、fresh confirmation、读盘结果和同 identity resume；没有 speedup 暗门，安全和计时边界不回归。
+
+**B 线完成：** 在明确 allowlist 内，active SOLRelease 能参与搜索、fresh confirmation、唯一发布谓词和 portfolio 生命周期；模型失效、超下界、撤销与回滚均失败关闭。未建模任务继续 latency-only，不冒称 SOL-ready。
+
+**效果结论：** 只有另行批准的 SOL7 才能支持搜索收益或成本收益主张；技术迁移完成不自动意味着产出更快 kernel。
+
+## 12. 本次重写后的开工建议
+
+本稿已经明确：
+
+- latency-only 与 SOL 的解耦顺序；
+- 单向 release/evaluation 身份图；
+- 测量状态、模型适用性和派生发布结果的边界；
+- 正常确认、噪声内越界和显著模型反证的不同处理；
+- 初始版本表、消费者迁移表、阶段退出门和真实设备开放问题。
+
+**建议将当前版本提交给人工作 SOL0 设计审查；这不等于 SOL0 已获批。** SOL0 获批后的第一项工作只是冻结真实起点、核对并补齐调用面和版本合同，不是直接切换主指标、运行 GPU 标定或发起付费搜索。

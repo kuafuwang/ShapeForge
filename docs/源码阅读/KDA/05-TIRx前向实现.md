@@ -188,7 +188,7 @@ split 的并发还受两个层次控制：
 
 ### 4.4 指针与内容的生命周期
 
-这是理解 `prepare -> launch` 合同的关键：
+这是理解 `prepare -> launch` 调用约定的关键：
 
 1. **地址在 setup 固定。** 两条路线都调用 `tensor.data_ptr()` 编码 TensorMap，并把指针对象放入启动参数；`run` 不重新取地址（`kda-tirx/kda_fwd_varlen.py:1719-1737`、`1980-1987`、`3396-3420`、`3479-3500`）。换 tensor、替换底层 storage 或改变形状，都需要重新 `prepare`。
 2. **host 切分也在 setup 固定。** packed 的 `cu.tolist()`、长度计算和 item table 只执行一次；之后修改 `cu_seqlens` 的内容不会重建工作表（`1963-1975`）。
@@ -440,7 +440,7 @@ TMEM 访问前后的 `TC_FENCE_AFTER/TC_FENCE_BEFORE`、MMA 完成 barrier、rin
 
 两条路线都用 `ctypes.create_string_buffer(128 + 64)` 分配存储，再把内部指针对齐到 64 字节；随后调用 `tvm.get_global_func("runtime.cuTensorMapEncodeTiled")` 得到的外部函数填写描述符（`kda-tirx/kda_fwd_varlen.py:1700-1737`、`3389-3408`）。
 
-packed 的 `_encode_map` 把 `[T,H,128]` bf16 tensor 以 `(64,T,2H)` 视图编码，传入维度、stride、box 和 swizzle 等参数；q/k 使用 `rows=32, slabs=1`，v/g 用默认 64/2，输出 map 用 `rows=32`。beta 另有 `(H,T)` 的二维 map，box 是 8 个 head ×64 token（`1719-1737`、`1978-1980`）。
+packed 的 `_encode_map` 把 `[T,H,128]` bf16 tensor 以 `(64,T,2H)` 视图编码，传入维度、stride、box 和 swizzle（共享内存 bank 冲突交错排布模式）等参数；q/k 使用 `rows=32, slabs=1`，v/g 用默认 64/2，输出 map 用 `rows=32`。beta 另有 `(H,T)` 的二维 map，box 是 8 个 head ×64 token（`1719-1737`、`1978-1980`）。
 
 split 的 `_encode_thd` 使用 `(128,T,H)` 视图和 `(64,C,1)` box；`_encode_tile` 为 front 的全局 scratch 建每 item 一 tile 的视图（`3396-3420`）。
 
@@ -523,5 +523,5 @@ flowchart LR
 1. **没有做运行验证。** 本文没有重新跑 GPU，因此没有对数值结果、跨 CTA 前向进度、graph 捕获或性能作新的背书；文中也不把任何速度数字当作本次结果。
 2. **非并发预热组合值得实机复核。** 普通非并发 `run` 使用 `a2_seq(flag_from=NI)`，但 setup 的预热固定使用 `a2(flag_from=0)`（`kda-tirx/kda_fwd_varlen.py:3495-3497`、`3538-3540`）。与此同时，front 的 `do_signal` 在 `concurrent=False` 且未设置 `KDA_SIGNAL_ALWAYS=1` 时为 0（`3482-3483`）。静态控制流上，这使“非并发预热是否仍等待 front flag”成为必须核对的问题；chain 的等待条件见 `3303-3330`。本次未运行，不把它写成已经复现的故障。
 3. **环境变量会改变实际路线。** 除 `KDA_NO_SPLIT` 外，还有 `KDA_CONCURRENT`、`KDA_HPC`、`KDA_GRAPH`、`KDA_SIGNAL_ALWAYS`；复盘一次运行时应记录它们的值，不能只看 H/T（`3440`、`3452-3454`、`3482-3497`、`3555-3559`）。
-4. **固定闭包不等于任意新输入。** 换 storage、改形状或修改 `cu_seqlens` 后应重新 prepare；输出复用和预热副作用也应由调用方纳入合同。这里能确认的是代码中的固定参数和保留对象，不能替外部调用者补一份未写出的所有权保证。
+4. **固定闭包不等于任意新输入。** 换 storage、改形状或修改 `cu_seqlens` 后应重新 prepare；输出复用和预热副作用也应由调用方纳入使用约定。这里能确认的是代码中的固定参数和保留对象，不能替外部调用者补一份未写出的所有权保证。
 5. **外部内部机制不在本文范围内。** TVM/TIRx 怎样把 `.mod` 变成最终机器码、`runtime.cuTensorMapEncodeTiled` 怎样排布每一位、底层硬件如何调度并发 CTA，都不是这两份源码展示的实现。本文只确认调用边界和本文件显式写出的同步操作。

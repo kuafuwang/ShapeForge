@@ -78,7 +78,7 @@ run
 
 `fwd` 把 `nseq==1` 定义为 `fixed`，所以 `cu_seqlens=None` 和“只有一条序列的 `cu_seqlens`”都属于 fixed。`store_final_state` 则只看 `final_state is not None`。`kda-cake-cute/impl/forward.py:1027` `kda-cake-cute/impl/forward.py:1029` `kda-cake-cute/impl/forward.py:1031`
 
-标准公开调用会进入 `_plan(..., approximate=False, ...)`，再进入 `_piece_schedule`。这里先建立一个通用基座：
+标准公开调用会进入 `_plan(..., approximate=False, ...)`，再进入 `_piece_schedule`。这里先建立一个通用基础方案：
 
 1. `lens` 来自 `[T]` 或 `diff(cu_seqlens)`；
 2. `nslots` 是当前 GPU 的 SM 数；
@@ -91,7 +91,7 @@ run
 
 | 输入条件 | 代码选择的精确调度 | 必须注意的限制 |
 | --- | --- | --- |
-| fixed | 仍从上述整链 LPT 基座开始；`fixed` 本身直接改变的是 `GATE2_`、Q/K prep 模式和 cluster 等内核变体 | 在 README 所列 H64/H96、148 SM 的 fixed 工作负载上，`G=H<148`，每条链一个 CTA；不要把这句话外推为任意头数、任意设备都绝不拆分。`kda-cake-cute/impl/forward.py:643` `kda-cake-cute/impl/forward.py:1067` `kda-cake-cute/impl/forward.py:1087` |
+| fixed | 仍从上述整链 LPT 基础方案开始；`fixed` 本身直接改变的是 `GATE2_`、Q/K prep 模式和 cluster 等内核变体 | 在 README 所列 H64/H96、148 SM 的 fixed 工作负载上，`G=H<148`，每条链一个 CTA；不要把这句话外推为任意头数、任意设备都绝不拆分。`kda-cake-cute/impl/forward.py:643` `kda-cake-cute/impl/forward.py:1067` `kda-cake-cute/impl/forward.py:1087` |
 | 精确匹配 mixed 长度列表，H64/H96，且写 final state | 先尝试 `_exact_inline_schedule`：把若干链切成头/尾两个 piece，用真实 midstate 交接 | 还要求 `nslots==148`；若触发搜索前或搜索后的拒绝条件，函数会返回 `None`，继续走后面的分支。`kda-cake-cute/impl/forward.py:488` `kda-cake-cute/impl/forward.py:490` `kda-cake-cute/impl/forward.py:514` |
 | `8` 条序列且每条恰好 `1024`，H64，写 final state | 同样先尝试上述 exact-inline 头/尾交接 | 这不是“所有均匀变长”的规则，只是精确长度谓词 `_is_uniform_1024`。`kda-cake-cute/impl/forward.py:63` `kda-cake-cute/impl/forward.py:491` |
 | 同一 uniform-1024 形状，H96，`G==148` | 不进入 exact-inline；在专用分支中把峰值 slot 的链拆成 `6+6+6+7+7` 个 chunk 的五段，并为每条被拆链分配四个中间状态 buffer | 切点是本形状专用的 `(0,6,12,18,25,32)`，不是通用等分算法。`kda-cake-cute/impl/forward.py:659` `kda-cake-cute/impl/forward.py:670` `kda-cake-cute/impl/forward.py:673` |
@@ -355,7 +355,7 @@ TMEM 按 2 的幂申请 512 列。主要视图包括：
 | 7 | `pkdw._launch_pkd` | 看 MMA 的输入/累加类型、OperandSource、TMA layout，以及真正 grid/block/cluster。`kda-cake-cute/impl/pkdw.py:2602` |
 | 8 | `_pkd` 开头至 TMEM view | 看 CTA 如何读 piece 表、五阶段 SMEM arena、mbarrier 初始化和 TMEM 别名。`kda-cake-cute/impl/pkdw.py:439` `kda-cake-cute/impl/pkdw.py:448` `kda-cake-cute/impl/pkdw.py:635` |
 | 9 | PREP 主循环 | 按 gate/beta → Q/K norm/decorate → Gram → inverse → restore 的实际顺序读，不按文件头的历史阶段号猜。`kda-cake-cute/impl/pkdw.py:1999` `kda-cake-cute/impl/pkdw.py:2180` `kda-cake-cute/impl/pkdw.py:2272` `kda-cake-cute/impl/pkdw.py:2354` `kda-cake-cute/impl/pkdw.py:2400` `kda-cake-cute/impl/pkdw.py:2494` |
-| 10 | WG2 的 MMA issuer 与 loader | 把 MMA1、MMA3、MMA4a/4b 的数学操作和 commit barrier 对齐。`kda-cake-cute/impl/pkdw.py:1715` `kda-cake-cute/impl/pkdw.py:1812` |
+| 10 | WG2 的 MMA issuer 与 loader | 把 MMA1、MMA3、MMA4a/4b 的数学操作和 commit barrier 一一对应起来。`kda-cake-cute/impl/pkdw.py:1715` `kda-cake-cute/impl/pkdw.py:1812` |
 | 11 | COMPUTE 与 EPILOGUE | 最后核对旧 state/衰减 state、residual、OUT 的舍入顺序和 final/mid state 所有权。`kda-cake-cute/impl/pkdw.py:755` `kda-cake-cute/impl/pkdw.py:1188` |
 | 12 | 两处 producer release 与两处 consumer acquire | 单独核清跨 CTA 协议，避免与 CTA 内部流水线 barrier 混淆。`kda-cake-cute/impl/pkdw.py:856` `kda-cake-cute/impl/pkdw.py:1174` `kda-cake-cute/impl/pkdw.py:1277` `kda-cake-cute/impl/pkdw.py:1654` |
 
@@ -367,7 +367,7 @@ README 的 CuTe changes 还提到：累计 log-decay 表始终 FP32、Q/K 归一
 
 有两个边界值得后续交叉复核：
 
-1. **多设备编译缓存。** `_PLAN_CACHE` 的键显式含 `dev.index`，但 `_COMPILED` 的键列表没有显式设备字段。CuTe compiled callable 是否可安全跨设备复用，需要查 CuTe 的运行时契约或做多设备验证；本文没有运行，因而不把它直接判为 bug。`kda-cake-cute/impl/forward.py:911` `kda-cake-cute/impl/forward.py:922` `kda-cake-cute/impl/forward.py:132`
+1. **多设备编译缓存。** `_PLAN_CACHE` 的键显式含 `dev.index`，但 `_COMPILED` 的键列表没有显式设备字段。CuTe compiled callable 是否可安全跨设备复用，需要查 CuTe 的运行时规则或做多设备验证；本文没有运行，因而不把它直接判为 bug。`kda-cake-cute/impl/forward.py:911` `kda-cake-cute/impl/forward.py:922` `kda-cake-cute/impl/forward.py:132`
 2. **注释与当前实现的时代差。** `planner.py` 文件头仍描述 M64 fallback，`pkdw.py` 文件头也保留旧的 MMA 发射方式；当前 `fwd` 的精确回退仍回到 `_launch_pkd` 这条 M128 主链，实际 recurrence issuer/MMA4 拆分也以前文所列控制流为准。修改代码时应以当前调用图为准，而不是以历史注释恢复旧架构。`kda-cake-cute/impl/planner.py:37` `kda-cake-cute/impl/forward.py:1123` `kda-cake-cute/impl/forward.py:193` `kda-cake-cute/impl/pkdw.py:1715`
 
 总的来说，这份实现的核心不是某一个孤立的矩阵公式，而是三件事的配合：**host 把递推链整理成可执行的 piece 流，device 用五阶段流水线持续喂入 chunk，跨 CTA 时再用明确的状态与内存序协议保持精确路径的递推语义。**

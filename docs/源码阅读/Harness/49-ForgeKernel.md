@@ -1,4 +1,4 @@
-# 49｜ForgeKernel：黑盒参考、架构里程碑与测量认证的自我演化
+# 49｜ForgeKernel：不公开源码的参考实现、架构里程碑与测量认证的自我演化
 
 ## 0. 元数据与证据边界
 
@@ -64,7 +64,7 @@ Appendix A 给出对应签名：per-warp registers/occupancy、TMA/L2 byte flow�
 **M0** 同时固定 algorithm contract（decomposition、dataflow、intermediate ABI、precision）和 hardware architecture（tile、warp role、register budget、SMEM layout、MMA atoms），并核对 reference signature 的 resource topology。
 **M1…Mk** 再处理 stage count、swizzle、wait depth 等 levers。M0 作为一个 architectural unit 验收，但没有绝对性能阈值；相对 reference 的比值承担该阶段的跨 job 比较（PDF pp. 4、14，§3.2、Appendix C）。
 
-每条 gate 包含 correctness lines、带 provenance 的 performance lines、以及 profiler-anchored mechanism-verification line，用来区分“机制确实落地”和“时间碰巧变快”。
+每条 gate 包含 correctness lines、带 provenance 的 performance lines、以及 profiler-anchored mechanism-verification line，用来区分“机制确实生效”和“时间碰巧变快”。
 未解决项不能留白，必须机器检查为（PDF p. 4；p. 13，Appendix B）：
 
 - **DEFERRED**：reference 达到该 metric、当前 levers 不改变它，并指定继承测试的下游 lever；
@@ -98,14 +98,14 @@ Agent-readable provenance 只引用 documentation、public API symbols 和 probe
 因此一条 attention-backward 中形成的 recipe 可供只共享 GPU 的 GEMM campaign 使用，而不是携带参考实现身份或源代码。
 
 **Admission 必须经目标架构 GPU probe。**Campaign 达标不证明其中每个解释都正确；probe certification 用于分离真正机制与碰巧同现的配置。
-返回路径由 arch agent 在 decision row 中点名 recipe，ledger 记录新发明及最终落地的 foreign recipes；no-go table 另按 symptom 和 retry precondition 保存死路（PDF p. 5，§3.4）。
+返回路径由 arch agent 在 decision row 中点名 recipe，ledger 记录新发明及最终合入交付的 foreign recipes；no-go table 另按 symptom 和 retry precondition 保存死路（PDF p. 5，§3.4）。
 
 ### 4.2 把最佳已知核变成下一代参考
 
 每个被提升的 kernel 都重新封成下一代 architecture reference；source 不跨代，知识库跨代。
 新 campaign 重读 NCU signature、重锚 target/mechanism lines，并以 +5% phase target 继续；当代际确认增益低于同-job noise floor 或预算耗尽时停止（PDF p. 5，§3.5）。
 
-Promotion 提高性能锚点，知识库降低再次达到锚点的成本，两条反馈边不重复。
+Promotion 抬高了性能参照线，知识库降低再次达到该参照线的成本，两条反馈边不重复。
 但“平台期”只表示这个 loop 没再找到超过噪声的收益，**不是 roofline 或全局硬件极限证明**；作者在 §6 明确承认这一点（PDF p. 9）。
 
 ## 5. 测量、正确性与复现口径
@@ -134,7 +134,7 @@ Ascend 是另一条测量路径：910C 上由 CANN-Bench 1.1.2 hosted harness �
 | --- | --- | --- |
 | 22 个 expert-library cells | **18/22** 达到或超过；另 2 个在 1% 内；几何均值 **+1.6%**，最佳 **+7.6%** | H100/B200，对 pinned sealed expert reference |
 | 7 个 generation-system kernels | **7/7** 达到或超过；几何均值 **+39.4%**，最佳 **+170.6%** | 对其他系统已发布 kernel artifact，不是重跑其完整搜索系统 |
-| 合计叙述 | 27 operators、29 shapes 中 **25/29 cells** 达到或超过参考 | 18 个 expert cells + 7 个 system cells（PDF p. 2，§1） |
+| 合计叙述 | 27 operators、29 shapes 中 **25/29 cells** 达到或超过参考 | 原文 §1 把 18 个 expert cells 与 7 个 system cells 合并写成 “25 of the 29 cells”，实际对应的是 22 个 expert cells + 7 个 system cells，而非 29 个 expert cells（PDF p. 2，§1） |
 | Discussion 的合并口径 | 对 expert libraries 与其他系统 kernels 合计几何均值 **+10%** | 不是图 3 的 expert-only +1.6%（PDF p. 9，§6） |
 
 专家库四个负项是 FlashInfer GDN prefill −0.2%、cuDNN conv2d forward −0.5%、DeepSeek-V4.1 sparse-MLA prefill −1.3%、fused attention RoPE/cast −3.7%。
@@ -196,11 +196,11 @@ Table 2 又固定 DSA FP8 indexer forward，比较强弱两个真实 reference�
 
 ### 7.3 知识使用账不是完整的因果消融
 
-Ledger 有 **71 entries、9 categories、79 runs** 和 **553 个 `(entry,run)` landed pairs**；三个连续时期每 run 落地的 foreign entries 为 4.9、4.1、9.4，并非单调上升（PDF p. 8，§4.3）。
-Attention backward 与 DSA sparse forward 分别贡献 17/14 entries，接近一半；conv3d forward 和 DSA score recompute 没发明新条目，却落地 foreign entries 并取得图 3 的最大两类收益。
+Ledger 有 **71 entries、9 categories、79 runs** 和 **553 个 `(entry,run)` landed pairs**；三个连续时期每 run 实际合入交付的 foreign entries 为 4.9、4.1、9.4，并非单调上升（PDF p. 8，§4.3）。
+Attention backward 与 DSA sparse forward 分别贡献 17/14 entries，接近一半；conv3d forward 和 DSA score recompute 没发明新条目，却复用了外源 foreign entries 并取得图 3 的最大两类收益。
 
-图 8 以 79 个 campaign 列和 9 类知识展示“发明”和“复用”：lower-left triangle 数发明，upper-right 数交付中落地的复用，紫弧跨 operator，红弧表示后续 campaign 回流（PDF p. 18，Figure 8）。
-这些记录证明知识被指定和落地，但没有 no-knowledge-base 对照；campaign 的时间顺序、参考和任务难度仍可能混杂，不能把全部后期收益独立归因于知识库。
+图 8 以 79 个 campaign 列和 9 类知识展示“发明”和“复用”：lower-left triangle 数发明，upper-right 数交付中实际采纳的复用，紫弧跨 operator，红弧表示后续 campaign 回流（PDF p. 18，Figure 8）。
+这些记录证明知识被指定并用于交付，但没有 no-knowledge-base 对照；campaign 的时间顺序、参考和任务难度仍可能混杂，不能把全部后期收益独立归因于知识库。
 
 ### 7.4 成本不是免费续跑
 
@@ -228,14 +228,14 @@ Appendix H 的 Table 4 逐 campaign 报 arch-agent re-entry、GPU hours、active
 - [评测](../../架构/评测.md) 已有独立差分、安全、三次启动、`read_write` 终值和固定 `tolerances + scaled_error`；不能换成 `/goal` 的“相对 expert 误差两倍”，也不能把异质 judge 混成统一正确性。
 - 现行 speedup 使用候选与 registered baseline 的**交错墙钟中位数**，并检查 CV、安静窗口和设备/库同一把钟；ForgeKernel 的 CUDA event、CUDA graph、CUPTI span 或 msprof 数值不可直接并排。
 - [搜索](../../架构/搜索.md) 已有 seed replacement 的噪声门、搜索种子 `reps=3` 复核、fresh `reps=15` 和唯一发布谓词；它比单纯 best-campaign 选择多一层证据，但不是自动 architecture re-entry。
-- [代理反馈](../../代理反馈.md) 已区分 model claim/script、fenced host tool、host process 和人工确认，永久经验须 P2 人审；这可承接 probe-certified recipe 的信任边界，却不是已经落地的跨算子代码知识库。
+- [代理反馈](../../代理反馈.md) 已区分 model claim/script、fenced host tool、host process 和人工确认，永久经验须 P2 人审；这可承接 probe-certified recipe 的信任边界，却不是已经建成的跨算子代码知识库。
 - [构建与评测身份](../../架构/构建与评测身份.md) 要求 candidate、reference/baseline、environment 和 artifact 身份一致；reference promotion 绝不能改写旧 baseline 或旧 epoch 来制造增益。
 
 ### 9.2 建议，均未实施、未验证
 
 1. **把架构重开作为候选侧研究提案。**可让候选保存 decision DAG、trigger、mechanism predicate 和 no-go，连续平台期时提出重开 M0；harness 只验合同与证据，不指定 persistent、tile 或 warp role。
-2. **将“机制落地”与“速度同现”分开。**新增 probe 应同时记录预期 profiler signature、负对照和 fresh 复测；自评 probe 不算 host proof，速度提高也不能自动认证自然语言解释。
-3. **若探索 reference promotion，新建 generation/epoch。**每代冻结被提升 candidate 的 SHA、正确性和测量身份，再以它作内部优化锚点；registered baseline 不变，最终仍逐 shard fresh confirmation，不能用累计百分比绕过局部回退门。
+2. **将“机制确实生效”与“速度同现”分开。**新增 probe 应同时记录预期 profiler signature、负对照和 fresh 复测；自评 probe 不算 host proof，速度提高也不能自动认证自然语言解释。
+3. **若探索 reference promotion，新建 generation/epoch。**每代冻结被提升 candidate 的 SHA、正确性和测量身份，再以它作内部优化参照；registered baseline 不变，最终仍逐 shard fresh confirmation，不能用累计百分比绕过局部回退门。
 4. **强弱 reference 要同时报绝对时间和共同 baseline。**否则 +12.7% 会掩盖 2.138 ms 仍慢于 1.808 ms；ShapeForge 的跨 run 比较也应核对共同 evaluation identity。
 5. **知识条目保留负结果与重试前提。**可扩展现有 feedback proposal 以记录 trigger、最小 probe、target scope、gotcha 和 no-go；含代码的 recipe 还需独立安全审查，不能直接跨 run 执行。
 6. **对知识库做真正对照。**未来若获授权，应比较同任务、同模型、同预算下 KB on/off 或冻结快照，保留时间顺序与完整成本；79 runs 的 landed count 本身不够。
@@ -259,4 +259,4 @@ Appendix H 的 Table 4 逐 campaign 报 arch-agent re-entry、GPU hours、active
 | Ascend 图、DSA 架构重开案例 | pp. 16–17，Appendix I、Figures 6–7 |
 | 79-campaign 知识来源图 | p. 18，Figure 8 |
 
-**复核抓手**：引用“超过专家”时读图 3 的四个负项和 best-campaign 注记；引用“超过 Agent”时区分已发布 kernel artifact 与完整系统；引用 Ascend 时同时保留 +33.1% public-best、1.13× benchmark-baseline 和 hosted-service 三个标签。
+**复核要点**：引用“超过专家”时读图 3 的四个负项和 best-campaign 注记；引用“超过 Agent”时区分已发布 kernel artifact 与完整系统；引用 Ascend 时同时保留 +33.1% public-best、1.13× benchmark-baseline 和 hosted-service 三个标签。

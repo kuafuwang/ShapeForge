@@ -1,4 +1,4 @@
-[English](SOL-ExecBench-KDA-SOLAR组合机制.en.md) | [简体中文](SOL-ExecBench-KDA-SOLAR组合机制.md)
+[English](SOL-ExecBench-KDA-SOLAR组合机制.en.md) | [简体中文](../源码阅读/SOL/SOL-ExecBench-KDA-SOLAR组合机制.md)
 
 # How SOL-ExecBench, KDA, and SOLAR combine
 

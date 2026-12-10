@@ -106,7 +106,7 @@ Multi-Track introduction and a deep comparison: [KDA、昇腾 CAKE2 与 ShapeFor
 
 Related survey: [ForgeKernel 调研](ForgeKernel-调研.md). A read-only memo. It records the verifiable status of the paper and the points that can be borrowed. It does not change the priority or the authorization of the 8 work packages in section 3. The decision ledger and the plateau replan exist only as the research-candidate identity of [plan-10](plan-10-决策账本与平台期重规划.md). Implementation is currently unauthorized.
 
-External scoring mechanisms: [SOL-ExecBench、KDA 与 SOLAR 如何组合](SOL-ExecBench-KDA-SOLAR组合机制.md). It separates the offline SOL bound, the candidate's measured result, the optimized baseline, and the evidence of KDA's use, by the paper, the currently public source, and SOLAR's historical branch. It does not mean this repository has already wired in that flow.
+External scoring mechanisms: [SOL-ExecBench、KDA 与 SOLAR 如何组合](../源码阅读/SOL/SOL-ExecBench-KDA-SOLAR组合机制.md). It separates the offline SOL bound, the candidate's measured result, the optimized baseline, and the evidence of KDA's use, by the paper, the currently public source, and SOLAR's historical branch. It does not mean this repository has already wired in that flow.
 
 Follow-up survey: [Evolving Agent Teams 调研](Evolving-Agent-Teams-调研.md). The paper and the EAT project have been downloaded and checked read-only. It supports the research direction "change the prompt/role according to a verified failure," but it does not authorize adding a supervisor, automatic team evolution, an automatic knowledge base, or full-permission execution.
 

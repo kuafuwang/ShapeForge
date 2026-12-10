@@ -137,6 +137,41 @@ def test_builder_closes_over_linked_markdown(tmp_path):
     assert "outside.md" not in paths
 
 
+def test_cake2_source_reading_is_a_dedicated_topic():
+    """昇腾 CAKE2 源码导读进入独立专题，不与其它文档混排。"""
+    data = payload()
+    topic = [doc for doc in data["docs"] if doc["category"] == "cake2"]
+    assert {doc["path"] for doc in topic} == {
+        "docs/源码阅读/CAKE2/README.md",
+        "docs/源码阅读/CAKE2/01-总体架构与安装分发.md",
+        "docs/源码阅读/CAKE2/02-算子生成主流程.md",
+        "docs/源码阅读/CAKE2/03-评测验证与证据.md",
+        "docs/源码阅读/CAKE2/04-Evo演化与Advisor.md",
+        "docs/源码阅读/CAKE2/05-技能知识与调试体系.md",
+        "docs/源码阅读/CAKE2/06-实例追踪与工程边界.md",
+    }
+    assert all(doc["path"].startswith("docs/源码阅读/CAKE2/") for doc in topic)
+    assert sum(doc["path"] == "docs/源码阅读/CAKE2/README.md" for doc in topic) == 1
+    assert data["manifest"]["categories"]["cake2"] == 7
+    assert "['cake2', '昇腾 CAKE2 专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
+
+
+def test_sol_source_reading_is_a_dedicated_topic():
+    """SOLAR、SOL-ExecBench 与 KDA 的源码阅读进入独立专题。"""
+    data = payload()
+    topic = [doc for doc in data["docs"] if doc["category"] == "sol"]
+    assert {doc["path"] for doc in topic} == {
+        "docs/源码阅读/SOL/README.md",
+        "docs/源码阅读/SOL/SOL-ExecBench-KDA-SOLAR组合机制.md",
+        "docs/源码阅读/SOL/01-SOL-ExecBench评测与计时.md",
+        "docs/源码阅读/SOL/02-SOLAR解析下界与当前主流程.md",
+        "docs/源码阅读/SOL/03-历史组合分支与SOL-Score.md",
+        "docs/源码阅读/SOL/04-KDA优化合同与证据接口.md",
+    }
+    assert data["manifest"]["categories"]["sol"] == 6
+    assert "['sol', 'SOL 源码专题']" in (VISUAL / "assets" / "common.js").read_text(encoding="utf-8")
+
+
 def test_offline_assets_and_licenses_exist():
     for relative in (
         "index.html",

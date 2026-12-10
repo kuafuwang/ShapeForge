@@ -1,4 +1,4 @@
-[English](SOL-ExecBench-KDA-SOLAR组合机制.en.md) | [简体中文](SOL-ExecBench-KDA-SOLAR组合机制.md)
+[English](../../可信harness/SOL-ExecBench-KDA-SOLAR组合机制.en.md) | [简体中文](SOL-ExecBench-KDA-SOLAR组合机制.md)
 
 # SOL-ExecBench、KDA 与 SOLAR 如何组合
 
@@ -16,7 +16,8 @@
 | SOLAR | 从参考程序、形状和硬件模型推导解析 SOL runtime 的外部系统 |
 | SOL-ExecBench | 执行候选、检查正确性并测量延迟的外部基准与评测服务 |
 | KDA | 本文默认指 Kernel Design Agents，负责生成和优化候选；不是 Kimi Delta Attention 算子本身 |
-| roofline | 用计算吞吐和内存带宽估计理想耗时下限的模型 |
+| roofline | 用硬件计算吞吐和内存带宽估计理想耗时下限的分析模型 |
+| einsum | 爱因斯坦求和表达（用下标说明张量乘加与归约关系的记法），SOLAR 用它统一描述算子计算量 |
 | `t_sol` / `t_b` / `t_k` | 分别是理论下界、优化评分基线时间、候选实测时间；reference latency 不自动等于 `t_b` |
 
 > 快照说明：关于公开仓库“有没有直接调用、schema 有什么字段”的判断，只适用于第 1.2 节列出的本地提交；不是对上游未来版本的永久断言。本文没有形成 ShapeForge 集成或新性能证据。
@@ -155,8 +156,8 @@ SOLAR 分析的是参考程序的语义、shape 和建模假设，不是每份�
 SOL-ExecBench 特意把功能参考实现和评分 baseline 分开：
 
 - **reference**：定义“算什么”，用于正确性；通常可读、可移植，但不追求高性能。
-- **scoring baseline `t_b`**：优化实现的延迟，用作 SOL Score 的 `0.5` 锚点。
-- **SOLAR `t_sol`**：解析下界，用作 `1.0` 锚点。
+- **scoring baseline `t_b`**：优化实现的延迟，用作 SOL Score 的 `0.5` 基准点。
+- **SOLAR `t_sol`**：解析下界，用作 `1.0` 基准点。
 
 因此不能拿 reference latency 代替 `t_b`，也不能把候选延迟当成 `t_sol`。
 
@@ -168,14 +169,14 @@ SOL-ExecBench 特意把功能参考实现和评分 baseline 分开：
 S(t_k)=\frac{1}{1+\dfrac{t_k-t_{sol}}{t_b-t_{sol}}}.
 \]
 
-锚点是：
+取值基准是：
 
 - `t_k = t_b` 时，`S = 0.5`；
 - `t_k = t_sol` 时，`S = 1`；
 - 候选越慢，分数越接近 `0`；
-- 错误候选没有性能信用，记为 `0`。
+- 错误候选没有性能信用，记为 `0`（由外部评分流程拦下，而不是 `sol_score()` 函数内部自动判零）。
 
-论文假设 `t_b > t_sol` 且 `t_k >= t_sol`。如果候选反而快过 `t_sol`，论文要求把它当成审计信号，检查 SOLAR bound 和 reward hacking，而不是直接宣布突破物理极限。
+论文假设 `t_b > t_sol` 且 `t_k >= t_sol`。在代码实现中，若 `t_b <= t_sol` 会走退化分支（`t_k <= t_sol` 返回 `1.0`，否则 `0.0`），且正常分支没有把结果截断到 `[0, 1]`（详见 [SOL-ExecBench 评测与计时](01-SOL-ExecBench评测与计时.md) 第 7 节）。如果候选反而快过 `t_sol`，论文要求把它当成审计信号，检查 SOLAR bound 和 reward hacking，而不是直接宣布突破物理极限。
 
 ## 4. 当前公开 SOL-ExecBench 源码实际输出什么
 
@@ -205,7 +206,7 @@ speedup_factor
 
 ### 4.2 当前 workload schema 不带评分时间
 
-`src/sol_execbench/core/data/workload.py:102-117` 的字段是：
+`src/sol_execbench/core/data/workload.py:102-118` 的字段是：
 
 ```text
 axes, inputs, uuid, tolerance
@@ -241,11 +242,11 @@ scripts/gen_solexecbench_adapter.py
 
 ```bash
 $PY scripts/verify_saved_ir.py $M/adapter.py $M/solar_model_einsum_lib.py \
-    --source-type cuda --mem-budget 30 [tolerance flags]
+    --source-type pytorch --mem-budget 30 [tolerance flags]
 
 $PY scripts/trace_saved_ir.py $M/solar_model_einsum_lib.py \
     --definition <bench>/<cat>/<p> --out-dir $M/dsl_full \
-    --fallback-adapter $M/adapter.py [--custom-py $M/full_inputs.py]
+    [--custom-py $M/full_inputs.py]
 
 $PY -m solar.einsum_dsl.cli_einsum $M/dsl_full \
     --output-dir $M/einsum_full
@@ -260,7 +261,9 @@ $PY -m solar.cli.predict_perf_model \
     --precision fp16|fp8|nvfp4
 ```
 
-来源是 SOLAR `skills/verified-translation/SKILL.md:91-124`。adapter 的 capped verification 与 original-shape trace 是两个步骤，不能只验证小 shape 就把小 shape 的工作量当成原题下界。
+命令骨架参考 SOLAR `skills/verified-translation/SKILL.md:91-124`，但这里按自动生成 adapter 的真实合同做了两处修正：验证使用 `--source-type pytorch`，trace 不把该 adapter 直接作为 `--fallback-adapter`。生成器的 `get_inputs()` 返回 activation list（`scripts/gen_solexecbench_adapter.py:405-430`），而 CUDA frontend 另要求 `get_source()`、字典输入和 `kernel_fn()`（`solar/einsum_lib/cuda_frontend.py:171-214`）；trace 的 fallback 则按 key 查询/索引（`scripts/trace_saved_ir.py:186-200`），不能混用两种合同。DSL 若需要额外 full-shape 输入，应使用兼容的 dict adapter 或显式 `--custom-py`，不是强行复用自动生成的 list adapter。
+
+adapter 的 capped verification（在缩小并截断维度的形状上做数值核对）与 original-shape trace（在原始规模上只追踪形状和计算图）是两个步骤，不能只验证小 shape 就把小 shape 的工作量当成原题下界。手工编写的 CUDA adapter 是另一条路线，不能反过来把这条 PyTorch 命令改成 cuda 后仍声称使用同一个生成文件。
 
 当前 `skills/verified-translation/reference.md:349-354` 还明确写着：
 
@@ -324,7 +327,7 @@ python scripts/run_execbench_problem.py \
   --t-k <candidate-ms> --t-b <optimized-baseline-ms>
 ```
 
-但它仍不是完整自动闭环：
+但它仍不是完整的端到端自动流程：
 
 - `t_k` 由外部传入；
 - `t_b` 由外部传入；
@@ -423,7 +426,7 @@ SOL-ExecBench 论文 §4.5 的 baseline 生成器只称为“agentic kernel opti
 | `t_b` | 该 benchmark release 指定的优化 scoring baseline | 当前本地 harness 不产生 | `reference_latency_ms` |
 | `S` | `t_k/t_b/t_sol` 经 `sol_score()` 组合 | 当前仓库里的独立函数或官方排行榜结果 | 单纯 `t_sol/t_k` |
 
-连接键至少需要：
+匹配字段（关联条件）至少需要：
 
 ```text
 problem identity + workload UUID + benchmark/evaluator release
@@ -534,7 +537,7 @@ t_k = evaluation.performance.latency_ms
 
 本文的 KDA 是 **Kernel Design Agents**。另一个 KDA 是 **Kimi Delta Attention** 算子。
 
-`KDA-for-KDA` 表示用前者优化后者。本地 `/Users/kuafu/CLionProjects/kda-260927-kda` 使用自己的 FlashKDA/CUPTI benchmark，没有 SOLAR 或 SOL-ExecBench 直接集成。它的 CuTe/TIRx/PTX 加速比不能在没有同合同 `t_b/t_sol` 的情况下换算成 SOL Score。
+`KDA-for-KDA` 表示用前者优化后者。本地 `/Users/kuafu/CLionProjects/kda-260927-kda` 使用自己的 FlashKDA/CUPTI（NVIDIA GPU 硬件性能追踪接口）benchmark，没有 SOLAR 或 SOL-ExecBench 直接集成。它的 CuTe/TIRx/PTX 加速比不能在没有同合同 `t_b/t_sol` 的情况下换算成 SOL Score。
 
 ## 12. 最终判断
 

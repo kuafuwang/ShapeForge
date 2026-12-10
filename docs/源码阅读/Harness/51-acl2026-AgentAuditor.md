@@ -13,7 +13,7 @@
 ## 1. 问题：相关错误会形成“虚构共识”
 
 多智能体系统（multi-agent system，MAS）最终常把多条轨迹压缩成答案频次。
-作者把 **confabulation consensus** 定义为：多个 Agent 因共享预训练、对齐偏好、提示锚点或交互而重复同一个貌似合理但错误的理由，最终形成错误多数（PDF p.1–2，§1–§2）。
+作者把 **confabulation consensus** 定义为：多个 Agent 因共享预训练、对齐偏好、提示引导（prompt anchoring）或交互而重复同一个貌似合理但错误的理由，最终形成错误多数（PDF p.1–2，§1–§2）。
 
 论文特别关注 **majority-failure / Minority-Correct（MinC）**：
 

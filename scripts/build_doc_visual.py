@@ -32,6 +32,10 @@ def category_for(relative: str) -> str:
         return "kda"
     if relative.startswith("docs/源码阅读/Harness/"):
         return "harness-papers"
+    if relative.startswith("docs/源码阅读/CAKE2/"):
+        return "cake2"
+    if relative.startswith("docs/源码阅读/SOL/"):
+        return "sol"
     if relative.startswith("docs/教程/"):
         return "tutorials"
     if relative.startswith("docs/架构/"):

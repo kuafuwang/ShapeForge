@@ -5,7 +5,7 @@
 >
 > 本文先做白话解释，再展开实现。未特别标注时，陈述是可从代码直接核对的事实；图和阶段划分属于**结构性归纳**；README 的说明会明确写成“README 说明”。**本次没有运行 GPU、正确性测试或性能基准，因此不报告本次测试结果、耗时或加速比。**
 
-## 0. 先建立一张心智图
+## 0. 先建立整体认识
 
 这份实现不是“给原始输入接上 PyTorch 自动求导”，也不是一个接收任意形状的通用反向算子。它更像一台已经拿到前向中间资料的专用机器：
 
@@ -13,9 +13,9 @@
 2. `setup(data, B, T, H)` 固定这些张量的地址和形状，编译 kernel，建立调度表、临时空间和 TensorMap，并先真正执行一次。
 3. 返回的 `launch()` 不返回新张量，而是重复覆盖 `data` 中的 `dq/dk/dv/db/dg/dh0`。
 4. 形状规则整齐时可以走 **fused path**；有分组 value head 或不完整尾 chunk 时走 **persistent megakernel path**。
-5. 每条路径又有 native 与 extended 两份设备 kernel。每次 launch 先做数值范围检查，再由设备端标志决定 native 是否退出、extended 是否接完整任务，以及 mega 是否需要补算少数 work item。
+5. 每条路径都分 native 与 extended 两层。每次 launch 先做数值范围检查，再由设备端标志决定 native 是否退出、extended 是否接完整任务。fused 的 extended 层只启动一个计算 kernel；mega 则按 `native_mega → retry_mega → mega` 启动三个计算 kernel，其中 retry_mega 只补算少数 work item（`kda-tirx-bwd/kda_backward_packed.py:12505-12506,12577-12582`）。
 
-入口和输出契约见 `kda-tirx-bwd/kda_backward_packed.py:12361-12400`、`kda-tirx-bwd/kda_backward_packed.py:12602-12604`；README 对同一契约的概述见 `kda-tirx-bwd/README.md:9-35`。
+入口和输出约定见 `kda-tirx-bwd/kda_backward_packed.py:12361-12400`、`kda-tirx-bwd/kda_backward_packed.py:12602-12604`；README 对同一约定的概述见 `kda-tirx-bwd/README.md:9-35`。
 
 第一次读建议按“第 1 节接口 → 第 2 节路由 → 第 3 节数据流 → 第 4 节数值保护”前进，最后再看第 5～7 节的资源、测试和源码地图。几个词先按职责理解：
 
@@ -52,7 +52,7 @@
 | `do` | `[1,T,HV,128]`，BF16 | 输出 `o` 的上游梯度 |
 | `dht` | `[N,HV,128,128]`，FP32 | 最终状态的上游梯度，用于启动反向状态递推 |
 | `scale` | 转为 Python `float` | query 相关计算使用的缩放 |
-| `chunk_size` | 转为 Python `int`，必须等于 64 | 固定 chunk 合约 |
+| `chunk_size` | 转为 Python `int`，必须等于 64 | 固定的 chunk 大小约定 |
 | `cu_seqlens` | 连续 `int64` 偏移，或 `None` | packed sequence 边界 |
 
 依据：入口解包见 `kda-tirx-bwd/kda_backward_packed.py:12362-12375`，测试数据的真实分配见 `kda-tirx-bwd/kda_backward_packed.py:12894-12932`、`kda-tirx-bwd/kda_backward_packed.py:12966-13000`，TensorMap 的逻辑视图见 `kda-tirx-bwd/kda_backward_packed.py:260-277`、`kda-tirx-bwd/kda_backward_packed.py:12408-12419`。
@@ -75,14 +75,14 @@
 
 `D=128`、`CHUNK=64` 是模块常量，见 `kda-tirx-bwd/kda_backward_packed.py:104-105`。入口明确拒绝以下情况：`B != 1`、`chunk_size != 64`、`q.shape[-1] != 128`、`v.shape[-1] != 128`、`HV % HQ != 0`，见 `kda-tirx-bwd/kda_backward_packed.py:12377-12380`。
 
-所以公开契约是：
+所以公开接口约定是：
 
 - `B=1`，`K=V=128`，chunk 固定为 64；
 - 支持 grouped value heads，关系为 `G = HV / HQ` 且必须是整数；
 - packed sequence 可以带不足 64 个 token 的尾 chunk；
 - kernel 装饰器固定 `arch="sm_100a"`，测试/基准辅助也会按 `KERNEL_META` 只接受这一运行架构，见 `kda-tirx-bwd/kda_backward_packed.py:464-469`、`kda-tirx-bwd/kda_backward_packed.py:12616-12624`、`kda-tirx-bwd/kda_backward_packed.py:13018-13027`。
 
-一个校验边界值得写清：上述条件直接检查了 `q` 和 `v` 的最后一维，没有在这里逐个验证所有张量的完整形状、dtype、有限性或 `k` 与 `q` 的一致性。`K=128` 仍是由 `D`、TensorMap 和 FLA prepared-tensor 契约共同要求的输入条件，不应把这处入口理解为完整的通用参数验证器。
+一个校验边界值得写清：上述条件直接检查了 `q` 和 `v` 的最后一维，没有在这里逐个验证所有张量的完整形状、dtype、有限性或 `k` 与 `q` 的一致性。`K=128` 仍是由 `D`、TensorMap 和 FLA prepared-tensor 约定共同要求的输入条件，不应把这处入口理解为完整的通用参数验证器。
 
 ---
 
@@ -95,7 +95,7 @@
 | 条件 | fused path | persistent megakernel path |
 | --- | --- | --- |
 | Q/K 与 V head 数 | 必须 `HQ == HV` | 允许 `HV = G * HQ` |
-| head 数对齐 | `HV % 8 == 0` | 不要求被 8 整除 |
+| head 数整除要求 | `HV % 8 == 0` | 不要求被 8 整除 |
 | 尾 chunk | 每条序列都不能有 partial tail | 支持 partial tail，并在加载/写回处 mask |
 | 工作单位 | 每条 `(sequence, head)` chain | 每条 `(sequence, value_head)` 有前向、反向两条 stream；另有 `(chunk, qk_head)` item |
 | 中间状态梯度 | 在一条 chain 的 TMEM 中保持反向 `DH` | 额外写 `dhsnap`，供独立 chunk item 读取 |
@@ -274,7 +274,7 @@ mega 的 item-only retry 有特殊边界：`num_streams=0`，只读 compact queu
 所以这里要区分三件事：
 
 - kernel 内部的 `dAqk/dAkk` 是计算中间量；
-- 对外契约没有 `dA` 输出；
+- 对外接口没有 `dA` 输出；
 - 输入已经是激活后的 `beta` 和准备好的 `g`，本接口也不返回 `dbias`。
 
 README 在 `kda-tirx-bwd/README.md:28-32` 对这一点有直接说明。
@@ -395,7 +395,7 @@ pass 2 对每条 chain 从最后 chunk 向第一 chunk 处理，同时完成 chu
 
 `AlignedTensorMap` 用 `ctypes` 分配 192 字节存储，并把描述符指针对齐到 64 字节；`encode_tensor_map` 通过 TVM runtime 的 `runtime.cuTensorMapEncodeTiled` 编码，见 `kda-tirx-bwd/kda_backward_packed.py:228-258`。
 
-`token_map` 把 `[T,H,inner]` 看作 `(inner,T,H)`，kernel 坐标为 `(channel_or_inner, token, head)`；`state_map` 给状态快照建立 TMA 视图，见 `kda-tirx-bwd/kda_backward_packed.py:260-277`。fused 还单独建立 `beta_map`，把 8 个 head 作为一个 inner box，这与 fused 要求 `HV%8==0` 对齐，见 `kda-tirx-bwd/kda_backward_packed.py:12457-12459`。
+`token_map` 把 `[T,H,inner]` 看作 `(inner,T,H)`，kernel 坐标为 `(channel_or_inner, token, head)`；`state_map` 给状态快照建立 TMA 视图，见 `kda-tirx-bwd/kda_backward_packed.py:260-277`。fused 还单独建立 `beta_map`，把 8 个 head 作为一个 inner box，这与 fused 要求 `HV%8==0` 一致，见 `kda-tirx-bwd/kda_backward_packed.py:12457-12459`。
 
 这些描述符持有 `setup` 当时的 `data_ptr`，参数元组也把输入、输出和调度缓冲区展平固定下来。`launch` 适合在同一批缓冲区上重复计算，不是每次接收新张量的函数。代码通过 `run._keep_alive` 保留参数、maps、scratch 和表，防止它们被提前释放，见 `kda-tirx-bwd/kda_backward_packed.py:12508-12509`、`kda-tirx-bwd/kda_backward_packed.py:12584-12598`。
 
@@ -485,7 +485,7 @@ bench(
 
 | 函数/区域 | 行范围 | 建议带着什么问题读 |
 | --- | --- | --- |
-| 模块说明与常量 | `kda-tirx-bwd/kda_backward_packed.py:20-128` | 公开输入契约、两种设计、数值假设和 SM100a 指令常量 |
+| 模块说明与常量 | `kda-tirx-bwd/kda_backward_packed.py:20-128` | 公开输入输出约定、两种设计、数值假设和 SM100a 指令常量 |
 | `idesc`、`Op`、`mma_chain[_ta]` | `kda-tirx-bwd/kda_backward_packed.py:144-225` | BF16×BF16→FP32 的 tcgen05 描述符怎样编码，K 维循环怎样发 MMA |
 | TensorMap helpers | `kda-tirx-bwd/kda_backward_packed.py:228-277` | host 地址怎样变成 TMA 描述符，token/head/state 坐标怎样排列 |
 | `_load_*`、gate/stable helpers | `kda-tirx-bwd/kda_backward_packed.py:285-333` | BF16 位模式、公共指数平移、缓存舍入后的判定边界 |
