@@ -16,6 +16,7 @@ from taic.harness_experiment import (
     config_template,
     digest,
     make_plan,
+    materialize_arm,
     paired_effect,
     plan_cells,
     read_plan,
@@ -24,9 +25,11 @@ from taic.harness_experiment import (
 )
 
 
-def _plan(*, seeds=(7, 11, 13), repetitions=1):
-    spec = acceptance.make_spec({"proposal_key": "0123456789abcdef", "proposal": {"surface": "tip", "scope": {"target_id": "apple-m4-max", "task": "conv2d", "dtype": "fp16"}, "action": "Add a diagnostic tool.", "evidence": {"reproduction": "failure", "expected": "fixed", "effect_metric_id": "first_eligible_cost_usd"}}})
+def _plan(*, seeds=(7, 11, 13), repetitions=1, track=None, effect_metric_id="first_eligible_cost_usd"):
+    spec = acceptance.make_spec({"proposal_key": "0123456789abcdef", "proposal": {"surface": "tip", "scope": {"target_id": "apple-m4-max", "task": "conv2d", "dtype": "fp16"}, "action": "Add a diagnostic tool.", "evidence": {"reproduction": "failure", "expected": "fixed", "effect_metric_id": effect_metric_id}}})
     raw = {"schema_version": 2, "protocol_version": "3", "task": "conv2d", "dtype": "fp16", "size": "paper", "target": {"id": "apple-m4-max", "backend": "metal"}, "llm": {"reasoning_effort": "high"}, "search": {"budget_usd": 1.25}, "committees": [{"name": "first", "members": [{"provider": "p1", "model": "m1"}]}, {"name": "second", "members": [{"provider": "p2", "model": "m2"}]}]}
+    if track is not None:
+        raw["track"] = track
     template = config_template(raw, budget_usd=1.25)
     return make_plan(spec, change_sha256="a" * 64, protocol_version="3", config_sha256=digest(template), seeds=list(seeds), budget_usd=1.25, repetitions=repetitions, config_template_document=template)
 
@@ -44,11 +47,27 @@ def _measurement(plan, arm, value, *, unit="usd", digest_value=None, cells=None)
     return {"samples": values, "unit": unit, "run_digests": [digest_value], "cells": cells}
 
 
+def _execution_identity():
+    """The common local identity used by synthetic control/treatment summaries."""
+    return {"evaluation": "local", "transport": "", "api_contract_id": "", "evidence_contract_id": "", "observed": {"epoch": "e" * 64}}
+
+
+def _local_observed():
+    """The full facts a local v2 evaluator records after its first eligible result."""
+    return {
+        "epoch": "e" * 64, "site_id": "local", "device_id": "apple-m4-max",
+        "backend": "metal", "backend_version": "1", "target_id": "apple-m4-max",
+        "worker_build": "", "task_pack_digest": "b" * 64, "calibration_digest": "",
+        "protocol_version": "3", "measurement_kind": "measured", "publication_allowed": True,
+    }
+
+
 def _result(plan, *, control=1.0, treatment=0.75):
     arms = {}
     for arm, cost in (("control", control), ("treatment", treatment)):
         arms[arm] = {
             "config_sha256": plan["config_sha256"], "protocol_version": plan["protocol_version"],
+            "execution_identity": _execution_identity(),
             "seeds": plan["seeds"], "repetitions": plan["repetitions"], "change_sha256": plan[arm]["change_sha256"], "spent_usd": 1.0,
             "first_eligible_cost_usd": _measurement(plan, arm, cost),
             "safety_regressions": _measurement(plan, arm, 0, unit="count"),
@@ -88,6 +107,12 @@ def _write_arm(tmp_path, plan, *, arm="control", seed=7, spent=1.05, sessions=(0
     (tmp_path / "run_config.json").write_text(json.dumps(_arm_config(plan, arm, seed)))
     result = {"schema_version": 1, "protocol_version": "3", "run_seed": seed, "spent_usd": spent, "harness_experiment_id": plan["experiment_id"], "harness_experiment_arm": arm, "harness_change_sha256": plan[arm]["change_sha256"] or "", "trace": [{"idx": 1, "status": "ok", "cost_usd": trace_cost, "t_s": 8.0}]}
     (tmp_path / "result.json").write_text(json.dumps(result))
+    execution = {
+        "schema_version": 1, "evaluation": "local", "transport": "",
+        "publishable_site_ids": ["local"], "publishable_epochs": None,
+        "observed": _local_observed(),
+    }
+    (tmp_path / "execution.json").write_text(json.dumps(execution))
     if transcript:
         rows = [{"event": "agent", "label": f"s{index}", "provider": "deepseek" if index == 0 else "moonshot", "model": "deepseek-flash" if index == 0 else "kimi-k3", "committee": "first" if index == 0 else "second", "cost_usd": cost, "cost_incomplete": False, "outcome": "evaluated" if index == 0 else "agent_failed", "tokens": {"input": 10, "output": 20, "cache_read": 30}} for index, cost in enumerate(sessions)]
         if extra_transcript:
@@ -140,6 +165,41 @@ def test_result_requires_matching_arms_and_declared_metric():
         summarize_result(changed)
 
 
+def test_equal_execution_identities_summarize_normally():
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    result = _result(plan)
+    assert result["control"]["execution_identity"] == result["treatment"]["execution_identity"] == _execution_identity()
+    summary = summarize_result(result)
+    assert summary["effect"]["pairs"] == 3
+    assert summary["effect_validated"] is False
+
+
+@pytest.mark.parametrize(("field", "value"), [("epoch", "f" * 64), ("site_id", "other-site")])
+def test_summarize_result_rejects_different_observed_evaluator_identity(field, value):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    result = _result(plan)
+    result["treatment"]["execution_identity"]["observed"][field] = value
+    with pytest.raises(ExperimentError, match="execution_identity must match exactly"):
+        summarize_result(result)
+
+
+def test_summarize_result_rejects_a_missing_execution_identity():
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    result = _result(plan)
+    del result["control"]["execution_identity"]
+    with pytest.raises(ExperimentError, match="control.execution_identity"):
+        summarize_result(result)
+
+
+@pytest.mark.parametrize("evaluation", [[], {}], ids=["list", "object"])
+def test_summarize_result_rejects_malformed_execution_mode_without_type_error(evaluation):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    result = _result(plan)
+    result["control"]["execution_identity"]["evaluation"] = evaluation
+    with pytest.raises(ExperimentError, match="evaluation"):
+        summarize_result(result)
+
+
 def test_a_person_records_effect_validation_without_self_approval(tmp_path):
     plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
     result = _result(plan, control=1.0, treatment=0.5)
@@ -161,6 +221,58 @@ def test_config_template_keeps_shared_conditions_and_drops_run_identity():
     assert "created_at" not in template and "run_seed" not in template and "git_dirty" not in template
 
 
+def test_tilelang_track_is_bound_into_the_template_and_materialized_run_args():
+    track = {"track_id": "tilelang-pipeline", "track_version": 3, "delivery": "dsl_source_pipeline"}
+    tracked = _plan(track=track)
+    legacy = _plan()
+    assert tracked["config_template"]["track"] == track
+    assert tracked["config_sha256"] != legacy["config_sha256"]
+    material = materialize_arm(tracked, "treatment", 7)
+    assert material["run_args"]["track_id"] == "tilelang-pipeline"
+    assert material["run_args"]["track_version"] == 3
+    authorized = authorize_plan(tracked, allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    assert _arm_config(authorized, "treatment", 7)["track"] == track
+    legacy_args = materialize_arm(legacy, "treatment", 7)["run_args"]
+    assert "track_id" not in legacy_args and "track_version" not in legacy_args
+
+
+def test_harness_cell_forwards_the_materialized_tilelang_track(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from experiments import harness_cell
+
+    track = {"track_id": "tilelang-pipeline", "track_version": 3, "delivery": "dsl_source_pipeline"}
+    args = materialize_arm(_plan(track=track), "control", 7)["run_args"]
+    config = tmp_path / "taic.toml"
+    config.write_text("", encoding="utf-8")
+    run_dir = tmp_path / "cell"
+    run_dir.mkdir()
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps({
+        "config": str(config), "task": args["task"], "dtype": args["dtype"], "size": args["size"],
+        "run_dir": str(run_dir), "target_id": args["target_id"], "seed": args["seed"],
+        "track_id": args["track_id"], "track_version": args["track_version"],
+    }), encoding="utf-8")
+    seen = {}
+
+    class Stub:
+        def __init__(self, *args, **kwargs):
+            seen.update(kwargs)
+
+        async def run(self):
+            return SimpleNamespace(spent_usd=0.0, stop_reason="max_rounds", run_seed=7)
+
+    monkeypatch.setattr("taic.llm.load_config", lambda *args, **kwargs: (object(), object()))
+    monkeypatch.setattr("taic.llm.load_raw_config", lambda *args, **kwargs: {})
+    monkeypatch.setattr("taic.committees.load_committees", lambda *args, **kwargs: [])
+    monkeypatch.setattr("taic.orchestrator.Orchestrator", Stub)
+    monkeypatch.setattr("taic.feedback_topics.hint_open_tool_topics", lambda _print: None)
+    monkeypatch.setattr(sys, "argv", ["harness_cell", str(request)])
+    assert harness_cell.main() == 0
+    assert seen["track_id"] == "tilelang-pipeline" and seen["track_version"] == 3
+
+
 def test_collect_arm_reads_transcript_and_ledger_not_feedback_cost(tmp_path):
     """@brief 真实形状的 feedback（没有 cost_usd）不再是账单；美元来自 transcript 明细加 ledger 汇总。"""
     plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
@@ -173,7 +285,73 @@ def test_collect_arm_reads_transcript_and_ledger_not_feedback_cost(tmp_path):
     assert arm["non_session_cost_usd"] == 0.05
     assert [(row["provider"], row["cost_usd"], row["sessions"]) for row in arm["model_totals"]] == [("deepseek", 0.6, 1), ("moonshot", 0.4, 1)]
     assert arm["invalid_feedback_rate"]["samples"] == [0.5]
+    assert arm["execution_identity"] == {**_execution_identity(), "observed": _local_observed()}
     assert arm["first_eligible_cost_usd"]["cells"] == [{"seed": 7, "repetition": 0, "pair_index": 0, "order": 0, "arm": "control", "run_digest": arm["run_digests"][0]}]
+
+
+def test_collect_arm_marks_missing_feedback_unavailable_instead_of_inventing_one(tmp_path):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    _write_arm(tmp_path, plan, feedback=None)
+    arm = collect_arm(plan, tmp_path, "control")
+    assert "invalid_feedback_rate" not in arm
+    assert arm["unavailable_metrics"] == [{
+        "metric": "invalid_feedback_rate",
+        "reason": "feedback.jsonl is missing or empty",
+        "cell": arm["first_eligible_cost_usd"]["cells"][0],
+    }]
+
+
+def test_collect_arm_rejects_malformed_feedback_instead_of_dropping_the_line(tmp_path):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    _write_arm(tmp_path, plan)
+    (tmp_path / "feedback.jsonl").write_text('{"outcome": "evaluated"}\n{bad json\n')
+    with pytest.raises(ExperimentError, match="feedback.jsonl line 2"):
+        collect_arm(plan, tmp_path, "control")
+
+
+def test_missing_feedback_cannot_satisfy_an_invalid_feedback_primary_metric(tmp_path):
+    plan = authorize_plan(
+        _plan(effect_metric_id="invalid_feedback_rate"),
+        allow_model_spend=True, allow_gpu=True, approved_by="alice",
+    )
+    arms = {}
+    for name in ("control", "treatment"):
+        directory = tmp_path / name
+        directory.mkdir()
+        _write_arm(directory, plan, arm=name, feedback=None)
+        arms[name] = collect_arm(plan, directory, name)
+    with pytest.raises(ExperimentError, match="effect_metric_id"):
+        summarize_result({"schema_version": 1, "plan": plan, **arms})
+
+
+def test_collect_arm_run_digest_binds_the_complete_execution_manifest(tmp_path):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    _write_arm(tmp_path, plan)
+    before = collect_arm(plan, tmp_path, "control")
+    execution_path = tmp_path / "execution.json"
+    execution = json.loads(execution_path.read_text())
+    execution["publishable_site_ids"] = ["different-placement"]
+    execution_path.write_text(json.dumps(execution))
+    after = collect_arm(plan, tmp_path, "control")
+    assert before["execution_identity"] == after["execution_identity"]
+    assert before["run_digests"] != after["run_digests"]
+
+
+@pytest.mark.parametrize("defect", ["missing", "malformed", "empty_observed"])
+def test_collect_arm_requires_a_valid_observed_execution_manifest(tmp_path, defect):
+    plan = authorize_plan(_plan(), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    _write_arm(tmp_path, plan)
+    execution_path = tmp_path / "execution.json"
+    if defect == "missing":
+        execution_path.unlink()
+    elif defect == "malformed":
+        execution_path.write_text("{")
+    else:
+        execution = json.loads(execution_path.read_text())
+        execution["observed"] = {}
+        execution_path.write_text(json.dumps(execution))
+    with pytest.raises(ExperimentError, match="execution"):
+        collect_arm(plan, tmp_path, "control")
 
 
 def test_collect_arm_rejects_an_unbound_run(tmp_path):

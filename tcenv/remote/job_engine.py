@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -39,6 +40,12 @@ from .job_types import (
     JobSnapshot,
     NpuExecutionSpec,
     StateCorrupt,
+)
+from .physical_resources import (
+    PhysicalResourceBusy,
+    PhysicalResourceLease,
+    PhysicalServiceResource,
+    validate_engine_resource,
 )
 from .protocol import FrameDecoder
 from .supervisor import (
@@ -391,6 +398,7 @@ class JobEngine:
         device_call_timeout_s: float = 2.0,
         blob_store: Any | None = None,
         build_registry: Any | None = None,
+        physical_resource: PhysicalServiceResource | None = None,
         **store_options: Any,
     ) -> None:
         if not worker_command or not all(isinstance(part, str) and part for part in worker_command):
@@ -406,6 +414,12 @@ class JobEngine:
                 raise ValueError("the NPU contract requires a typed execution binding")
         elif npu_execution is not None:
             raise ValueError("the legacy contract cannot carry an NPU execution binding")
+        if physical_resource is not None:
+            if not contract.npu_source:
+                raise ValueError("a physical service resource requires the NPU contract")
+            validate_engine_resource(
+                physical_resource, identity=identity, execution=npu_execution, state_dir=state_dir,
+            )
         if contract.npu_source and device_controller is None:
             # Cancelling and reconciling device resources is worker-external by
             # construction: an NPU frontend without a controller could never
@@ -491,11 +505,17 @@ class JobEngine:
         self.device_call_timeout_s = float(device_call_timeout_s)
         self.blob_store: BlobStore | None = blob_store
         self.build_registry = build_registry
+        self.physical_resource = physical_resource
+        self._physical_probe_lease: PhysicalResourceLease | None = None
+        # A timed-out owner call keeps the attempt's FD here.  Only the last
+        # real owner return may release it; close/store finalization never owns it.
+        self._physical_parked_lease: PhysicalResourceLease | None = None
         # Device-operation state: an attempt may not start while a controller
         # call is still in flight (including a call the RPC already timed out
         # on), and a probe may not start while an attempt owns the group.
         self._device_condition = threading.Condition()
         self._device_inflight = 0
+        self._device_owner_inflight = 0
         self._device_attempt_active = False
         self.execution_protocol_version = execution_protocol_version
         self.supported_features = frozenset(supported_features)
@@ -526,7 +546,10 @@ class JobEngine:
         self._expected = ExpectedIdentities(ExpectedEvaluator(
             site_id=identity.site_id, device_id=identity.device_id, target_id=identity.target_id,
             worker_build=identity.worker_build, task_pack_digest=identity.task_pack_digest,
-            evaluator_epoch=identity.external_epoch(execution_protocol_version=execution_protocol_version),
+            evaluator_epoch=identity.external_epoch(
+                execution_protocol_version=execution_protocol_version,
+                npu_execution=None if npu_execution is None else npu_execution.to_dict(),
+            ),
         ), contract.api_contract_id, contract.evidence_contract_id)
         self._expected.validate()
         if len(identity.calibration_digest) != 64 or any(c not in "0123456789abcdef" for c in identity.calibration_digest):
@@ -562,7 +585,8 @@ class JobEngine:
                     configured_scopes.add(self.store.renew_grant(grant))
             for scope_id in self.store.revoke_unlisted_scopes(configured_scopes):
                 self.store.cancel_scope(scope_id)
-            self._recover()
+            with self._physical_cleanup_window():
+                self._recover()
             for request_id in self.store.accepted_jobs():
                 self.store.enqueue_accepted(request_id)
             self.store.finish_restore()
@@ -690,11 +714,68 @@ class JobEngine:
                     "the device group is executing an attempt or a device probe is "
                     "still in flight; GetCapabilities will not probe it",
                 )
+            if self.physical_resource is not None and self._device_inflight == 0:
+                lease = self.physical_resource.lease()
+                try:
+                    lease.acquire()
+                except PhysicalResourceBusy as exc:
+                    raise JobError(
+                        "failed_precondition",
+                        "the physical device group is leased by another frontend; GetCapabilities will not probe it",
+                        retryable=True,
+                    ) from exc
+                self._physical_probe_lease = lease
             self._device_inflight += 1
 
     def _end_device_operation(self) -> None:
         with self._device_condition:
             self._device_inflight = max(0, self._device_inflight - 1)
+            lease = None
+            if self._device_inflight == 0 and self._physical_probe_lease is not None:
+                lease, self._physical_probe_lease = self._physical_probe_lease, None
+            if lease is not None:
+                # A timeout does not release early: nested controller calls each own a reference,
+                # so the physical lease ends only after the last real call has returned.
+                lease.release()
+            self._device_condition.notify_all()
+
+    def _end_owner_operation(self) -> None:
+        """Finish the real call, independently of the RPC that stopped waiting.
+
+        In particular this method touches no job/store state: shutdown may already
+        have closed the store while a parked controller call was still blocked.
+        """
+
+        with self._device_condition:
+            self._device_owner_inflight = max(0, self._device_owner_inflight - 1)
+            lease = None
+            if self._device_owner_inflight == 0 and self._physical_parked_lease is not None:
+                lease, self._physical_parked_lease = self._physical_parked_lease, None
+                self._device_attempt_active = False
+            if lease is not None:
+                lease.release()
+            self._device_condition.notify_all()
+
+    def _release_or_park_physical_lease(self, lease: PhysicalResourceLease) -> None:
+        """Release a finished physical window, or transfer it to the last owner.
+
+        The condition makes the owner count check and FD transfer atomic with
+        ``_end_owner_operation``.  A quick reconcile therefore releases exactly
+        once here; a timed-out reconcile releases exactly once in its own thread.
+        """
+
+        with self._device_condition:
+            if self._device_owner_inflight:
+                if self._physical_parked_lease is not None:
+                    # The active flag and non-blocking flock make a second physical
+                    # window unreachable.  Never overwrite its FD if an invariant is
+                    # broken: doing so would strand one lock and drop mutual exclusion.
+                    raise RuntimeError("a physical owner lease is already parked")
+                self._physical_parked_lease = lease
+                self._device_attempt_active = True
+            else:
+                self._device_attempt_active = False
+                lease.release()
             self._device_condition.notify_all()
 
     def _bounded_device_call(
@@ -722,17 +803,24 @@ class JobEngine:
             except BaseException as exc:  # noqa: BLE001 - a controller failure is infrastructure
                 outcome["error"] = f"{name} raised {type(exc).__name__}: {exc}"[:500]
             finally:
-                if not owner:
+                if owner:
+                    self._end_owner_operation()
+                else:
                     self._end_device_operation()
                 done.set()
 
-        if not owner:
+        if owner:
+            with self._device_condition:
+                self._device_owner_inflight += 1
+        else:
             self._begin_device_operation(nested=nested)
         try:
             thread = threading.Thread(target=run, name=f"device-{name}", daemon=True)
             thread.start()
         except BaseException:
-            if not owner:
+            if owner:
+                self._end_owner_operation()
+            else:
                 self._end_device_operation()
             raise
         if not done.wait(self.device_call_timeout_s):
@@ -1505,7 +1593,8 @@ class JobEngine:
                 raise StateCorrupt("quarantined running job has no attempt")
             # Operator release is an explicit request to retry cleanup, not
             # permission to forget a possibly live old worker or device lease.
-            error = self._cleanup_recovered_worker(attempt)
+            with self._physical_cleanup_window():
+                error = self._cleanup_recovered_worker(attempt)
             if error:
                 self._record_close_error(f"operator release cleanup was not verified: {error}")
             snapshot = self.store.recovered_attempt(request_id, attempt, cleanup_error=error)
@@ -1524,6 +1613,36 @@ class JobEngine:
         return self.store.expire_jobs()
 
     # -- recovery -----------------------------------------------------------
+    @contextmanager
+    def _physical_cleanup_window(self):
+        """Bound the RPC without shortening physical ownership of a real call.
+
+        Legacy engines retain the historical behavior: owner cleanup never delays
+        constructor/operator return.  A physical window instead parks its lease
+        when an owner is still running, so the same bounded return cannot unlock
+        the device underneath that controller call.
+        """
+
+        if self.physical_resource is None:
+            yield
+            return
+        lease = self.physical_resource.lease()
+        try:
+            lease.acquire()
+        except PhysicalResourceBusy as exc:
+            raise JobError(
+                "failed_precondition",
+                "the physical device group is leased by another frontend; recovery was not attempted",
+                retryable=True,
+            ) from exc
+        with self._device_condition:
+            self._device_attempt_active = True
+            self._device_condition.notify_all()
+        try:
+            yield
+        finally:
+            self._release_or_park_physical_lease(lease)
+
     def _recover(self) -> None:
         # Blob leases whose request is terminal or gone are released before any
         # job is dispatched: a crash between commit and cleanup cannot strand
@@ -1609,41 +1728,68 @@ class JobEngine:
 
     def _schedule_loop(self) -> None:
         while not self._stop.is_set():
-            # The device-group lease is taken before the durable claim and held
-            # for the whole attempt, so a capability probe can never run
-            # concurrently with a candidate start or execution.
+            # The in-memory group slot and optional cross-frontend physical lease are
+            # taken before the durable claim and held for the whole attempt.  A busy
+            # physical lease leaves the job queued; it is never rerouted or duplicated.
             claimed = None
+            attempt_lease = None
             with self._device_condition:
-                while self._device_inflight and not self._stop.is_set():
-                    # A timed-out controller call still owns the device.
+                while (
+                    self._device_inflight
+                    or self._device_attempt_active
+                    or (
+                        self.physical_resource is not None
+                        and self._device_owner_inflight
+                    )
+                ) and not self._stop.is_set():
+                    # A timed-out probe/physical owner still owns the device.
+                    # Legacy owner cleanup deliberately does not stall later claims.
                     self._device_condition.wait(timeout=0.05)
                 if self._stop.is_set():
                     break
-                try:
-                    claimed = self.store.claim_next(
-                        selfcheck_age_ms=self.selfcheck_age_ms,
-                        execution_kind=self.supervisor.kind,
-                    )
-                except Exception as exc:
-                    # Durable corruption is fail-closed: stop the scheduler and
-                    # make subsequent Submit/GetJob calls unavailable as well.
-                    self.store.mark_unavailable(exc)
-                    self._stop.set()
-                    break
+                if self.physical_resource is not None:
+                    attempt_lease = self.physical_resource.lease()
+                    try:
+                        attempt_lease.acquire()
+                    except PhysicalResourceBusy:
+                        attempt_lease = None
+                if self.physical_resource is None or attempt_lease is not None:
+                    try:
+                        claimed = self.store.claim_next(
+                            selfcheck_age_ms=self.selfcheck_age_ms,
+                            execution_kind=self.supervisor.kind,
+                        )
+                    except Exception as exc:
+                        if attempt_lease is not None:
+                            attempt_lease.release()
+                        # Durable corruption is fail-closed: stop the scheduler and
+                        # make subsequent Submit/GetJob calls unavailable as well.
+                        self.store.mark_unavailable(exc)
+                        self._stop.set()
+                        break
                 if claimed is not None:
                     # Claiming and taking the device group are one atomic step:
                     # a probe can never start between them.
                     self._device_attempt_active = True
             if claimed is None:
+                if attempt_lease is not None:
+                    attempt_lease.release()
                 with self._condition:
                     self._condition.wait(timeout=0.05)
                 continue
             try:
                 self._run_claimed(claimed)
             finally:
-                with self._device_condition:
-                    self._device_attempt_active = False
-                    self._device_condition.notify_all()
+                if attempt_lease is not None:
+                    # Parking is atomic with the last-owner callback.  The scheduler
+                    # can consequently observe _stop and exit without dropping the FD.
+                    self._release_or_park_physical_lease(attempt_lease)
+                else:
+                    # No physical FD exists on the legacy path; do not resurrect the
+                    # old unbounded owner wait in either the scheduler or close().
+                    with self._device_condition:
+                        self._device_attempt_active = False
+                        self._device_condition.notify_all()
 
     def _run_claimed(self, claimed: tuple[ExternalEvaluationRequest, Attempt]) -> None:
         request, attempt = claimed

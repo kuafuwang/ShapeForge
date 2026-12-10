@@ -40,7 +40,6 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping, Sequence
 
-from ..backends.metal.launch import LaunchRejected, unique_launch_block
 from ..contract_errors import GeometryError, TaskContractError, UnsupportedContractCapability
 from ..identity import IdentityError, canonical_bytes, fingerprint, is_hex64, load_strict_json
 from ..opspec.model import OpSpec
@@ -1378,6 +1377,10 @@ def _require_launch_retained(entries: Sequence[CandidateEntry], *, single: bool,
     @param where 诊断位置。
     @raises TaskContractError 缺失。
     """
+    # MSL launch parsing is lazy: importing the common portfolio/confirmation policy for
+    # another backend must not initialize or even import the Metal backend.
+    from ..backends.metal.launch import LaunchRejected, unique_launch_block
+
     device = [entry for entry in entries if entry.role == "device_kernel"]
     carriers: list[CandidateEntry] = []
     for entry in device:

@@ -49,9 +49,12 @@ class TaskBinding:
         (the highest selectable version).  A resumed run always carries the recorded version, so
         publishing a new version never silently upgrades an old run's renderer/evaluator path.
         """
-        from tcenv.track.registry import load_track_registry
+        from tcenv.backends.registry import load_backend
+        from tcenv.target import load_target
+        from .backend_tracks import resolve_backend_track
 
-        return load_track_registry().get(self.track_id, version=self.track_version)
+        backend = load_backend(load_target(self.target_id).backend)
+        return resolve_backend_track(backend, self.track_id, version=self.track_version)
 
     @property
     def is_v2(self) -> bool:
@@ -181,12 +184,15 @@ class TaskBinding:
         params.append("    uint3 tid [[thread_position_in_threadgroup]]")
         return f"kernel void {self.contract.op_name}_kernel(\n" + ",\n".join(params) + "\n)"
 
-    def presentation_sha256(self) -> str:
+    def presentation_sha256(self, *, presentation=None) -> str:
         """@brief 题面渲染身份（与 runner 的 canonical 拼写一致）。
+
+        ``presentation`` is the already resolved backend rendering; legacy callers still use
+        ``self.presentation()`` and therefore keep the available-Track gate.
 
         @return 十六进制摘要。
         """
-        p = self.presentation()
+        p = self.presentation() if presentation is None else presentation
         return fingerprint({
             "track_id": p.track_id,
             "track_version": p.track_version,

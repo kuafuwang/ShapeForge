@@ -35,6 +35,7 @@ class V2LocalEvaluator:
         evaluate_fn: Callable[..., Any] | None = None,
         expected_identity: Callable[..., dict] | None = None,
         batch_submission: str = "single_buffer",
+        operations: Any | None = None,
     ) -> None:
         if not binding.is_v2:
             raise ValueError("V2LocalEvaluator needs a v2 task binding")
@@ -46,23 +47,36 @@ class V2LocalEvaluator:
         #: 测试可注入与 ``search_candidate.evaluate_candidate`` 同签名的替身；生产为 None。
         self._evaluate_fn = evaluate_fn
         self._expected_identity = expected_identity
+        self._v2_operations = operations
+
+    @property
+    def v2_operations(self):
+        """Resolve lazily for protocol-only construction; Orchestrator still assembles eagerly."""
+        if self._v2_operations is None:
+            from .backend_operations import operations_for_binding
+
+            self._v2_operations = operations_for_binding(self.binding)
+        return self._v2_operations
 
     def _provenance(self, request: EvaluationRequest) -> EvaluatorProvenance:
         backend, backend_version = _backend_identity(request)
         pack_digest = self.binding.task_pack_digest or ""
         # 本地身份明确固定 site=local，并把任务包、后端、目标和协议纳入 epoch；这不等于远程站点授权。
+        identity = self.v2_operations.local_identity(request.target_id)
         epoch = _epoch(
-            site_id="local", device_id=request.target_id, backend=backend,
+            site_id="local", device_id=identity.device_id, backend=backend,
             backend_version=backend_version, target_id=request.target_id,
             worker_build="", task_pack_digest=pack_digest, calibration_digest="",
             protocol_version=self.protocol_version,
+            measurement_identity=identity.epoch_document(),
         )
         return EvaluatorProvenance(
-            schema_version=1, epoch=epoch, site_id="local", device_id=request.target_id,
+            schema_version=1, epoch=epoch, site_id="local", device_id=identity.device_id,
             backend=backend, backend_version=backend_version, target_id=request.target_id,
             worker_build="", task_pack_digest=pack_digest, calibration_digest="",
             protocol_version=self.protocol_version, request_digest=request_digest(request),
-            measurement_kind="measured", publication_allowed=True,
+            measurement_kind=self.v2_operations.measurement_kind,
+            publication_allowed=self.v2_operations.publication_allowed,
         )
 
     def _rejected(self, request: EvaluationRequest, stage: str, message: str) -> EvaluationResult:
@@ -94,25 +108,19 @@ class V2LocalEvaluator:
         if request.kind not in ("formal_eval", "selfcheck"):
             raise ValueError(f"unknown evaluation kind {request.kind!r}")
         target = load_target(request.target_id)
-        from tcenv.backends.metal.screen import screen_v2_source
         from tcenv.contract_errors import GeometryError
 
-        refused = screen_v2_source(request.source)
+        refused = self.v2_operations.screen(request.source)
         if refused:
             return self._rejected(request, "screen", "v2 candidate refused before compilation: " + refused[0])
         # One CPU preflight for every consumer: delivery shape, the parent portfolio, the projection,
         # cross-file launch uniqueness, the resolved geometry, launch↔ABI workspace and the Host
         # Tiling span.  Nothing here builds, so an illegal delivery never reaches the GPU.
-        from tcenv.backends.metal.search_candidate import preflight_submission
         from tcenv.evaluation import CandidateDeliveryError
 
         try:
-            outcome = preflight_submission(
-                self.binding.locator.load(),
-                request.source,
-                target=target,
-                track_id=self.binding.track_id,
-                track_version=self.binding.track_version,
+            outcome = self.v2_operations.preflight(
+                self.binding.locator.load(), request.source, target=target,
             )
         except CandidateDeliveryError as exc:
             return self._rejected(request, getattr(exc, "stage", "delivery"), str(exc))
@@ -122,9 +130,7 @@ class V2LocalEvaluator:
             if self._evaluate_fn is not None:
                 run = self._evaluate_fn(request)
             else:
-                from tcenv.backends.metal.search_candidate import evaluate_candidate
-
-                run = evaluate_candidate(
+                run = self.v2_operations.evaluate(
                     self.binding.locator,
                     request.source,
                     target=target,
@@ -132,8 +138,6 @@ class V2LocalEvaluator:
                     seed=request.seed if request.seed is not None else 7,
                     reps=request.reps,
                     cases=request.cases,
-                    track_id=self.binding.track_id,
-                    track_version=self.binding.track_version,
                     batch_submission=self.batch_submission,
                 )
         except GeometryError as exc:
@@ -184,38 +188,9 @@ class V2LocalEvaluator:
             )
         if self._expected_identity is not None:
             return self._expected_identity(task=task, dtype=dtype, size=size, target_id=target_id, source=source)
-        if self.binding.track.is_dsl:
-            from tcenv.contract_errors import UnsupportedContractCapability
-            from tcenv.track.tilelang_confirmation import TILELANG_CONFIRMATION_TRACK_VERSION
-
-            if self.binding.track_version != TILELANG_CONFIRMATION_TRACK_VERSION:
-                raise UnsupportedContractCapability(
-                    f"track {self.binding.track_id}/{self.binding.track_version}: fresh DSL confirmation is not the "
-                    "MSL portfolio expected path; only TileLang /3 enters the MT6 route"
-                )
-        from tcenv.backends.metal.portfolio_confirmation import confirmation_expected as rebuild_expected
-        from tcenv.backends.metal.portfolio_confirmation import _resolved
-        from tcenv.backends.metal.search_candidate import domain_for, portfolio_for_submission
-        from tcenv.portfolio.candidate import project_provider
-
         target = load_target(target_id)
-        contract = self.binding.locator.load()
-        plan, authority = domain_for(contract, target)
-        _candidate, portfolio = portfolio_for_submission(
-            source, plan, authority=authority, track_id=self.binding.track_id,
-            track_version=self.binding.track_version,
-        )
-        provider = portfolio.variants[0]
-        projection = project_provider(
-            portfolio,
-            provider,
-            authority=authority,
-            track_version=self.binding.track_version,
-            track_id=self.binding.track_id,
-        )
-        resolved = _resolved(contract, projection, target)
-        return rebuild_expected(
-            contract, projection, resolved, locator=self.binding.locator, target_id=target.id,
+        return self.v2_operations.confirmation_expected(
+            self.binding.locator, source, target=target,
             batch_submission=self.batch_submission,
         )
 

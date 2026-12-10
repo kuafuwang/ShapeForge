@@ -652,15 +652,25 @@ def record_supported_attempt(directory: Path, row: Mapping[str, Any], document: 
 
 def run_host_pair(
     path_a, path_b, *, sha_a: str, sha_b: str, seed: int, task: str, dtype: str, size: str,
-    track_id: str = "msl-single", reps: int = 4,
+    track_id: str = "msl-single", reps: int = 4, operations=None,
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ) -> dict:
     """@brief 由宿主进程比较两份已经读入的候选。自测桥走这里，不让会话自己计时。
 
     @return 配对测量文档。
     """
+    if operations is not None:
+        return operations.compare_sources(
+            target=target_id, path_a=path_a, path_b=path_b,
+            sha_a=sha_a, sha_b=sha_b, seed=int(seed), reps=int(reps),
+            task=task, dtype=dtype, size=size,
+        )
+    # Compatibility for older direct callers.  The selfcheck server supplies its frozen
+    # executor operations, so the normal host path no longer takes this implicit Metal branch.
     from tcenv.backends.metal.paired_compare import compare_for_backend
 
     return compare_for_backend(
         "metal", path_a=path_a, path_b=path_b, sha_a=sha_a, sha_b=sha_b, seed=int(seed),
         reps=int(reps), task=task, dtype=dtype, size=size, track_id=track_id,
+        target_id=target_id, track_version=track_version,
     )

@@ -8,6 +8,7 @@ implementation only when called.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any, Mapping
 
 from ..base import BenchHarness, Capabilities, DeviceInfo, LaunchRejected
@@ -16,6 +17,7 @@ from ..base import BenchHarness, Capabilities, DeviceInfo, LaunchRejected
 class MetalBackend:
     id = "metal"
     version = "1"
+    default_track_id = "msl-single"
     language = "msl"
     file_ext = ".metal"
     display_name = "Metal"
@@ -35,6 +37,10 @@ class MetalBackend:
         supports_hw_features=True,
         supports_feature_signature=True,
     )
+
+    def track_registry_path(self) -> Path:
+        """Return the shipped Metal registry without reading or changing its bytes."""
+        return Path(__file__).resolve().parents[3] / "backends" / self.id / "tracks.json"
 
     def track_adapter(self, track):
         """Construct the adapter for an already-selected TrackSpec, lazily and fail-closed."""

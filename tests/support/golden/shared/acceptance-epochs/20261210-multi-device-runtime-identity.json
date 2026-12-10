@@ -1,0 +1,51 @@
+{
+  "epoch": "20261210-multi-device-runtime-identity",
+  "date": "2026-12-10",
+  "change_kind": "closure",
+  "commit": "908e83229475a0f7ae40a4fb0636a3b3aa86f19e",
+  "reason": "Implement the offline D1/D2 multi-device work: backend-owned Track resolution and backend-assembled v2 submission operations, physical-instance/device-group measurement identity, and cross-frontend physical resource ownership and recovery. Two implementation modules enter the code-import closure because the already included JobEngine imports them: tcenv/device_identity.py and tcenv/remote/physical_resources.py. Existing closure members tcenv/evaluation.py, tcenv/remote/identity.py and tcenv/remote/job_engine.py also change. The reviewed owner-reconcile behavior is fail-closed: a timed-out physical owner call retains its parked lease until the real controller call returns, while constructor, release_quarantine and close(wait) retain their RPC bound; legacy paths without a physical resource do not wait for owner calls. The final 80-file identity supersedes the intermediate 8c95a15e draft recorded before the last lease-lifecycle fix. It is a new measurement identity, not permission to replay old confirmation evidence as though it were produced by this code. The code changes are currently uncommitted on top of the named base HEAD; the commit field names that base, not a landing commit. Production NPU remains unavailable and the real-device D3-D6 stages remain blocked.",
+  "approved_by": "用户（2026-12-10 明确要求处理新的 pack identity 并继续多设备实现）",
+  "before": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 78,
+    "pack_closure_sha256": "357a6361fd58f6b06006b20cf12002f0c40519419b135d4b8667dcd68c5c2744",
+    "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f"
+  },
+  "after": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 80,
+    "pack_closure_sha256": "619b66513e252d399cd946e6d1c70740c94efb742aa76c5df27f2c6e5d0e663c",
+    "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f"
+  },
+  "closed_verifiers_read_live_anchors": false,
+  "successor": "tests/support/live_anchors.json",
+  "expected_drift": [
+    {
+      "package": "tests/support/golden/shared/跨硬件算子生成分工-G0",
+      "check": "worktree_head",
+      "detail": {
+        "before": "553be0fe48b8b04a5fee5fd74f7e9ecb52819dc7",
+        "after": "908e83229475a0f7ae40a4fb0636a3b3aa86f19e",
+        "scope": "Record the current base HEAD for the multi-device runtime identity. The implementation is still uncommitted and this is not a claim that a closed verifier was rerun or that real hardware was accepted."
+      }
+    }
+  ],
+  "closure_changes": {
+    "added": [
+      "tcenv/device_identity.py",
+      "tcenv/remote/physical_resources.py"
+    ],
+    "removed": [],
+    "existing_members_with_byte_changes": [
+      "tcenv/evaluation.py",
+      "tcenv/remote/identity.py",
+      "tcenv/remote/job_engine.py"
+    ],
+    "measurement_identity_boundary": "Explicit NPU execution bindings use tcenv.remote-device-group-epoch.1. Legacy Metal/local behavior retains its historical target-alias identity instead of silently rewriting old device ids. Device group fields are tested as actual epoch inputs, not merely descriptive provenance."
+  },
+  "verification": {
+    "method": "tests.support.live_anchors.measure_pack_closure() computes the final 80-file file list and digest from the reviewed working tree. Related physical lifecycle, backend operations, resume and registry tests run on CPU/test doubles only. No real device timing, speedup, fresh confirmation or publication is asserted.",
+    "related_regressions": "tests/shared/test_remote_physical_resources.py tests/shared/test_remote_npu_cleanup.py tests/shared/test_remote_job_recovery.py tests/shared/test_remote_job_engine.py: 153 passed; tests/shared/test_v2_backend_operations.py tests/shared/test_remote_physical_resources.py tests/shared/test_resume_target_binding.py tests/shared/test_backend_track_registry.py tests/backends/metal/test_backend_registry.py: 26 passed. The live anchor update also makes the four closure-count assertions derive their expected count from the same anchor instead of hard-coding 78; their exact file-list and digest assertions remain unchanged.",
+    "publication_allowed": false
+  }
+}

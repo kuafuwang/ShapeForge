@@ -246,15 +246,19 @@ def npu_request(
     )
 
 
-def npu_expected_identities(value: ServiceIdentity | None = None, *, contract=None) -> ExpectedIdentities:
+def npu_expected_identities(value: ServiceIdentity | None = None, *, contract=None, generation="1") -> ExpectedIdentities:
     value = value or npu_identity()
     from tcenv.remote import contracts
+    from tests.support.vendor_sim.vendor_a import build_execution
 
     contract = contract or contracts.NPU_SOURCE_DIALECT
+    execution = build_execution(generation)
     return ExpectedIdentities(ExpectedEvaluator(
         site_id=value.site_id, device_id=value.device_id, target_id=value.target_id,
         worker_build=value.worker_build, task_pack_digest=value.task_pack_digest,
-        evaluator_epoch=value.external_epoch(execution_protocol_version="3"),
+        evaluator_epoch=value.external_epoch(
+            execution_protocol_version="3", npu_execution=execution.to_dict(),
+        ),
     ), contract.api_contract_id, contract.evidence_contract_id)
 
 

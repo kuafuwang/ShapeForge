@@ -45,6 +45,15 @@ def _config(run_dir, version=3):
             "delivery": "dsl_source_pipeline",
         },
     }), encoding="utf-8")
+    # A current v2 resume fixture needs the same mandatory placement record as a real run.
+    (run_dir / "execution.json").write_text(json.dumps({
+        "schema_version": 1,
+        "evaluation": "local",
+        "transport": "",
+        "publishable_site_ids": ["local"],
+        "publishable_epochs": None,
+        "observed": {},
+    }), encoding="utf-8")
 
 
 def _search():

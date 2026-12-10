@@ -147,7 +147,9 @@ def adapter_for_track(spec: TrackSpec) -> LazyTrackAdapter:
     if profile == "tilelang-pipeline":
         from .tilelang_adapter import adapter_services
 
-        return LazyTrackAdapter(spec, adapter_services(spec))
+        services = dict(adapter_services(spec))
+        services["v2_submission"] = lambda: _v2_submission(spec)
+        return LazyTrackAdapter(spec, services)
 
     def builder():
         from .track_adapter import MetalTrackBuilder
@@ -191,8 +193,15 @@ def adapter_for_track(spec: TrackSpec) -> LazyTrackAdapter:
             "validator": validator,
             "confirmation": lambda: _confirmation_identity(spec),
             "guidance": guidance,
+            "v2_submission": lambda: _v2_submission(spec),
         },
     )
+
+
+def _v2_submission(spec: TrackSpec):
+    from .v2_operations import MetalV2SubmissionOperations
+
+    return MetalV2SubmissionOperations(spec)
 
 
 __all__ = ["adapter_for_track"]

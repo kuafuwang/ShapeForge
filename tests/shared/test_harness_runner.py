@@ -59,6 +59,7 @@ def _fake_collect(plan, run_dir, arm, *, pair_index=None, repetition=None, order
     return {
         "config_sha256": plan["config_sha256"], "protocol_version": "3", "seeds": plan["seeds"], "repetitions": plan["repetitions"],
         "change_sha256": plan[arm]["change_sha256"], "spent_usd": 1.0, "session_cost_usd": 1.0, "non_session_cost_usd": 0.0, "model_totals": [],
+        "execution_identity": {"evaluation": "local", "transport": "", "api_contract_id": "", "evidence_contract_id": "", "observed": {"epoch": "e" * 64}},
         "first_eligible_cost_usd": measured(1.0 if arm == "control" else 0.5, "usd"),
         "safety_regressions": measured(0, "count"), "correctness_regressions": measured(0, "count"), "agent_failures": measured(0, "count"),
     }
@@ -166,6 +167,29 @@ def test_mock_execution_uses_each_cell_and_keeps_paired_results(tmp_path, monkey
     assert events[-1]["spent_usd"] == 6.0
 
 
+def test_cells_with_different_execution_identities_are_rejected(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+
+    def drifting_collect(plan, run_dir, arm, *, pair_index=None, repetition=None, order=None):
+        row = _fake_collect(plan, run_dir, arm, pair_index=pair_index, repetition=repetition, order=order)
+        if arm == "control" and pair_index == 1:
+            row["execution_identity"]["observed"]["epoch"] = "f" * 64
+        return row
+
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", drifting_collect)
+    with pytest.raises(ExperimentError, match="control cells do not share one execution_identity"):
+        execute_plan(
+            plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice",
+            runner=lambda *args, **kwargs: SimpleNamespace(spent_usd=1.0),
+        )
+    assert not (out / "result.json").exists()
+
+
 def test_mock_execution_collapses_repetitions_into_three_pairs(tmp_path, monkeypatch):
     """@brief 六个合法 repetition 仍只形成三对独立对照。"""
     repo = _repo(tmp_path)
@@ -195,6 +219,14 @@ def test_budget_refusal_keeps_every_cell_unstarted(tmp_path, monkeypatch):
     result = execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=lambda *a, **k: calls.append(a))
     assert result["status"] == "inconclusive" and calls == []
     assert [row["status"] for row in result["cells"]] == ["over_cap"] * 6
+    persisted = json.loads((out / "execution.json").read_text())
+    assert [row["status"] for row in persisted["cells"]] == ["over_cap"] * 6
+
+    later = execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=lambda *a, **k: calls.append(a))
+    assert later["status"] == "inconclusive" and calls == []
+    later_rows = json.loads((out / "execution.json").read_text())["cells"]
+    assert [row["status"] for row in later_rows] == ["over_cap"] * 6
+    assert all(row["attempt"] == 2 and [prior["status"] for prior in row["previous_attempts"]] == ["over_cap"] for row in later_rows)
 
 
 def test_a_failed_cell_can_resume_without_losing_its_previous_attempt(tmp_path, monkeypatch):
@@ -216,3 +248,119 @@ def test_a_failed_cell_can_resume_without_losing_its_previous_attempt(tmp_path, 
     execution = json.loads((out / "execution.json").read_text())
     assert second["status"] == "supports_effect"
     assert all(row["status"] == "completed" and row["previous_attempts"] for row in execution["cells"])
+
+
+def test_interrupted_completed_child_recovers_without_rerunning(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", _fake_collect)
+    interrupted_cell = "seed-3-pair-0-control"
+
+    def interrupt_after_child_output(task, dtype, size, run_dir, **kwargs):
+        assert Path(run_dir).name == interrupted_cell
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "result.json").write_text(json.dumps({"spent_usd": 1.0}))
+        (run_dir / "cell_result.json").write_text(json.dumps({"spent_usd": 1.0, "stop_reason": "budget", "run_seed": kwargs["seed"]}))
+        raise KeyboardInterrupt()
+
+    with pytest.raises(KeyboardInterrupt):
+        execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=interrupt_after_child_output)
+    durable = json.loads((out / "execution.json").read_text())
+    assert len(durable["cells"]) == 1
+    assert durable["cells"][0]["cell"] == interrupted_cell and durable["cells"][0]["status"] == "running"
+
+    calls = []
+
+    def complete_remaining(task, dtype, size, run_dir, **kwargs):
+        calls.append(Path(run_dir).name)
+        return SimpleNamespace(spent_usd=1.0)
+
+    second = execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=complete_remaining)
+    assert second["status"] == "supports_effect"
+    assert interrupted_cell not in calls and len(calls) == 5
+    execution = json.loads((out / "execution.json").read_text())
+    assert len(execution["cells"]) == 6 and all(row["status"] == "completed" for row in execution["cells"])
+    recovered = next(row for row in execution["cells"] if row["cell"] == interrupted_cell)
+    assert recovered["recovered"] is True and recovered["spent_usd"] == 1.0 and recovered["attempt"] == 2
+    assert recovered["previous_attempts"] == durable["cells"]
+
+
+def test_partial_child_artifacts_fail_closed_without_rerunning(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+    cells = build_cells(plan, out_dir=out, repo=repo)
+    run_dir = Path(cells[0]["run_dir"])
+    run_dir.mkdir(parents=True)
+    (run_dir / "result.json").write_text(json.dumps({"spent_usd": 1.0}))
+    calls = []
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", lambda *args, **kwargs: calls.append("collect"))
+
+    with pytest.raises(ExperimentError, match="needs-inspection"):
+        execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=lambda *args, **kwargs: calls.append("runner"))
+    assert calls == []
+    assert (run_dir / "result.json").is_file() and not (run_dir / "cell_result.json").exists()
+
+
+@pytest.mark.parametrize(
+    "cell_result",
+    [
+        {"spent_usd": 2.0, "stop_reason": "budget", "run_seed": 3},
+        {"spent_usd": 1.0, "stop_reason": "budget", "run_seed": 5},
+        {"spent_usd": -1.0, "stop_reason": "budget", "run_seed": 3},
+    ],
+)
+def test_inconsistent_completed_child_artifacts_need_inspection(tmp_path, monkeypatch, cell_result):
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo, seeds=(3,)), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", _fake_collect)
+    cells = build_cells(plan, out_dir=out, repo=repo)
+    run_dir = Path(cells[0]["run_dir"])
+    run_dir.mkdir(parents=True)
+    (run_dir / "result.json").write_text(json.dumps({"spent_usd": 1.0}))
+    (run_dir / "cell_result.json").write_text(json.dumps(cell_result))
+    calls = []
+
+    with pytest.raises(ExperimentError, match="needs-inspection"):
+        execute_plan(plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice", runner=lambda *args, **kwargs: calls.append(args))
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({}, ("msl-single", None)),
+        ({"track_id": "tilelang-pipeline", "track_version": 2}, ("tilelang-pipeline", 2)),
+    ],
+)
+def test_live_run_one_forwards_track_selection(tmp_path, monkeypatch, extra, expected):
+    from experiments.harness_runner import _live_run_one
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+
+    class Process:
+        returncode = 0
+
+        def communicate(self):
+            (run_dir / "cell_result.json").write_text(json.dumps({"spent_usd": 1.0, "stop_reason": "budget", "run_seed": 3}))
+            return "", ""
+
+    monkeypatch.setattr("tcenv.children.popen_group", lambda *args, **kwargs: Process())
+    monkeypatch.setattr("tcenv.children.kill_group", lambda process: None)
+    monkeypatch.setattr("tcenv.children.forget", lambda process: None)
+    result = _live_run_one("conv2d", "fp16", "paper", run_dir, config_path="config.toml", worktree=tmp_path, seed=3, **extra)
+    request = json.loads((tmp_path / "requests" / "run.json").read_text())
+    assert (request["track_id"], request["track_version"]) == expected
+    assert result.spent_usd == 1.0 and result.run_seed == 3

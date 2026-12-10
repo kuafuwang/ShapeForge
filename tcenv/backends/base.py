@@ -21,6 +21,7 @@ or NPU execution semantics.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol
 
 
@@ -81,6 +82,10 @@ class Backend(Protocol):
 
     id: str
     version: str
+    #: The backend owns its versioned delivery registry and its new-run default.
+    #: Callers resolve these through the trusted backend registry, never through
+    #: a target/run-config supplied module or registry path.
+    default_track_id: str
     language: str
     file_ext: str
     display_name: str
@@ -93,6 +98,10 @@ class Backend(Protocol):
     skill_hardware: str
     runtime_headers: str
     capabilities: Capabilities
+
+    def track_registry_path(self) -> Path:
+        """Return this backend's repository-owned (or test-composed) Track registry."""
+        ...
 
     # 父进程只处理文本和契约；设备初始化留给受监督的 worker，避免加载后端时意外触碰 GPU。
     # Parent-process methods must be CPU/text only.  They may import the

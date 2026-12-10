@@ -22,7 +22,11 @@ def main() -> int:
     cfg, search = load_config(config_path, preset=None, **request.get("overrides", {}))
     raw = load_raw_config(config_path, None)
     committees = load_committees(raw, active=cfg)
-    orch = Orchestrator(request["task"], request["dtype"], request["size"], cfg, search, run_dir=Path(request["run_dir"]), committees=committees, target_id=request["target_id"], seed=request["seed"])
+    orch = Orchestrator(
+        request["task"], request["dtype"], request["size"], cfg, search,
+        run_dir=Path(request["run_dir"]), committees=committees, target_id=request["target_id"], seed=request["seed"],
+        track_id=request.get("track_id", "msl-single"), track_version=request.get("track_version"),
+    )
     from taic.feedback_topics import hint_open_tool_topics
 
     hint_open_tool_topics(print)

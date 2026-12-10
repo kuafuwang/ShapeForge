@@ -1,0 +1,44 @@
+{
+  "epoch": "20261210-prompt-skill-guidance",
+  "date": "2026-12-10",
+  "change_kind": "prompt",
+  "commit": "39413f0138345aebf1de6b66f1ea02102da62380",
+  "reason": "Improve the existing model-facing Metal/kernel-session skill guidance and terminology. The six affected documents are already part of current_prompt_sha1(), so this is a real prompt-surface transition, not a change to the hash function or a measurement-protocol transition. Isolated Git archives confirm 25d2e428 before 39413f0 and 05317db0 from that commit onward, including the current working tree. Existing grants made under the previous prompt remain stale and require fresh human authorization at the new prompt fingerprint; this record does not renew them. It also does not renew publication permission, change candidate algorithms, or assert any hardware performance result. The current multi-device task-pack identity transition is registered separately and does not belong to this prompt-only epoch.",
+  "approved_by": "用户（2026-12-10 明确要求处理 prompt 漂移并推进多设备计划）",
+  "before": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "prompt_sha1": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364"
+  },
+  "after": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f"
+  },
+  "closed_verifiers_read_live_anchors": false,
+  "successor": "tests/support/live_anchors.json",
+  "expected_drift": [
+    {
+      "package": "tests/support/golden/shared/多DSL-Track-阶段验收/MT1a",
+      "check": "prompt",
+      "detail": {
+        "before": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364",
+        "after": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f",
+        "scope": "The historical MT1a verifier compares the live prompt fingerprint with its own after.json. The retired package and its bytes remain unchanged; this row registers the new live prompt for that environment check only."
+      }
+    }
+  ],
+  "prompt_files": [
+    "backends/metal/skills/apple_gpu_optimization.md",
+    "backends/metal/skills/hardware_feedback.md",
+    "backends/metal/skills/metal_profiling.md",
+    "backends/metal/skills/msl_reference.md",
+    "backends/metal/skills/profiler_evidence.md",
+    "taic/flows/kernel_once/skills/taic-tools/SKILL.md"
+  ],
+  "verification": {
+    "method": "Run current_prompt_sha1() with only the named Git revision's taic/tcenv/backends/targets/tasks exported into a temporary directory. The same result is obtained at 39413f0, a36ad9c, ab45bee and the current working tree; its parent 3fd6ca4 retains the old fingerprint.",
+    "previous_revision": "3fd6ca4af523b59d9ddad77a74467392645fdba0",
+    "old_prompt_sha1": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364",
+    "new_prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f",
+    "publication_allowed": false
+  }
+}

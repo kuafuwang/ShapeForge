@@ -7,6 +7,7 @@
       "tcenv/children.py",
       "tcenv/contract.py",
       "tcenv/contract_errors.py",
+      "tcenv/device_identity.py",
       "tcenv/dtypes.py",
       "tcenv/evaluate.py",
       "tcenv/evaluation.py",
@@ -38,6 +39,7 @@
       "tcenv/remote/job_engine.py",
       "tcenv/remote/job_store.py",
       "tcenv/remote/job_types.py",
+      "tcenv/remote/physical_resources.py",
       "tcenv/remote/protocol.py",
       "tcenv/remote/supervisor.py",
       "tcenv/remote/task_pack.py",
@@ -80,8 +82,8 @@
       "tcenv/track/schema/tracks.v2.schema.json",
       "tcenv/verify.py"
     ],
-    "sha256": "357a6361fd58f6b06006b20cf12002f0c40519419b135d4b8667dcd68c5c2744"
+    "sha256": "619b66513e252d399cd946e6d1c70740c94efb742aa76c5df27f2c6e5d0e663c"
   },
-  "prompt_sha1": "25d2e428b91c105179599871da05fd811647a9d2764fa944381504f859859364",
+  "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f",
   "schema_version": 1
 }

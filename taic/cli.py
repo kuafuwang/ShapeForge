@@ -36,7 +36,7 @@ def _track_version_of(block: object, run_dir: Path) -> int:
 
 
 def _recorded_track_selection(
-    run_dir: Path, *, requested: str | None = None
+    run_dir: Path, *, requested: str | None = None, target_id: str | None = None
 ) -> tuple[str | None, int | None]:
     """@brief 续跑记录里的 ``(track_id, track_version)``（一次解析，两个 getter 共用）。
 
@@ -49,8 +49,10 @@ def _recorded_track_selection(
     @return ``(track_id, track_version)``。
     @raises ResumeRefused 记录非法或与 registry/--track 不符。
     """
-    from tcenv.contract_errors import UnsupportedContractCapability
-    from tcenv.track.registry import load_track_registry
+    from tcenv.backends.registry import load_backend
+    from tcenv.contract_errors import TaskContractError
+    from tcenv.target import load_target
+    from .backend_tracks import load_backend_track_registry
 
     path = run_dir / "run_config.json"
     try:
@@ -66,6 +68,9 @@ def _recorded_track_selection(
                 f"this v1 run can only resume as msl-single; --track {requested} does not apply", 5
             )
         return None, None
+    selected_target = _recorded_target(run_dir, None) if target_id is None else target_id
+    backend = load_backend(load_target(selected_target).backend)
+    registry = load_backend_track_registry(backend)
     block = document.get("track", "__missing__")
     if block == "__missing__":
         # schema < 3: the run predates the track block and produced single files, before versioning.
@@ -83,8 +88,8 @@ def _recorded_track_selection(
             raise ResumeRefused(f"cannot resume {run_dir}: the recorded track id is not a string", 5)
         version = _track_version_of(block, run_dir)
         try:
-            track = load_track_registry().get(recorded, version=version)
-        except (UnsupportedContractCapability, TypeError, ValueError) as exc:
+            track = registry.get(recorded, version=version)
+        except (TaskContractError, TypeError, ValueError) as exc:
             raise ResumeRefused(f"cannot resume {run_dir}: {exc}", 5) from exc
         if block["delivery"] != track.delivery:
             raise ResumeRefused(
@@ -99,7 +104,9 @@ def _recorded_track_selection(
     return recorded, version
 
 
-def _recorded_track(run_dir: Path, *, requested: str | None = None) -> str | None:
+def _recorded_track(
+    run_dir: Path, *, requested: str | None = None, target_id: str | None = None
+) -> str | None:
     """@brief 续跑时要用的 track id：记录值 × ``--track`` × registry 的交叉校验。
 
     Compatibility rules, in the order they are decided:
@@ -117,18 +124,18 @@ def _recorded_track(run_dir: Path, *, requested: str | None = None) -> str | Non
     @return the track id to hand to ``Orchestrator``, or ``None`` for a v1 run.
     @raises ResumeRefused the record is malformed, unknown, contradictory, or contradicted by the CLI.
     """
-    track_id, _version = _recorded_track_selection(run_dir, requested=requested)
+    track_id, _version = _recorded_track_selection(run_dir, requested=requested, target_id=target_id)
     return track_id
 
 
-def _recorded_track_version(run_dir: Path) -> int | None:
+def _recorded_track_version(run_dir: Path, *, target_id: str | None = None) -> int | None:
     """@brief 续跑记录里的冻结 Track 版本（v1 运行没有版本）。
 
     @param run_dir 运行目录。
     @return 版本整数或 None。
     @raises ResumeRefused 记录非法。
     """
-    _track_id, version = _recorded_track_selection(run_dir)
+    _track_id, version = _recorded_track_selection(run_dir, target_id=target_id)
     return version
 
 
@@ -159,18 +166,24 @@ def _recorded_target(run_dir: Path, requested: str | None) -> str:
     return recorded
 
 
-def _run_track_choices() -> list[str]:
-    """Advertise exactly the currently available registered Tracks, in registry order."""
-    from tcenv.track.registry import load_track_registry
+def _run_track_choices(target_id: str | None = None) -> list[str]:
+    """Advertise exactly the selected backend's available Tracks, in registry order."""
+    from tcenv.backends.registry import load_backend
+    from tcenv.target import load_target
+    from .backend_tracks import load_backend_track_registry
 
-    return [track.track_id for track in load_track_registry().available()]
+    backend = load_backend(load_target(target_id).backend)
+    return [track.track_id for track in load_backend_track_registry(backend).available()]
 
 
-def _resume_track_choices() -> list[str]:
-    """Resume parses every registered ID; recorded-version/availability checks stay downstream."""
-    from tcenv.track.registry import load_track_registry
+def _resume_track_choices(target_id: str | None = None) -> list[str]:
+    """Resume parses every ID owned by the selected backend; version checks stay downstream."""
+    from tcenv.backends.registry import load_backend
+    from tcenv.target import load_target
+    from .backend_tracks import load_backend_track_registry
 
-    return list(load_track_registry().track_ids)
+    backend = load_backend(load_target(target_id).backend)
+    return list(load_backend_track_registry(backend).track_ids)
 
 
 def _requested_track(a: argparse.Namespace, raw: dict | None = None) -> str | None:
@@ -259,7 +272,7 @@ def _validate_run_instance(a: argparse.Namespace):
     from .task_binding import TaskBindingError, bind_task
 
     try:
-        return bind_task(a.task, a.dtype, a.size)
+        return bind_task(a.task, a.dtype, a.size, target_id=getattr(a, "target", "apple-m4-max"))
     except (TaskBindingError, KeyError, ValueError) as exc:
         raise ValueError(
             f"task instance {a.task!r} dtype={a.dtype!r} size={a.size!r} is not declared by its OpSpec/task contract: {exc}"
@@ -612,6 +625,17 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
     from .orchestrator import Orchestrator
 
     run_dir = Path(a.run_dir).resolve()
+    # Resolve and validate the recorded target before task, prompt, Track or evaluator assembly.
+    # In particular, a non-default run must never first be reconstructed as apple-m4-max.
+    resume_target = _recorded_target(run_dir, getattr(a, "target", None))
+    from tcenv.target import TargetError, require_active
+    try:
+        require_active(resume_target)
+        recorded_track, recorded_track_version = _recorded_track_selection(
+            run_dir, requested=getattr(a, "track", None), target_id=resume_target,
+        )
+    except (TargetError, ValueError) as exc:
+        raise ResumeRefused(f"cannot resume {run_dir}: {exc}", 5) from exc
     info = rs.inspect_run(
         run_dir,
         allow_count_stops=bool(getattr(a, "lift_count_limits", False)),
@@ -629,7 +653,7 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
         new_budget = rs.effective_budget(info, add_usd=a.add_budget, budget_usd=a.budget, control_doc=control.read_json(control.control_path(run_dir)))
         search.budget_usd = new_budget
         # 续跑只装当前的 v2 标准入口；v1 的 specimen 分支随生产 v1 装配一起退役。
-        binding = bind_task(info["task"], info["dtype"], doc.get("size", "paper"))
+        binding = bind_task(info["task"], info["dtype"], doc.get("size", "paper"), target_id=resume_target)
         snap = rs.load_snapshot(run_dir, search, binding.kernel_name, settings=settings)
         # inspect 用的是 result/state 里的花费，转录可以更高。新上限必须盖过重建后的花费。
         if new_budget <= snap.spent_usd + 1e-9:
@@ -652,9 +676,6 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
         workspace = RemoteWorkspaceConfig.from_file(a.remote_workspace_config) if getattr(a, "remote_workspace_config", None) else None
     except WorkspaceError as exc:
         raise ResumeRefused(f"cannot load remote workspace config: {exc.message}", 5) from exc
-    resume_target = _recorded_target(run_dir, getattr(a, "target", None))
-    recorded_track = _recorded_track(run_dir, requested=getattr(a, "track", None))
-    recorded_track_version = _recorded_track_version(run_dir)
     if remote is not None:
         if remote.target_id != resume_target:
             raise ResumeRefused(f"remote evaluator target {remote.target_id!r} differs from the run target {resume_target!r}", 5)
@@ -665,14 +686,15 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
         if remote.selfcheck_token_file is None:
             raise ResumeRefused("remote evaluator config requires selfcheck_token_file for selfcheck", 5)
     execution_path = run_dir / "execution.json"
+    from .execution_manifest import ExecutionManifestError, read_execution_manifest
     try:
-        execution = json.loads(execution_path.read_text(encoding="utf-8")) if execution_path.is_file() else None
-    except (OSError, ValueError) as exc:
-        raise ResumeRefused(f"cannot resume: execution.json is unreadable ({exc})", 5) from exc
+        # CLI resume only assembles current v2 tasks.  A missing manifest is therefore
+        # rejected before model/GPU work, never deferred to the first observation.
+        execution = read_execution_manifest(execution_path, required=recorded_track is not None)
+    except ExecutionManifestError as exc:
+        raise ResumeRefused(f"cannot resume: {exc}", 5) from exc
     # 续跑不得借新配置切换执行位置或放宽发布白名单；身份不一致必须在首个请求前拒绝。
     if execution is not None:
-        if not isinstance(execution, dict) or execution.get("evaluation") not in {"local", "remote"}:
-            raise ResumeRefused("cannot resume: execution.json has no valid evaluation mode", 5)
         recorded_workspace = execution.get("workspace")
         if recorded_workspace is not None:
             if workspace is None:
@@ -747,7 +769,7 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
     try:
         orch = Orchestrator(
             snap.task, snap.dtype, snap.size, cfg, search, run_dir=run_dir, client=client, evaluate_fn=evaluate_fn, log=log,
-            resuming=True, committees=committees, target_id=_recorded_target(run_dir, getattr(a, "target", None)),
+            resuming=True, committees=committees, target_id=resume_target,
             evaluator=evaluator, evaluator_factory=None if remote is None else remote.make_evaluator,
             publishable_site_ids=None if remote is None else remote.publishable_site_ids,
             publishable_epochs=None if remote is None else remote.publishable_epochs,
@@ -755,6 +777,7 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
             binding=binding,
             track_id=recorded_track,
             track_version=recorded_track_version,
+            allow_simulated=bool((execution or {}).get("simulated", False)),
         )
     except RunStartError as exc:
         # A damaged ``receipts.json`` or a missing signature key is refused here, not re-raised as a
@@ -767,7 +790,7 @@ def prepare_resume(a: argparse.Namespace, *, client=None, evaluate_fn=None, eval
     if bridge_factory is not None:
         orch.selfcheck_bridge_factory = bridge_factory
     if orch._v2:
-        variants = {prompts.system_prompt_v2(orch.binding, use_tools=cfg.use_tools, target_id=orch.target_id)}
+        variants = {orch.v2_operations.system_prompt(orch.binding, use_tools=cfg.use_tools, target_id=orch.target_id)}
     else:
         variants = {prompts.system_prompt(orch.task, use_tools=cfg.use_tools, profiler_evidence=pe, hw_feedback=hw) for pe in (False, True) for hw in (False, True)}
     # 系统提示若已和现在的 prompts.py 不同，仍用转录里的原文。换提示会让同一次实验的前后轮次对着不同契约说话。
@@ -2070,9 +2093,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--budget", type=float, default=None, help="USD budget for this kernel (default: the preset's budget_usd, the paper's $15)")
     p.add_argument("--target", default="apple-m4-max", help="device profile id under targets/")
     p.add_argument(
-        "--track", default=None, choices=_run_track_choices(),
-        help="delivery id among tracks currently registered as available; "
-             "default from taic.toml [search].track, else msl-single",
+        "--track", default=None, metavar="{" + ",".join(_run_track_choices()) + "}",
+        help="delivery id among tracks currently registered as available for --target; "
+             "validated after target/backend selection; default from taic.toml [search].track, else the backend default",
     )
     p.add_argument("--remote-evaluator-config", default=None, help="explicit JSON remote evaluator/selfcheck composition; default is local")
     p.add_argument("--remote-workspace-config", default=None, help="explicit JSON SSH workspace placement for the kernel session; default is the local workspace")
@@ -2155,8 +2178,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--accept-cost-gap", action="store_true", help="continue a run stopped by cost_incomplete after its hmz epics were reconciled into an unaccounted entry (human decision)")
     r.add_argument("--remote-evaluator-config", default=None, help="explicit JSON remote evaluator/selfcheck composition; must be supplied again for a remote resume")
     r.add_argument(
-        "--track", default=None, choices=_resume_track_choices(),
-        help="optional cross-check: resume keeps the delivery mechanism the run recorded, and a different value is refused",
+        "--track", default=None, metavar="{" + ",".join(_resume_track_choices()) + "}",
+        help="optional cross-check: resume keeps the delivery mechanism the run recorded; "
+             "the recorded target's backend registry validates the id/version, and a different value is refused",
     )
     r.add_argument("--remote-workspace-config", default=None, help="explicit JSON SSH workspace placement; must be supplied again for a remote-workspace resume")
     r.set_defaults(fn=cmd_resume)

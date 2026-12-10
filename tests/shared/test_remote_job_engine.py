@@ -106,6 +106,42 @@ def test_external_identity_is_separate_from_legacy_epoch_and_digest():
     assert external["evidence_contract_id"] == "tcenv.remote.v1.evidence.1"
 
 
+def test_every_device_group_field_changes_the_actual_npu_measurement_epoch():
+    from tests.support.job_engine import npu_identity
+    from tests.support.vendor_sim.vendor_a import VENDOR_A_GROUP, build_execution
+    from tcenv.remote import contracts
+
+    value = npu_identity()
+    execution = build_execution()
+    baseline = value.external_epoch(
+        execution_protocol_version="3", npu_execution=execution.to_dict(),
+    )
+    legacy = value.external_epoch(execution_protocol_version="3")
+    assert baseline != legacy
+    changes = (
+        ("device_group_id", "vendor-a-group-other"),
+        ("vendor_id", "vendor-other"),
+        ("profile_digest", "0" * 64),
+        ("topology_digest", "1" * 64),
+        ("resource_generation", "2"),
+    )
+    for field, replacement in changes:
+        group = replace(VENDOR_A_GROUP, **{field: replacement})
+        changed = replace(execution, device_group=group)
+        changed_epoch = value.external_epoch(
+            execution_protocol_version="3", npu_execution=changed.to_dict(),
+        )
+        assert changed_epoch != baseline, field
+        provenance = value.external_provenance(
+            execution_protocol_version="3",
+            api_contract_id=contracts.NPU_SOURCE_API_CONTRACT_ID,
+            evidence_contract_id=contracts.NPU_SOURCE_EVIDENCE_CONTRACT_ID,
+            npu_execution=changed.to_dict(),
+        )
+        assert provenance["device_group"] == group.to_dict()
+        assert provenance["evaluator_epoch"] == changed_epoch
+
+
 def test_service_identity_requires_a_registered_task_fingerprint():
     """@brief 生产身份不能为空 task fingerprint 集合，否则会接受任意任务。"""
     with pytest.raises(ValueError, match="task fingerprint"):

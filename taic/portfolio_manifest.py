@@ -180,6 +180,7 @@ class DispatchManifest:
         *,
         locator,
         track_version: int | None = None,
+        track_id: str | None = None,
     ) -> "DispatchManifest":
         """Build from sidecars plus expectations rebuilt here for this exact freeze/plan/pack.
 
@@ -198,15 +199,20 @@ class DispatchManifest:
         required = {document["instance_key"] for document in documents}
         if set(expectations) != required:
             raise TaskContractError("activation expectations must cover exactly the confirmation subjects")
-        from tcenv.backends.metal.portfolio_confirmation import activation_expectation
+        from .backend_operations import resolve_v2_operations
+
+        target = freeze.authority.target
+        selected_track_id = track_id or ("msl-single" if target.backend == "metal" else None)
+        if selected_track_id is None:
+            raise TaskContractError("activation requires the run's frozen Track id for a non-Metal backend")
+        operations = resolve_v2_operations(target, selected_track_id, track_version)
 
         verified_documents = []
         for document in documents:
             instance_key = document["instance_key"]
             supplied_record, supplied_expected = expectations[instance_key]
-            expected_record, expected = activation_expectation(
+            expected_record, expected = operations.activation_expectation(
                 locator=locator, freeze=freeze, validation=validation, document=document,
-                track_version=track_version,
             )
             if not strict_json_equal(supplied_record.document(), expected_record.document()) or not strict_json_equal(
                 supplied_expected, expected
