@@ -4428,12 +4428,25 @@ class Orchestrator:
         # search_speedup 只保留为搜索背景；只有 fresh 确认成功才写确认加速比与确认胜者，不能用搜索最佳补发布空缺。
         if status == "confirmed":
             speedup = confirmation_report.get("speedup")
-            res.confirmed_status = "ok"
-            res.confirmed_speedup = float(speedup) if isinstance(speedup, (int, float)) else None
-            res.confirmed_values = [res.confirmed_speedup] if res.confirmed_speedup is not None else []
-            res.candidate_us = confirmation_report.get("candidate_us")
-            res.baseline_us = confirmation_report.get("baseline_us") or {}
-            self._confirm_winner = self.best
+            if (
+                isinstance(speedup, (int, float))
+                and not isinstance(speedup, bool)
+                and math.isfinite(speedup)
+                and speedup > 0
+            ):
+                res.confirmed_status = "ok"
+                res.confirmed_speedup = float(speedup)
+                res.confirmed_values = [res.confirmed_speedup]
+                res.candidate_us = confirmation_report.get("candidate_us")
+                res.baseline_us = confirmation_report.get("baseline_us") or {}
+                self._confirm_winner = self.best
+            else:
+                # sidecar 说 confirmed 却拿不出有限正数的确认加速比：没有可发布的计时结论。
+                # 若照样写 confirmed_status="ok"，confirmed_speedup 为 None 会让收尾日志的
+                # 格式化崩溃，且 confirmed_values 为空时发布门本来就拒。
+                entry["status"] = "timing_uncertain"
+                res.confirmed_status = "timing_uncertain"
+                self.log("-- v2 confirmation did not publish: confirmed without a finite positive speedup")
         else:
             res.confirmed_status = entry["status"]
             self.log(f"-- v2 confirmation did not publish: {entry['status']}")

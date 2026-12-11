@@ -155,6 +155,70 @@ def test_interface_only_simulated_track_is_not_production_available(tmp_path, mo
         _new_orch(tmp_path, profile.id, allow_simulated=False)
 
 
+@pytest.mark.parametrize("bad_speedup", [None, float("nan"), 0.0, -1.5, "fast"])
+def test_confirmed_sidecar_without_a_finite_positive_speedup_is_not_a_confirmation(
+    tmp_path, monkeypatch, no_metal_imports, bad_speedup,
+):
+    """@brief sidecar 报 confirmed 却拿不出有限正数加速比：不算确认，收尾日志也不会格式化崩溃。"""
+    profile, _backend = install_simulated_v2_target(monkeypatch, tmp_path)
+    orch, evaluator, model_calls = _new_orch(tmp_path, profile.id)
+    request = orch._evaluation_request(SIM_SOURCE, mode="full", seed=7, reps=3, label="sim")
+    report = EvalReport.from_json(evaluator.formal(request).report)
+    orch.best = Candidate(idx=0, label="sim", source=SIM_SOURCE, report=report)
+
+    def confirmed_without_speedup(*_args, **_kwargs):
+        return {
+            "schema_id": "tcenv.portfolio.subject-confirmation.1",
+            "instance_key": "fp16/small/benchmark",
+            "status": "confirmed",
+            "reason": None,
+            "identity": {"kind": "match"},
+            "coverage_kind": "tune_confirmation",
+            "confirmation_seed": 11,
+            "confirmation_report": {"speedup": bad_speedup, "candidate_us": None, "baseline_us": {}},
+        }
+
+    monkeypatch.setattr(orch.v2_operations, "confirm", confirmed_without_speedup)
+    result = RunResult(str(orch.run_dir), V2_TASK, "fp16", "small", "fake")
+    asyncio.run(orch._confirm_v2(result))
+    assert result.confirmed_status == "timing_uncertain"
+    assert result.confirmed_speedup is None and result.confirmed_values == []
+    assert result.confirmations[0]["status"] == "timing_uncertain"
+    assert orch._confirm_winner is None
+    assert model_calls == []
+
+
+def test_confirmed_sidecar_with_a_finite_positive_speedup_still_confirms(
+    tmp_path, monkeypatch, no_metal_imports,
+):
+    """@brief 确认守护只拦缺失/非法加速比；合法的 confirmed 仍照常记 confirmed_status=ok。"""
+    profile, _backend = install_simulated_v2_target(monkeypatch, tmp_path)
+    orch, evaluator, _model_calls = _new_orch(tmp_path, profile.id)
+    request = orch._evaluation_request(SIM_SOURCE, mode="full", seed=7, reps=3, label="sim")
+    report = EvalReport.from_json(evaluator.formal(request).report)
+    orch.best = Candidate(idx=0, label="sim", source=SIM_SOURCE, report=report)
+
+    def confirmed_with_speedup(*_args, **_kwargs):
+        return {
+            "schema_id": "tcenv.portfolio.subject-confirmation.1",
+            "instance_key": "fp16/small/benchmark",
+            "status": "confirmed",
+            "reason": None,
+            "identity": {"kind": "match"},
+            "coverage_kind": "tune_confirmation",
+            "confirmation_seed": 11,
+            "confirmation_report": {"speedup": 1.25, "candidate_us": 80.0, "baseline_us": {"mlx": 100.0}},
+        }
+
+    monkeypatch.setattr(orch.v2_operations, "confirm", confirmed_with_speedup)
+    result = RunResult(str(orch.run_dir), V2_TASK, "fp16", "small", "fake")
+    asyncio.run(orch._confirm_v2(result))
+    assert result.confirmed_status == "ok"
+    assert result.confirmed_speedup == 1.25 and result.confirmed_values == [1.25]
+    assert result.candidate_us == 80.0 and result.baseline_us == {"mlx": 100.0}
+    assert orch._confirm_winner is orch.best
+
+
 def test_simulated_resume_finishes_without_a_billed_generation_session(
     tmp_path, monkeypatch, no_metal_imports,
 ):
