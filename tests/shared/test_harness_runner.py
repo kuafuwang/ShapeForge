@@ -250,6 +250,64 @@ def test_a_failed_cell_can_resume_without_losing_its_previous_attempt(tmp_path, 
     assert all(row["status"] == "completed" and row["previous_attempts"] for row in execution["cells"])
 
 
+def test_runner_success_but_uncollectable_arm_is_failed_not_completed(tmp_path, monkeypatch):
+    """@brief cell 进程退出 0 只代表 RunResult 落盘；收不出本臂证据的 cell 必须标 failed。"""
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo, seeds=(3,)), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+
+    def no_first_eligible(*_args, **_kwargs):
+        raise ExperimentError("no first eligible candidate")
+
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", no_first_eligible)
+    result = execute_plan(
+        plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice",
+        runner=lambda *a, **k: SimpleNamespace(spent_usd=1.0),
+    )
+    assert result["status"] == "inconclusive"
+    assert [row["status"] for row in result["cells"]] == ["failed", "failed"]
+    assert all("uncollectable arm" in row["error"] for row in result["cells"])
+    persisted = json.loads((out / "execution.json").read_text())
+    assert [row["status"] for row in persisted["cells"]] == ["failed", "failed"]
+    assert not (out / "result.json").exists()
+
+
+def test_previously_completed_but_uncollectable_rows_are_not_trusted_on_resume(tmp_path, monkeypatch):
+    """@brief 旧 runner 误标 completed 的行在 resume 时必须降级为 failed，并 fail-closed 要人工检查。"""
+    repo = _repo(tmp_path)
+    plan = authorize_plan(_plan(repo, seeds=(3,)), allow_model_spend=True, allow_gpu=True, approved_by="alice")
+    out = repo / "runs" / "exp"
+    out.mkdir(parents=True)
+    (out / "treatment.patch").write_text(PATCH)
+    monkeypatch.setattr("experiments.harness_runner.verify_cell_import", lambda path: None)
+    cells = build_cells(plan, out_dir=out, repo=repo)
+    rows = []
+    for cell in cells:
+        run_dir = Path(cell["run_dir"])
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "result.json").write_text(json.dumps({"spent_usd": 1.0, "stop_reason": "no_valid_initial_kernel"}))
+        rows.append({**cell, "attempt": 1, "status": "completed", "spent_usd": 1.0})
+    from tcenv.schema import write_json_atomic
+    write_json_atomic(out / "execution.json", {"schema_version": 1, "experiment_id": plan["experiment_id"], "cells": rows})
+
+    def no_first_eligible(*_args, **_kwargs):
+        raise ExperimentError("no first eligible candidate")
+
+    monkeypatch.setattr("experiments.harness_runner.collect_arm", no_first_eligible)
+    # 假 run 目录里的 result.json 会被算进实验承诺额；这里不关心理赔上限，只测恢复路径。
+    monkeypatch.setattr("experiments.common.experiment_commitment", lambda _path: 0.0)
+    calls = []
+    with pytest.raises(ExperimentError, match="needs-inspection"):
+        execute_plan(
+            plan, out_dir=out, repo=repo, allow_spend=True, allow_gpu=True, approved_by="alice",
+            runner=lambda *a, **k: calls.append(a),
+        )
+    assert calls == []
+
+
 def test_interrupted_completed_child_recovers_without_rerunning(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     plan = authorize_plan(_plan(repo), allow_model_spend=True, allow_gpu=True, approved_by="alice")

@@ -195,8 +195,27 @@ def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = F
         old = json.loads(previous.read_text(encoding="utf-8"))
         if old.get("experiment_id") == plan["experiment_id"]:
             previous_rows = [row for row in old.get("cells", []) if isinstance(row, dict)]
-    records = [row for row in previous_rows if row.get("status") == "completed"]
-    done = {row["cell"] for row in records}
+    records = []
+    for row in previous_rows:
+        if row.get("status") != "completed":
+            continue
+        try:
+            # 旧 runner 会把跑完但汇总不出本臂证据的 cell（例如 no_valid_initial_kernel）
+            # 标成 completed；resume 若照单全收，聚合阶段才发现，而这行又会被跳过永远不重跑。
+            # 加载时重新收集一次，收不出来就降级为 failed，交由下方的 fail-closed 恢复路径处理。
+            collect_arm(
+                plan,
+                Path(row["run_dir"]),
+                row["arm"],
+                pair_index=row.get("pair_index"),
+                repetition=row.get("repetition"),
+                order=row.get("order"),
+            )
+        except Exception as exc:  # noqa: BLE001 - 任何校验失败都不能继续当 completed
+            records.append({**row, "status": "failed", "error": f"previously completed cell is not collectable: {type(exc).__name__}: {exc}"[:2000]})
+        else:
+            records.append(row)
+    done = {row["cell"] for row in records if row.get("status") == "completed"}
 
     def persist_execution() -> None:
         write_json_atomic(previous, {"schema_version": 1, "experiment_id": plan["experiment_id"], "cells": records})
@@ -233,7 +252,22 @@ def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = F
         except Exception as exc:  # noqa: BLE001 - keep the failed cell for inspection and resume
             records[record_index] = {**base, "status": "failed", "error": f"{type(exc).__name__}: {exc}"[:2000]}
         else:
-            records[record_index] = {**base, "status": "completed", "spent_usd": result.spent_usd}
+            try:
+                # completed 必须意味着“本臂证据可汇总”。cell 进程退出码为 0 只代表
+                # RunResult 落盘；像 no_valid_initial_kernel 这样的 run 收不出证据，
+                # 这里直接标 failed，而不是留到聚合阶段才炸、还因 completed 被跳过。
+                collect_arm(
+                    plan,
+                    run_dir,
+                    cell["arm"],
+                    pair_index=cell.get("pair_index"),
+                    repetition=cell.get("repetition"),
+                    order=cell.get("order"),
+                )
+            except Exception as exc:  # noqa: BLE001 - keep the failed cell for inspection and resume
+                records[record_index] = {**base, "status": "failed", "error": f"uncollectable arm: {type(exc).__name__}: {exc}"[:2000]}
+            else:
+                records[record_index] = {**base, "status": "completed", "spent_usd": result.spent_usd}
         # BaseException bypasses the failed-cell path, leaving the durable running row.
         persist_execution()
     grouped = {}
