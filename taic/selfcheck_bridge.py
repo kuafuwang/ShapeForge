@@ -849,7 +849,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "paired":
             paired = client.compare(args.kernel, args.kernel_b, workspace=args.workspace)
             print(json.dumps(paired, ensure_ascii=False, sort_keys=True))
-            return 0 if paired.get("applied") else 1
+            # 模拟配对（applied=False）本来就该退出 1；applied 与 simulated 同真时同样拒绝。
+            return 0 if paired.get("applied") and paired.get("simulated") is not True else 1
         result = client.check_path(args.kernel, args.mode, validate=args.validate, workspace=args.workspace)
         report = result.report if isinstance(result.report, EvalReport) else result.report
         if not isinstance(report, EvalReport):
@@ -865,7 +866,26 @@ def main(argv: list[str] | None = None) -> int:
             line = client.last_presentation.get(key)
             if line:
                 print(line)
+    if _simulated_result(result, report):
+        # 模拟结果没有任何设备正确性或计时证据；自测桥不许给它一个“通过”的退出码，
+        # 否则外层脚本会把 simulated 当成可用的实测结果。退出 1 并明说原因。
+        print("simulated result: no device correctness or timing evidence; exit 1")
+        return 1
     return 0 if report.status == "ok" else 1
+
+
+def _simulated_result(result, report: EvalReport) -> bool:
+    """@brief 该报告是否来自模拟测量（provenance 为主，报告自带模拟标记为交叉校验）。"""
+    provenance = getattr(result, "provenance", None)
+    if getattr(provenance, "measurement_kind", "") == "simulated":
+        return True
+    document = report.to_json()
+    for section in ("correctness", "benchmark"):
+        block = document.get(section)
+        if isinstance(block, dict) and block.get("simulated") is True:
+            return True
+    build = document.get("build")
+    return isinstance(build, dict) and build.get("build_kind") == "simulator"
 
 
 __all__ = [
