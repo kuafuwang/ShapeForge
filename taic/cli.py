@@ -142,12 +142,12 @@ def _recorded_track_version(run_dir: Path, *, target_id: str | None = None) -> i
 def _recorded_target(run_dir: Path, requested: str | None) -> str:
     """@brief 读出这次运行记录下的目标档，并在任何模型调用之前拒绝不一致的 ``--target``。
 
-    先看 ``run_config.json`` 里的 ``target.id``；文件不存在、读不动或结构不合法时退回 ``apple-m4-max``。
+    先看 ``run_config.json`` 里的 ``target.id``；schema 2 以前的记录没有 target 块，文件不存在或读不动时也退回 ``apple-m4-max``。
 
     @param run_dir 运行目录。
     @param requested 命令行给的 ``--target``；为 ``None`` 或与记录一致时不报错。
     @return 记录下来的目标 id，交给续跑时的 Orchestrator。
-    @raises ResumeRefused 当 ``requested`` 与记录不一致时，退出码 5。
+    @raises ResumeRefused 当 ``requested`` 与记录不一致、或一份 schema 2 及以后的记录缺 ``target.id`` 时，退出码 5。
     """
     import json
 
@@ -156,11 +156,20 @@ def _recorded_target(run_dir: Path, requested: str | None) -> str:
     if path.is_file():
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
-            target = doc.get("target") if isinstance(doc, dict) else None
+        except (OSError, json.JSONDecodeError):
+            doc = None
+        if isinstance(doc, dict):
+            target = doc.get("target")
             if isinstance(target, dict) and target.get("id"):
                 recorded = str(target["id"])
-        except (OSError, json.JSONDecodeError):
-            recorded = "apple-m4-max"
+            elif isinstance(doc.get("schema_version"), int) and not isinstance(doc.get("schema_version"), bool) and doc["schema_version"] >= 2:
+                # schema 2 起的写入器一定带 target 块（与 schema 2 同一次提交引入），
+                # 所以 target.id 缺失或为空的现行记录是损坏/被裁掉的，不是历史记录；
+                # 退回 apple-m4-max 会把这次运行静默重绑到另一台设备。schema 1 及更早
+                # （或读不动）的记录本来就没有 target 块，才允许沿用缺省目标。
+                raise ResumeRefused(
+                    "this v2 run has no recorded target.id; refusing to resume it as apple-m4-max", 5
+                )
     if requested and requested != recorded:
         raise ResumeRefused(f"this run is target {recorded}; --target {requested} does not match", 5)
     return recorded

@@ -132,3 +132,68 @@ def test_resume_rejects_an_unknown_recorded_target_before_task_binding(tmp_path,
     assert bind_calls == []
     assert (run_dir / "run_config.json").read_bytes() == before
     assert list(run_dir.iterdir()) == [run_dir / "run_config.json"]
+
+
+@pytest.mark.parametrize(
+    ("schema_version", "target_block"),
+    [
+        pytest.param(3, "__absent__", id="schema3-missing-target-block"),
+        pytest.param(3, {}, id="schema3-empty-target-block"),
+        pytest.param(3, {"id": ""}, id="schema3-empty-target-id"),
+        pytest.param(3, None, id="schema3-null-target-block"),
+        pytest.param(2, "__absent__", id="schema2-missing-target-block"),
+    ],
+)
+def test_resume_rejects_a_current_record_without_target_id_instead_of_falling_back(
+    tmp_path, monkeypatch, schema_version, target_block,
+):
+    """A schema>=2 run_config with no recorded target.id must refuse, never resume as apple-m4-max."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    document = {
+        "schema_version": schema_version,
+        "task_mode": "v2", "task": V2_TASK, "dtype": "fp16", "size": "small",
+        "track": {"track_id": "msl-single", "track_version": 1, "delivery": "single_source"},
+    }
+    if target_block != "__absent__":
+        document["target"] = target_block
+    (run_dir / "run_config.json").write_text(json.dumps(document), encoding="utf-8")
+    before = (run_dir / "run_config.json").read_bytes()
+    bind_calls = []
+    monkeypatch.setattr(
+        task_binding_module, "bind_task",
+        lambda *args, **kwargs: bind_calls.append((args, kwargs)),
+    )
+
+    with pytest.raises(cli.ResumeRefused, match="no recorded target.id") as refusal:
+        cli.prepare_resume(
+            ns(run_dir, dry_run=True, target=None, track=None),
+            client=FakeClient([]), log=lambda _message: None,
+        )
+
+    assert refusal.value.code == 5
+    assert bind_calls == []
+    assert (run_dir / "run_config.json").read_bytes() == before
+
+
+def test_a_historical_config_without_a_schema2_target_block_still_falls_back(tmp_path):
+    """Unreadable or pre-schema-2 run_config documents keep the historical apple-m4-max fallback."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    assert cli._recorded_target(run_dir, None) == "apple-m4-max"
+
+    (run_dir / "run_config.json").write_text("{not json", encoding="utf-8")
+    assert cli._recorded_target(run_dir, None) == "apple-m4-max"
+
+    (run_dir / "run_config.json").write_text(json.dumps(["not", "a", "dict"]), encoding="utf-8")
+    assert cli._recorded_target(run_dir, None) == "apple-m4-max"
+
+    # schema 1 (and unversioned) records predate the target block entirely.
+    (run_dir / "run_config.json").write_text(json.dumps({"schema_version": 1, "task": V2_TASK}), encoding="utf-8")
+    assert cli._recorded_target(run_dir, None) == "apple-m4-max"
+
+    (run_dir / "run_config.json").write_text(json.dumps({
+        "task_mode": "v2",
+        "track": {"track_id": "msl-single", "track_version": 1, "delivery": "single_source"},
+    }), encoding="utf-8")
+    assert cli._recorded_target(run_dir, None) == "apple-m4-max"
