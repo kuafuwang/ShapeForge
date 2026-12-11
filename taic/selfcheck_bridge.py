@@ -557,7 +557,7 @@ class SelfCheckServer:
                 path_a, path_b, sha_a=sha_a, sha_b=sha_b, seed=7,
                 task=self.config.task, dtype=self.config.dtype, size=self.config.size,
                 track_id=self.config.track_id, reps=4,
-                operations=getattr(self.executor, "v2_operations", None),
+                operations=getattr(self.evaluator, "v2_operations", None),
                 target_id=self.config.target_id, track_version=getattr(self.config, "track_version", None),
             )
         if not isinstance(measured, dict):
