@@ -71,6 +71,20 @@ def test_too_few_rounds_are_too_noisy():
     assert document["interval"] is None
 
 
+def test_a_non_positive_round_is_too_noisy_not_dropped():
+    """@brief 非正耗时不能被丢掉后用剩下的轮次判「没差」。"""
+    document = conclude_samples(
+        [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0], sha_a="ab" * 32, sha_b="cd" * 32,
+    )
+    assert document["conclusion"] == "too_noisy"
+    assert document["interval"] is None
+    nan_document = conclude_samples(
+        [float("nan"), 1.0, 1.0], [1.0, 1.0, 1.0], sha_a="ab" * 32, sha_b="cd" * 32,
+    )
+    assert nan_document["conclusion"] == "too_noisy"
+    assert nan_document["interval"] is None
+
+
 def _kernel(directory: Path, name: str, body: bytes) -> tuple[str, str]:
     path = directory / name
     path.write_bytes(body)

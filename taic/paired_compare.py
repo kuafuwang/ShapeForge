@@ -112,10 +112,12 @@ def conclude_samples(
     ratios: list[float] = []
     kept_a: list[float] = []
     kept_b: list[float] = []
+    dropped = 0
     for left, right in zip(samples_a, samples_b):
         time_a = _finite_positive(left)
         time_b = _finite_positive(right)
         if time_a is None or time_b is None:
+            dropped += 1
             continue
         kept_a.append(time_a)
         kept_b.append(time_b)
@@ -138,7 +140,10 @@ def conclude_samples(
         "order_shuffled": True,
         "changes_seed": False,
     }
-    if len(ratios) < 2 or len(samples_a) != len(samples_b):
+    if dropped or len(ratios) < 2 or len(samples_a) != len(samples_b):
+        # A round that could not be timed is missing evidence, not a vote for the
+        # surviving pairs: the comparison is too noisy instead of a conclusion
+        # computed from a silently shortened series.
         return document
     mean = statistics.fmean(ratios)
     spread = statistics.pstdev(ratios)
