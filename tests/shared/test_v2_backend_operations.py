@@ -155,6 +155,42 @@ def test_interface_only_simulated_track_is_not_production_available(tmp_path, mo
         _new_orch(tmp_path, profile.id, allow_simulated=False)
 
 
+def test_simulated_resume_finishes_without_a_billed_generation_session(
+    tmp_path, monkeypatch, no_metal_imports,
+):
+    """@brief 模拟运行续跑拿不到实测种子，不许先开一场计费的初始生成再被评测拒绝。"""
+    from types import SimpleNamespace
+
+    profile, _backend = install_simulated_v2_target(monkeypatch, tmp_path)
+    orch, _evaluator, model_calls = _new_orch(tmp_path, profile.id)
+    orch.search = replace(orch.search, max_rounds=5)
+    orch.best = None  # restore() drops the persisted simulator report; there is no seed
+    generation_calls = []
+
+    async def _no_generation():
+        generation_calls.append("initial_generation")
+
+    monkeypatch.setattr(orch, "_initial_generation", _no_generation)
+
+    res = RunResult(str(orch.run_dir), V2_TASK, "fp16", "small", "fake")
+    orch._resume = SimpleNamespace(rounds_done=3, search_finished=True, next_round=3, stagnant=0, partial=None)
+    asyncio.run(orch._search_resumed(res))
+    assert res.stop_reason == "resumed_for_confirmation"
+    assert generation_calls == [] and model_calls == []
+
+    res = RunResult(str(orch.run_dir), V2_TASK, "fp16", "small", "fake")
+    orch._resume = SimpleNamespace(rounds_done=5, search_finished=True, next_round=5, stagnant=0, partial=None)
+    asyncio.run(orch._search_resumed(res))
+    assert res.stop_reason == "max_rounds"
+    assert generation_calls == [] and model_calls == []
+
+    res = RunResult(str(orch.run_dir), V2_TASK, "fp16", "small", "fake")
+    orch._resume = SimpleNamespace(rounds_done=1, search_finished=False, next_round=1, stagnant=0, partial=None)
+    asyncio.run(orch._search_resumed(res))
+    assert res.stop_reason == "no_valid_initial_kernel"
+    assert generation_calls == [] and model_calls == []
+
+
 def test_physical_instance_fields_change_the_local_epoch_without_touching_legacy_metal(
     tmp_path, monkeypatch, no_metal_imports,
 ):

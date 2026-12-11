@@ -4233,6 +4233,15 @@ class Orchestrator:
         """
         snap = self._resume
         res.rounds = snap.rounds_done
+        if not self.best and self._allow_simulated:
+            # 模拟组合在 restore 时已丢掉持久化的模拟报告（审计历史，不是可续种子），
+            # 续跑注定没有实测种子；再开一场生成会话只会先计费、随后被评测以
+            # simulated_result 拒绝。不开模型会话，直接按当前阶段收尾。
+            if snap.search_finished:
+                res.stop_reason = "max_rounds" if snap.next_round >= self.search.max_rounds else "resumed_for_confirmation"
+            else:
+                res.stop_reason = "no_valid_initial_kernel"
+            return
         if not self.best:
             await self._initial_generation()
         if not self.best:
