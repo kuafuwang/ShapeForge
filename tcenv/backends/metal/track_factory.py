@@ -145,10 +145,16 @@ def adapter_for_track(spec: TrackSpec) -> LazyTrackAdapter:
     profile = _profile(spec)
 
     if profile == "tilelang-pipeline":
-        from .tilelang_adapter import adapter_services
+        from .tilelang_adapter import _unavailable, adapter_services
 
         services = dict(adapter_services(spec))
-        services["v2_submission"] = lambda: _v2_submission(spec)
+        if spec.status == "interface_only":
+            # interface_only 的 Track 没有任何实测提交能力。MetalV2SubmissionOperations
+            # 恒报 measurement_kind="measured"、publication_allowed=True；把它绑给 /1 就是
+            # 一份伪造的实测身份，必须与 evaluator/confirmation 一样走 typed 拒绝。
+            services["v2_submission"] = lambda: _unavailable("v2_submission", spec)()
+        else:
+            services["v2_submission"] = lambda: _v2_submission(spec)
         return LazyTrackAdapter(spec, services)
 
     def builder():
