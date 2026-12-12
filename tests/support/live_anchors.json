@@ -82,7 +82,7 @@
       "tcenv/track/schema/tracks.v2.schema.json",
       "tcenv/verify.py"
     ],
-    "sha256": "619b66513e252d399cd946e6d1c70740c94efb742aa76c5df27f2c6e5d0e663c"
+    "sha256": "2f5d86480bd87ad2bec199e6bc2bfd98db1ac2f00b0194c0f765aa177733f7ef"
   },
   "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f",
   "schema_version": 1

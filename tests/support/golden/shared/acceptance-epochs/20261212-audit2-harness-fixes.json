@@ -1,0 +1,50 @@
+{
+  "epoch": "20261212-audit2-harness-fixes",
+  "date": "2026-12-12",
+  "reason": "用户要求对第二轮多 agent 代码审计的全部已核实发现逐项修复（修复,通通修复）。十七项修复覆盖：withheld mixture speedup 崩溃与 roofline 字段、workspace 根 self_checks.jsonl 不再喂挂起熔断、precheck 拒绝 digraph 包含/include_next/token 粘贴/__builtin_alloca、blob read_chunk 拒绝提交后符号链接替换、仓库根不再是 premise 探针根、workspace zero 必须是真布尔、abs-path 脱敏不再吃掉 'size /2;' 除法、deletions 拒绝 runs 内符号链接并带回滚地归档嵌套目标、委员会改写接受单引号 TOML、observe 三小项（month_of OverflowError、负花费不入账、cluster 名去掉 8-hex 前缀回退）、prune_work 在归档失败时保留源、restore_feedback_evidence 精确成员优先且不越出 work 目录、feedback_audit 严格 empty 判定与 probe_lost 裁定、search_yield_ab 配对按 dtype 防混、NPU candidate_us 容差按注释为 1µs、supervisor 不再向已回收 leader 的空进程组发信号、CostLedger.restore 拒绝非有限总额。其中 tcenv/evaluate.py、tcenv/hostprogram/precheck.py、tcenv/remote/blob_channel.py、tcenv/remote/contracts.py、tcenv/remote/supervisor.py、tcenv/track/geometry.py 六个文件位于 80 文件代码闭包内，闭包摘要因此从 619b6651 移到 2f5d8648；闭包文件清单不变。search_yield_ab 的 cell 目录命名曾短暂带过 dtype，因 P2-S 封存 dry-run 计划是哈希锁定的闭合验收包、复现测试要求逐字节一致，目录名回到原状，跨 dtype 防混由配对侧 expected_dtype 检查承担。新增回归全部使用 CPU、mock 与故障注入；未运行真实 GPU、付费模型、真实远程端到端或搜索。此修复不改 prompt-rendering 函数或技能文档，live prompt 字段保持 05317db0；不改六 RPC、字段号、HMAC/BlobChannel、历史 run 或任何已关闭 epoch。",
+  "commit": "5346eca6086715d7a0f26d52650f0ebbc51029f0",
+  "approved_by": "用户（2026-12-12 明确要求修复第二轮审计的全部已核实发现）",
+  "change_kind": "closure",
+  "before": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 80,
+    "pack_closure_sha256": "619b66513e252d399cd946e6d1c70740c94efb742aa76c5df27f2c6e5d0e663c",
+    "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f"
+  },
+  "after": {
+    "live_anchors": "tests/support/live_anchors.json",
+    "pack_closure_files": 80,
+    "pack_closure_sha256": "2f5d86480bd87ad2bec199e6bc2bfd98db1ac2f00b0194c0f765aa177733f7ef",
+    "prompt_sha1": "05317db066e64e4225b34b673f7cdad21b83989fd1ee81c848c7831aa505ba6f"
+  },
+  "closed_verifiers_read_live_anchors": false,
+  "successor": "tests/support/live_anchors.json",
+  "expected_drift": [
+    {
+      "package": "tests/support/golden/shared/跨硬件算子生成分工-G0",
+      "check": "worktree_head",
+      "detail": {
+        "before": "908e83229475a0f7ae40a4fb0636a3b3aa86f19e",
+        "after": "5346eca6086715d7a0f26d52650f0ebbc51029f0",
+        "scope": "登记本轮十七项修复落地后的 HEAD；commit 字段命名的是修复树本身，锚点测量的是该树（live_anchors.json 与本纪元文件不在闭包内）。这不是对任何闭合 verifier 的重新通过声明，也不声称任何真实设备、付费搜索或发布。"
+      }
+    }
+  ],
+  "closure_changes": {
+    "added": [],
+    "removed": [],
+    "existing_members_with_byte_changes": [
+      "tcenv/evaluate.py",
+      "tcenv/hostprogram/precheck.py",
+      "tcenv/remote/blob_channel.py",
+      "tcenv/remote/contracts.py",
+      "tcenv/remote/supervisor.py",
+      "tcenv/track/geometry.py"
+    ]
+  },
+  "verification": {
+    "method": "tests.support.live_anchors.measure_pack_closure() 在修复后的工作树上算出同一 80 文件清单与新摘要 2f5d8648；六项闭包内改动各带 CPU/mock 回归测试。全量安全套件（not gpu and not llm and not slow）在修复树上运行；历史遗留的三个锚点失败（78 文件硬编码断言与清微 replay）先于本轮存在，未因本轮而改变。",
+    "related_regressions": "tests/shared/test_remote_container_engine.py: 58 passed; tests/shared/test_remote_job_engine.py: 57 passed; tests/shared/test_billing.py tests/shared/test_taic_llm.py tests/shared/test_resume.py tests/shared/test_orchestrator.py: 179 passed; tests/shared/test_search_yield_ab.py tests/shared/test_experience_search_prep.py tests/shared/test_experience_compact_overlay.py tests/shared/test_experience_overlay_injection.py tests/shared/test_p2u_experience_overlay_paid.py: 54 passed。",
+    "publication_allowed": false
+  }
+}
