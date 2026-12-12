@@ -93,7 +93,7 @@ If those surfaces need to change, stop and tell the user why, and which fingerpr
 | Run the standard safe suite | `uv run pytest -q -m 'not gpu and not llm and not slow'` | No; CPU only |
 | Check documentation | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | No; CPU only |
 | Evaluate a candidate, even with `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | Real Metal GPU; explicit authorization required |
-| Start or resume a search | `taic run` / `taic resume` | Can use both a paid model and the GPU; explicit authorization required |
+| Start or resume a search | `uv run taic run` / `uv run taic resume` | Can use both a paid model and the GPU; explicit authorization required |
 
 The safe CPU suite:
 

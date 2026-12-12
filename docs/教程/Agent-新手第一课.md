@@ -93,7 +93,7 @@ flowchart TD
 | 跑标准安全套件 | `uv run pytest -q -m 'not gpu and not llm and not slow'` | 不会；只用 CPU |
 | 检查文档 | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | 不会；只用 CPU |
 | 评测候选，即使只是 `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | 使用真实 Metal GPU；需要明确授权 |
-| 启动或恢复搜索 | `taic run` / `taic resume` | 可能同时用付费模型和 GPU；需要明确授权 |
+| 启动或恢复搜索 | `uv run taic run` / `uv run taic resume` | 可能同时用付费模型和 GPU；需要明确授权 |
 
 安全 CPU 套件：
 

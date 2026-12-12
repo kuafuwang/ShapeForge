@@ -6,7 +6,7 @@ P2-R 只修一件事：`msl-bundle` 带 Host Program、并且几何里有非空 
 
 `publication_allowed=false`。NPU 仍是 simulation-only。提示面和 trust 没有改。
 
-> **历史快照：**P2-R 是“修复 bundle + Host Program + 非空 scratch 的 worker 几何重建”阶段，P2-Q 是它之前的 scratch/SEQ 验收阶段。本文的 79 文件、摘要、测试计数和旧 verifier 行为都只对当时成立，不回改旧证据。当前任务包闭包是 **78 个文件**，当前摘要与提示指纹见 [live_anchors.json](../../tests/support/live_anchors.json)。
+> **历史快照：**P2-R 是“修复 bundle + Host Program + 非空 scratch 的 worker 几何重建”阶段，P2-Q 是它之前的 scratch/SEQ 验收阶段。本文的 79 文件、摘要、测试计数和旧 verifier 行为都只对当时成立，不回改旧证据。今天的文件数、摘要与提示指纹只看 [live_anchors.json](../../tests/support/live_anchors.json)。
 
 ## 先看身份在哪里断
 

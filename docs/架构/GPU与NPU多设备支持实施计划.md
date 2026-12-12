@@ -64,7 +64,7 @@
 | `tcenv/remote/grpc_service.py` | 生产组合根明确拒绝 NPU contract | 真机 adapter 具备证据后，由受信部署组合根显式启用 |
 | `tcenv/remote/job_store.py` | 一个 state store 同时只运行一个 job | 初版每设备组一个服务/state store，通过独立服务并行，而不是先改写调度器 |
 
-现有 NPU 文档还明确列出“device group 并入 evaluator epoch”未完成。因此，**字段出现在 capability、receipt 或 provenance 中，不等于测量 epoch 已覆盖它。** D2 必须对实际 identity 函数做扰动测试。
+显式 NPU 执行绑定的 device group 五字段已经进入 evaluator epoch（`tcenv.remote-device-group-epoch.1`，`tcenv/remote/identity.py` 的 `external_epoch`）。不传 `npu_execution` 的 legacy 路径仍是原来的 epoch。**字段出现在 capability、receipt 或 provenance 中，本身不代替那一次 epoch 计算。** D2 必须对实际 identity 函数做扰动测试。
 
 ## 4. 目标装配与两个必须先决定的问题
 

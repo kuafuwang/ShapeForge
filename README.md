@@ -227,7 +227,7 @@ Kernel writing goes through the local `hmz` session launcher, which starts the `
 
 ## Evidence and performance claims
 
-Gate 1 and gate 3 from [Three gates and two accounts](#three-gates-and-two-accounts) are the two numbers below. Gate 2 is the per-shard latency ratio.
+Gate 1 in [Three gates and two accounts](#three-gates-and-two-accounts) decides whether this round replaces the search seed. Gate 2 is the per-shard latency ratio. Gate 3 is the publication predicate. The two numbers below are observations, not those gates.
 
 Two numbers must not be mixed up:
 
