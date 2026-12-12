@@ -140,6 +140,7 @@ def verify_overlay_bytes(path: str, sha256: str, repo: Path | None = None) -> by
     return data
 
 
+# 先得到对照文本，再让同一过滤器处理叠加层；冻结标记恰好保留一份才允许进入处理臂。
 def render_treatment_experience(raw: str, overlay: str) -> str:
     """@brief 过滤后的经验里恰好拼进一份叠加层。对照文本保持原过滤结果。"""
     if OVERLAY_MARK in raw:
@@ -373,6 +374,7 @@ def _read_json(path: Path) -> dict | None:
     return loaded
 
 
+# guidance_dir 与 agent_work 都能反推 run 根；二者冲突时拒绝注入，避免带进另一轮的经验。
 def _run_dir_for_session(brief) -> Path | None:
     """@brief 从这场会话的冻结指导目录或工作目录找回 run 根。"""
     found: list[Path] = []
@@ -438,6 +440,7 @@ def _overlay_records(file_doc: dict | None, config: dict | None) -> dict | None:
     return config_doc
 
 
+# 会话绑定要通过 brief、run 文件和 run_config 交叉核对；环境变量不能偷换实验臂。
 def binding_for_session(brief) -> ExperienceOverlayBinding | None:
     """@brief 这场会话要注入的绑定。来源是这一轮目录里的记录，或 brief 上的同一份绑定。
 

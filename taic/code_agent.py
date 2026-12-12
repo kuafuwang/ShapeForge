@@ -181,6 +181,7 @@ def forbidden_paths(paths: list[str]) -> list[str]:
 
 
 def _validate_patch(patch: str) -> list[str]:
+    # 先让 Git 按补丁语义解析全部路径，再核对允许范围；字符串前缀检查不能代替这一步。
     """@brief 校验补丁里的路径都能被这条代码路径接受。
 
     @param patch 补丁文本。
@@ -375,6 +376,7 @@ def run_code_agent(
                 stdout, stderr = "", ""
             stream = (stdout or "") + "\n" + (stderr or "")
             spent, saw = spend_from_stream(stream)
+            # 超时也可能已经产生费用；把已知账单挂在异常上，调用方才能先记账再处理失败。
             err = CodeAgentError(f"code agent timed out after {timeout_s:.0f}s")
             err.cost_usd = dollars_for(spent, prices) if saw else None
             err.tokens = spent
@@ -907,6 +909,7 @@ def verify_code_patch(run_dir: Path, proposal_key: str, *, root: Path | None = N
     if not execute and existing.get("host_verified") is True and existing.get("patch_sha256") == digest and existing.get("spec_sha256") == spec["spec_sha256"]:
         return existing
     if not execute:
+        # 静态校验只确认补丁与契约一致，不产生 accepted 或 host_verified；动态验收另需具名评审和隔离执行器。
         record = {
             "schema_version": 1, "event": "implementation", "proposal_key": proposal_key,
             "spec_sha256": spec["spec_sha256"], "patch_sha256": digest,
@@ -1087,6 +1090,7 @@ def apply_code_patch(
             if not validated:
                 raise CodeAgentError("no effect validation binds this acceptance spec and patch")
     check = subprocess.run(["git", "apply", "--check", str(patch)], cwd=repo, capture_output=True, text=True)
+    # 从这里起才进入主工作区的应用前检查；此前所有身份、路径、验收与效果证据门槛都必须已经通过。
     if check.returncode != 0:
         raise CodeAgentError((check.stderr or check.stdout or "git apply --check failed").strip())
     dirty = subprocess.run(["git", "status", "--porcelain", "--", *paths], cwd=repo, capture_output=True, text=True)

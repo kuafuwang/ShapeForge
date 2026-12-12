@@ -605,6 +605,7 @@ def assemble_candidate_request(
     size: str | None = None,
     track_id: str = "msl-single",
     target_id: str = "apple-m4-max",
+    track_version: int | None = None,
     locator=None,
     track_registry_path=None,
     builder=None,
@@ -628,7 +629,7 @@ def assemble_candidate_request(
             raise PairedCompareError("paired compare needs one task, dtype and size; it does not invent an ABI")
         locator = _locate_task(task, dtype, size)
     contract = locator.load()
-    selection = select_track(track_id, registry_path=track_registry_path)
+    selection = select_track(track_id, version=track_version, registry_path=track_registry_path)
     if candidate is None:
         assert source is not None
         candidate = _decode_candidate(source, selection.track)
@@ -672,6 +673,7 @@ def assemble_candidate_request(
         evaluator=captured,
         geometry_resolver=resolver,
         lifecycle_factory=_lifecycle_factory_for(candidate, contract, target_id),
+        track_version=track_version,
         track_registry_path=track_registry_path,
         target_id=target_id,
     )
@@ -682,7 +684,7 @@ def assemble_candidate_request(
 
 def assemble_v2_pair(
     path_a, path_b, *, task: str, dtype: str, size: str, seed: int, track_id: str, context: Any,
-    target_id: str = "apple-m4-max",
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ):
     """@brief 在已有的 context 上绑定两颗由 ``evaluate_task`` 组装好的 runner。
 
@@ -693,14 +695,14 @@ def assemble_v2_pair(
     """
     left, right = assemble_v2_group(
         (path_a, path_b), task=task, dtype=dtype, size=size, seed=seed,
-        track_id=track_id, context=context, target_id=target_id,
+        track_id=track_id, context=context, target_id=target_id, track_version=track_version,
     )
     return left, right
 
 
 def assemble_v2_group(
     paths, *, task: str, dtype: str, size: str, seed: int, track_id: str, context: Any,
-    target_id: str = "apple-m4-max",
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ):
     """@brief 同一个合同下绑定任意个候选，用于 N 路交错计时。
 
@@ -730,6 +732,7 @@ def assemble_v2_group(
         source = Path(path).read_text(encoding="utf-8")
         evaluation = assemble_candidate_request(
             source, task=task, dtype=dtype, size=size, track_id=track_id, target_id=target_id,
+            track_version=track_version,
         )
         contract = evaluation.build_request.contract
         if initial is None:
@@ -758,7 +761,11 @@ def assemble_v2_group(
     return bound
 
 
-def _bounded_document(path_a, path_b, *, task: str, dtype: str, size: str, track_id: str, seed: int, sha_a: str, sha_b: str, reps: int = PRODUCTION_REPS) -> dict:
+def _bounded_document(
+    path_a, path_b, *, task: str, dtype: str, size: str, track_id: str, seed: int,
+    sha_a: str, sha_b: str, reps: int = PRODUCTION_REPS,
+    target_id: str = "apple-m4-max", track_version: int | None = None,
+) -> dict:
     """@brief 让现有的有界 v2 worker 构建两颗 runner 并交错计时。
 
     父进程不创建 ``MetalContext``。worker 被外部期限监督。
@@ -771,7 +778,7 @@ def _bounded_document(path_a, path_b, *, task: str, dtype: str, size: str, track
         "dtype": dtype,
         "size": size,
         "track_id": track_id,
-        "target_id": "apple-m4-max",
+        "target_id": str(target_id),
         "seed": int(seed),
         "reps": int(reps),
         "path_a": str(path_a),
@@ -779,6 +786,8 @@ def _bounded_document(path_a, path_b, *, task: str, dtype: str, size: str, track
         "sha_a": sha_a,
         "sha_b": sha_b,
     }
+    if track_version is not None:
+        payload["track_version"] = int(track_version)
     result = run_bounded_v2(
         payload,
         timeout=WORKER_TIMEOUT_S,
@@ -818,6 +827,7 @@ def bind_metal_runners(
     path_a, path_b, *, seed: int = 7, context=None, task: str | None = None,
     dtype: str | None = None, size: str | None = None, track_id: str = "msl-single",
     prepared=None, sha_a: str | None = None, sha_b: str | None = None, reps: int = PRODUCTION_REPS,
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ):
     """@brief 得到两颗 runner，或在父进程里改请有界 worker 直接给出测量。
 
@@ -834,6 +844,7 @@ def bind_metal_runners(
             raise PairedCompareError("paired compare needs one task, dtype and size; it does not invent an ABI")
         left, right = assemble_v2_pair(
             path_a, path_b, task=task, dtype=dtype, size=size, seed=seed, track_id=track_id, context=context,
+            target_id=target_id, track_version=track_version,
         )
         return runners_from_prepared(left, right)
     if not task or not dtype or not size:
@@ -841,6 +852,7 @@ def bind_metal_runners(
     return _bounded_document(
         path_a, path_b, task=task, dtype=dtype, size=size, track_id=track_id, seed=seed,
         sha_a=str(sha_a or ""), sha_b=str(sha_b or ""), reps=reps,
+        target_id=target_id, track_version=track_version,
     )
 
 
@@ -892,6 +904,7 @@ def compare_paths(
     path_a, path_b, *, sha_a: str, sha_b: str, seed: int = 7, reps: int = PRODUCTION_REPS,
     binder=None, context=None, task: str | None = None, dtype: str | None = None,
     size: str | None = None, track_id: str = "msl-single", prepared=None,
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ) -> dict:
     """@brief 从两份源码得到一次配对测量。
 
@@ -903,6 +916,7 @@ def compare_paths(
     return compare_for_backend(
         "metal", path_a=path_a, path_b=path_b, sha_a=sha_a, sha_b=sha_b, seed=seed, reps=reps,
         context=context, task=task, dtype=dtype, size=size, track_id=track_id, prepared=prepared,
+        target_id=target_id, track_version=track_version,
     )
 
 
@@ -920,6 +934,8 @@ def compare_for_backend(backend_id: str, runner_a: Runner | None = None, runner_
     dtype = kwargs.pop("dtype", None)
     size = kwargs.pop("size", None)
     track_id = kwargs.pop("track_id", "msl-single")
+    track_version = kwargs.pop("track_version", None)
+    target_id = str(kwargs.pop("target_id", "apple-m4-max"))
     if runner_a is None or runner_b is None:
         if binder is not None:
             runner_a, runner_b = binder(path_a, path_b)
@@ -937,6 +953,7 @@ def compare_for_backend(backend_id: str, runner_a: Runner | None = None, runner_
                 path_a, path_b, seed=int(kwargs.get("seed", 7)), context=context, task=task,
                 dtype=dtype, size=size, track_id=str(track_id or "msl-single"), prepared=prepared,
                 sha_a=kwargs.get("sha_a"), sha_b=kwargs.get("sha_b"), reps=int(kwargs.get("reps", PRODUCTION_REPS)),
+                target_id=target_id, track_version=track_version,
             )
             if isinstance(produced, dict):
                 return produced
@@ -978,7 +995,7 @@ def _worker_main(request: dict) -> dict:
                 payload["path_a"], payload["path_b"], task=payload["task"], dtype=payload["dtype"],
                 size=payload["size"], seed=int(payload.get("seed", 7)),
                 track_id=str(payload.get("track_id") or "msl-single"), context=context,
-                target_id=target_id,
+                target_id=target_id, track_version=payload.get("track_version"),
             )
             runner_a, runner_b = runners_from_prepared(left, right)
             document = _production_call(

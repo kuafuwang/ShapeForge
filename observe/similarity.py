@@ -185,6 +185,7 @@ def find_similar(text: str, candidates: list[dict], *, threshold: float | None =
     @param limit 最多返回条数。
     @return 按分数降序排列的候选副本列表；无法嵌入时返回空列表。
     """
+    # 返回空列表不等于证明没有近邻：本地模型不可用、候选无法嵌入也会走同一路径。
     source = embedding(text)
     if source is None:
         return []

@@ -509,6 +509,8 @@ def _sha256_file(path: Path) -> str:
 def _package_manifest(root: Path) -> tuple[int, int, str]:
     rows: list[tuple[str, int, str]] = []
     total = 0
+    # 运行缓存不进入冻结身份，避免 import 产生的 pycache 把同一安装误判成新纪元。
+    # 符号链接不展开；清单只核验安装根内的普通文件，不静默吸收目录外内容。
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
         if "__pycache__" in relative.parts or path.suffix == ".pyc":
@@ -598,6 +600,8 @@ def observe_staged_environment(frontend: StagedFrontend) -> dict[str, str]:
     @return ``FRONTEND_ENVIRONMENT_KEYS`` 闭集。
     @raises contract.TileLangFrontendUnavailable 解释器不可执行。
     """
+    # 这里只运行固定的隔离解释器观测程序，不 import 候选或 TileLang。
+    # 最小环境与 60 秒期限把读取版本/平台事实和前端执行明确分开。
     program = (
         "import json, platform, sys; "
         "print(json.dumps({'python_version': platform.python_version(), "
@@ -821,6 +825,8 @@ class TileLangSourceOnlyBuild:
         expected = contract.expected_build_subject(
             candidate=candidate, environment=environment, track_version=self._track.track_version
         )
+        # 这里复核 cache_key 只为确认构建绑定了预期主体，不表示发生了缓存命中。
+        # 工件字节和 attempt 终态仍由上面的独立身份计算约束，不能由这个等式替代。
         if identity.cache_key != expected.cache_key:
             raise contract.TileLangIdentityDrift(
                 "the built identity does not bind the expected candidate/frontend/environment subject"

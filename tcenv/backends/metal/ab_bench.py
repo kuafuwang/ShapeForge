@@ -121,6 +121,8 @@ def _guarded_runner(label: str, runner):
     """@brief 每个计时批次之后查安全。已经违规就不再调用 ``runner``。"""
 
     def run_k(k: int) -> float:
+        # 调用前检查负责阻断上一批已暴露的违规，调用后检查负责截住本批。
+        # 两处不能合并成计时结束后的单次检查，否则违规 runner 还会再次启动。
         pending = _safety_lines(runner)
         if pending:
             raise _PostTimingUnsafe(label, pending)

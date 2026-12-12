@@ -259,6 +259,8 @@ def _decode_job_result_frame(frame: Any, request_id: str) -> tuple[dict[str, Any
         raise _BridgeFailure("job worker evidence must be an object or null")
     # Worker receipts/signatures intentionally stop here.  JobEngine binds and
     # signs its own attempt-scoped external receipt from report/evidence only.
+    # job child 只能提供 report/evidence；外部 receipt 与签名由 JobEngine 按 attempt 重新绑定，
+    # worker 自报的凭据不能穿过桥接层成为已认证证据。
     return report, evidence
 
 
@@ -502,6 +504,8 @@ def _run_job_worker(
                     _close_process(
                         process, close_reads=readers_done, close_writes=writer_done,
                     )
+        # 只有请求完整写入、子进程已回收且所有管道正常到达 EOF，才允许接受唯一 result；
+        # 写请求失败、读线程异常或半截帧流都必须走失败路径，而不是部分成功。
         # Post-conditions are evaluated only after the child was reaped, every
         # pipe was closed and the readers were joined: a reader exception or a
         # stream that never reached EOF must fail instead of yielding the one

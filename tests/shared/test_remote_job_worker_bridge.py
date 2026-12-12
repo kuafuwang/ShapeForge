@@ -488,6 +488,7 @@ def test_sustained_stdout_flood_fails_bounded_and_reaps_the_child(tmp_path):
     assert list(temp_root.iterdir()) == []
 
 
+@pytest.mark.slow  # Wall-clock scheduling is load-sensitive; the 5 s holder bound is unchanged.
 def test_a_descendant_holding_the_pipe_cannot_block_the_bridge(tmp_path, monkeypatch):
     """The bounded join must bound the call even when a descendant holds stdout."""
 

@@ -233,6 +233,7 @@ def _observed_dispatch(records: Iterable[Mapping[str, Any]]) -> list[tuple[int, 
             "workspace": [str(name) for name in item["workspace"]],
         }
         stage = int(item["stage"])
+        # stage 索引属于执行身份；两个阶段即使 launch 签名相同，也不能被去重成一次派遣。
         key = (
             stage,
             signature["kernel"],
@@ -399,6 +400,7 @@ class PortfolioRunResult:
         @raises TaskContractError 不一致。
         """
         assert self.projection is not None and self.result is not None and self.evaluation is not None
+        # 交叉绑定“dispatch 选了谁、投影交付了什么、评测实际构建了什么”，任何一层换身份都拒绝。
         record, projection, result, evaluation = self.record, self.projection, self.result, self.evaluation
         if projection.provider != record.provider:
             raise TaskContractError(
@@ -1001,6 +1003,7 @@ def run_portfolio_task(
         )
     record = resolver.resolve(request if parsed is None else parsed, preflight=hook)
     if record.outcome not in EVALUATED_OUTCOMES:
+        # 预检可能为派生几何临时投影，但拒绝路径必须丢弃它；未赢得 dispatch 的 provider 不能进入构建。
         # Refused/unmatched/unknown/overlap/unavailable: no final projection is returned, nothing is
         # built and ``evaluate_task`` is never entered.  The preflight hook may have projected a
         # provider on the CPU to derive its geometry — that temporary projection is dropped here.
@@ -1025,6 +1028,7 @@ def run_portfolio_task(
     )
     if projection.provider != record.provider:  # pragma: no cover - _selected_provider guarantees it
         raise TaskContractError("the projection provider drifted from the dispatch record")
+    # domain fallback 也投影为普通 CandidateArtifact，不使用 GeometryPair fallback，更不给生成的 variant 记功。
     projected_geometry_sha256 = _verify_projected_geometry_bytes(projection)
 
     # The evaluator will use exactly this geometry: for a bundle, the projected frozen entry; for a
@@ -1105,6 +1109,7 @@ def run_portfolio_task(
         projection=projection, resolved=resolved, contract=run_contract, target_id=target_id
     )
     lifecycle_document = None if factory is None else factory(resolved).document()
+    # 调用唯一评测入口前固定 candidate/geometry/lifecycle/bundle 身份，返回后逐项复核执行是否漂移。
     expected_bundle_digest = CanonicalBundle(
         candidate=projection.candidate,
         pair=pair,

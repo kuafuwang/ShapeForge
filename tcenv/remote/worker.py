@@ -23,6 +23,7 @@ class RemoteBackend(Protocol):
 
 def run_once(backend: RemoteBackend, reader: BinaryIO, writer: BinaryIO) -> int:
     """Read one request, evaluate it, and write one result frame."""
+    # worker 生命周期限定为“一进程一请求一结果”；此进程不隐式重试或恢复，租约与恢复由外层控制面负责。
     frame = read_frame(reader)
     if frame.frame_type != "request":
         raise ProtocolError("worker expected a request frame")
@@ -32,6 +33,7 @@ def run_once(backend: RemoteBackend, reader: BinaryIO, writer: BinaryIO) -> int:
     result = backend.evaluate(request)
     if not isinstance(result, dict) or not isinstance(result.get("report"), dict):
         raise ProtocolError("backend returned no report object")
+    # stdout 只承载协议帧，诊断走 stderr；request_id 已与帧头核对，结果不能错挂到另一个请求。
     write_frame(
         writer,
         "result",

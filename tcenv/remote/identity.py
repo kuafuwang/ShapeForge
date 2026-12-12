@@ -102,20 +102,39 @@ class ServiceIdentity:
             protocol_version=PROTOCOL_VERSION,
         )
 
-    def external_epoch(self, *, execution_protocol_version: str) -> str:
-        """Return the measurement-only epoch used by external v1 jobs."""
+    def external_epoch(
+        self, *, execution_protocol_version: str,
+        npu_execution: Mapping[str, object] | None = None,
+    ) -> str:
+        """Return the measurement-only epoch used by external v1 jobs.
 
-        return provenance_epoch(
-            site_id=self.site_id,
-            device_id=self.device_id,
-            backend=self.backend,
-            backend_version=self.backend_version,
-            target_id=self.target_id,
-            worker_build=self.worker_build,
-            task_pack_digest=self.task_pack_digest,
-            calibration_digest=self.calibration_digest,
-            protocol_version=execution_protocol_version,
-        )
+        Omitting ``npu_execution`` is the frozen legacy algorithm.  An explicit NPU
+        execution binding selects the new device-group epoch: all five group fields
+        affect comparability instead of merely decorating provenance.
+        """
+
+        facts: dict[str, object] = {
+            "site_id": self.site_id,
+            "device_id": self.device_id,
+            "backend": self.backend,
+            "backend_version": self.backend_version,
+            "target_id": self.target_id,
+            "worker_build": self.worker_build,
+            "task_pack_digest": self.task_pack_digest,
+            "calibration_digest": self.calibration_digest,
+            "protocol_version": execution_protocol_version,
+        }
+        if npu_execution is not None:
+            if not isinstance(npu_execution, Mapping):
+                raise ValueError("NPU epoch requires a validated execution binding")
+            from .contracts import device_group_document
+
+            group = npu_execution.get("device_group")
+            if not isinstance(group, Mapping):
+                raise ValueError("NPU epoch requires a device group")
+            facts["epoch_schema"] = "tcenv.remote-device-group-epoch.1"
+            facts["device_group"] = device_group_document(group)
+        return provenance_epoch(**facts)
 
     def provenance(self, *, request_digest: str = "") -> EvaluatorProvenance:
         """Build the unchanged legacy evidence provenance."""
@@ -157,7 +176,10 @@ class ServiceIdentity:
 
         document: dict[str, object] = {
             "schema_version": SCHEMA_VERSION,
-            "evaluator_epoch": self.external_epoch(execution_protocol_version=execution_protocol_version),
+            "evaluator_epoch": self.external_epoch(
+                execution_protocol_version=execution_protocol_version,
+                npu_execution=npu_execution if api_contract_id in NPU_API_CONTRACT_IDS else None,
+            ),
             "site_id": self.site_id,
             "device_id": self.device_id,
             "backend": self.backend,

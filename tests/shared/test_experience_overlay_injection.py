@@ -45,6 +45,10 @@ from taic.trust import current_prompt_sha1
 from tests.support.fakes import FakeClient
 from tests.support.orchestrator import make_orch
 
+# These tests create and remove temporary _p2t_* trees below the real runs/ directory.
+# Keep them in the same xdist group as the read-only real-corpus audits.
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 ROOT = Path(__file__).resolve().parents[2]
 P2S = ROOT / "tests/support/golden/shared/acceptance-epochs/fixtures/p2s"
 OVERLAY = P2S / "evidence" / "experience-overlay.md"
@@ -595,6 +599,7 @@ def test_prepare_session_rejects_a_tampered_rendered_sha_before_writing(tmp_path
 def _paired_result(eval_value: int, run_seed: int, speed: float) -> dict:
     return {
         "confirmed_status": "ok",
+        "dtype": "fp16",
         "confirmed_speedup": speed,
         "confirmation_source_sha256": "ab" * 32,
         "best_speedup": speed,

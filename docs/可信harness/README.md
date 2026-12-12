@@ -106,7 +106,7 @@ ABI 分层设计与无 ABI 失败模式：[KDA、昇腾 CAKE2 与 ShapeForge 的
 
 相关调研：[ForgeKernel 调研](ForgeKernel-调研.md)。只读备忘，记录论文可核实状态与可借鉴点。它不改变第 3 节 8 个工作包的优先级或授权。决策账本与平台期重规划只以 [plan-10](plan-10-决策账本与平台期重规划.md) 的研究候选身份存在，当前未授权实施。
 
-外部评分机制：[SOL-ExecBench、KDA 与 SOLAR 如何组合](SOL-ExecBench-KDA-SOLAR组合机制.md)。按论文、当前公开源码和 SOLAR 历史分支区分离线 SOL bound、候选实测、优化 baseline 与 KDA 使用证据；不表示本仓库已经接入该流程。
+外部评分机制：[SOL-ExecBench、KDA 与 SOLAR 如何组合](../源码阅读/SOL/SOL-ExecBench-KDA-SOLAR组合机制.md)。按论文、当前公开源码和 SOLAR 历史分支区分离线 SOL bound、候选实测、优化 baseline 与 KDA 使用证据；不表示本仓库已经接入该流程。
 
 后续调研：[Evolving Agent Teams 调研](Evolving-Agent-Teams-调研.md)。论文与 EAT 工程已下载并只读核对；它支持“根据已验证失败改变提示/角色”的研究方向，但不授权新增监督者、自动团队演化、自动知识库或全权限执行。
 

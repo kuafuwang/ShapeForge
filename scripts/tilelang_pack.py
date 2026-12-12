@@ -18,6 +18,7 @@ def pack(src: Path, out: Path) -> str:
     geometry_path = src / contract.GEOMETRY_PATH
     if not source_path.is_file() or not geometry_path.is_file():
         raise ValueError(f"both {source_path} and {geometry_path} must be regular files")
+    # 这里只读取声明文件并构造信封，不 import 或执行 DSL；几何通过封闭校验后才会进入写入阶段。
     candidate = CandidateArtifact(
         track_id=contract.TILELANG_TRACK_ID,
         entries=(

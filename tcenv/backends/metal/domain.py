@@ -134,6 +134,7 @@ def coverage_for_report(task, results, kernel_source: str, toolchain: dict) -> d
 
     ``domain_sweep`` only when the task declared the sweep and every domain result passed. Otherwise sampling.
     """
+    # 全域扫描只扩大当前合同下的数值覆盖面；记录中的源码、合同和工具链摘要限定结论，不能外推到 tail 或其他几何。
     domain = [r for r in results if r.case == DOMAIN_CASE]
     if not domain or not task.evaluation_domain.get("domain_case") or not all(r.ok for r in domain):
         return sampling_coverage()

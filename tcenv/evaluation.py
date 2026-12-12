@@ -518,13 +518,18 @@ def _backend_identity(request: EvaluationRequest) -> tuple[str, str]:
 
 def _epoch(*, site_id: str, device_id: str, backend: str, backend_version: str,
            target_id: str, worker_build: str, task_pack_digest: str,
-           calibration_digest: str, protocol_version: str) -> str:
-    return _sha256(_canonical_json({
+           calibration_digest: str, protocol_version: str,
+           measurement_identity: dict | None = None) -> str:
+    document = {
         "site_id": site_id, "device_id": device_id, "backend": backend,
         "backend_version": backend_version, "target_id": target_id,
         "worker_build": worker_build, "task_pack_digest": task_pack_digest,
         "calibration_digest": calibration_digest, "protocol_version": protocol_version,
-    }))
+    }
+    # Empty means the frozen legacy algorithm byte-for-byte.  A physical instance/group
+    # explicitly supplies a versioned identity document; provenance decoration alone is not enough.
+    document.update(measurement_identity or {})
+    return _sha256(_canonical_json(document))
 
 
 def local_task_pack_digest(request: EvaluationRequest) -> str:

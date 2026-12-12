@@ -8,11 +8,13 @@ Date: 2026-10-27
 >
 > **Evidence register**: `[paper]` is a claim by the original authors, `[code]` is a file fact in a named local snapshot, `[inference]` is a suggestion of this article, and `[unknown]` is not yet verified. No performance number is a reproduction by this repository.
 
+**Reading order**: §1–4 analyze the performance gap and its evidence boundaries; §5–7 give the project choices and implementation order. If you only need the action plan, start with §0 and §5–6, then return to the paper evidence as needed.
+
 ## Align frequent terms first
 
 | Term | One-sentence meaning |
 | --- | --- |
-| KDA | Kernel Design Agents, a GPU kernel-development workflow; not a universal gain for every GPU task |
+| KDA | In the title, Kernel Design Agents, a GPU kernel-development workflow. Kimi Delta Attention also abbreviates to KDA, so the operator is spelled out in the body. This is not a universal gain for every GPU task |
 | AscendC / CANN | Ascend device programming interface / Ascend software stack; this article cites named papers and local snapshots |
 | DSL | Domain-specific language; whether to add one depends on recurring gaps in the existing representation |
 | Typed Sketch | A minimal scheduling sketch with typed fields, introduced only if needed rather than delivered by this article |
@@ -96,7 +98,7 @@ Local evidence:
 - NPU eager, the vendor `aclnn`, existing AscendC, and a single-point extreme are not the same denominator.
 - MatMul, Conv, and Cube/MMA differ in difficulty from elementwise and normalization. They cannot be mixed into "overall NPU ability."
 
-## 4. NPU has not always been inconspicuous: later systems are filling in the conditions
+## 4. Later NPU systems are filling in the missing conditions
 
 | System | The key condition it filled in | The original result, and the limit that must be kept |
 | --- | --- | --- |
@@ -125,7 +127,7 @@ Local evidence:
 
 ### 5.2 If only one can be chosen
 
-**Choose CANNBot / CAKE2, which is separate from AscendOpGenAgent or a paper-only system.**
+**Choose CANNBot / CAKE2 rather than AscendOpGenAgent or a paper-only system.**
 
 The reason is not that its speedup is the highest. It is the closest to a real NPU engineering delivery:
 

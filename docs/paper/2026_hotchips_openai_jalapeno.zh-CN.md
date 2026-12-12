@@ -37,6 +37,14 @@
 | scheduling / pipelining | 调度 / 流水化 |
 | workload | 工作负载 |
 | simulation / simulator | 仿真 / 仿真器 |
+| TTLT / TBT | 至最后一个 token 的时间 / 相邻 token 之间的时间（time to last token / time between tokens）；前者是整请求延迟，后者描述输出节奏 |
+| ISL / OSL | 输入序列长度 / 输出序列长度（input/output sequence length）；`8k/1k` 是报告的标称输入、输出长度口径 |
+| TPS | 每秒 token 数（tokens per second）；`mixed TPS` 沿用原报告的混合吞吐口径 |
+| SLA | 服务等级约定（service-level agreement）；本文的 SLA 延迟指服务需要满足的延迟约束 |
+| GQA / MoE | 分组查询注意力 / 混合专家（grouped-query attention / mixture of experts） |
+| NoC | 片上网络（network on chip），用于芯片内部模块通信 |
+| QoR / DV / PD | 结果质量 / 设计验证 / 物理设计（quality of results / design verification / physical design） |
+| spatial architecture | 空间架构；程序需要显式考虑计算、存储和通信资源的放置及数据移动 |
 
 ### 译者阅读导航（不属于原 deck）
 

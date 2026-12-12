@@ -20,6 +20,7 @@ from .overlay_route_m import _case_from_document, _feedback_by_label, _run_backe
 SCHEMA = "shapeforge.route-m-recheck-audit.1"
 
 
+# 重放只读取命令显式给出的 run 内源码，并核对精确 SHA；路径逃逸或字节不符的输入直接缺失。
 def _sources(run_dir: Path, wrapper: dict[str, Any], document: dict[str, Any]) -> dict[str, str]:
     """@brief 只接受重测命令里的精确路径，且字节必须等于记录的 SHA。"""
     command = wrapper.get("command") or []
@@ -69,6 +70,7 @@ def audit(
     trust_root = Path(trust_root)
     prompt = str(prompt_sha1 or trust.current_prompt_sha1())
     protocol = str(protocol_version or trust.current_protocol_version())
+    # 真实门迹与离线重放分开计数；没有真实文件表示覆盖不可用，不是零成功率。
     actual_files = sorted(runs_root.rglob("harness_route_m.jsonl"))
     actual_traces = 0
     actual_shadows = 0
@@ -108,6 +110,7 @@ def audit(
         config = json.loads((run_dir / "run_config.json").read_text(encoding="utf-8"))
         target_id = str((config.get("target") or {}).get("id") or case.get("chip") or "")
         task = str(config.get("task") or case.get("task") or "")
+        # judge 只在内存运行；shadow_eligible 不产出 overlay、授权或激活，也不替代真实 shadow run。
         trace = judge(
             case,
             target_id=target_id,

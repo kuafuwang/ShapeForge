@@ -578,6 +578,7 @@ def format_summary(summ: TraceSummary, top: int = 14) -> str:
         stats.append(f"p10 {summ.dispatch_us_p10:.1f}")
     if summ.dispatch_us_p90 is not None:
         stats.append(f"p90 {summ.dispatch_us_p90:.1f}")
+    # 跟踪本身会扰动时序；这些区间和计数器只用于诊断，不能替代正常评测的墙钟样本或发布确认。
     L.append(
         f"  indicative only (tracing perturbs timing): {interval} "
         + (", ".join(stats) or "no dispatch durations")

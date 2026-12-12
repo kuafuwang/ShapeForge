@@ -539,7 +539,17 @@ def _workspace_uses(term: Any, *, workspace_names: set[str], where: str) -> tupl
                     f"{where}.workspace[{position}]: a workspace declaration is a name or {{name, zero}}, got "
                     f"{sorted(item)}"
                 )
-            name, zero = str(item["name"]), bool(item["zero"])
+            if not isinstance(item["name"], str):
+                raise GeometryError(
+                    f"{where}.workspace[{position}]: name must be a string, got {type(item['name']).__name__}"
+                )
+            if not isinstance(item["zero"], bool):
+                # ``bool("false") is True`` — a string zero silently requests clearing the
+                # workspace.  The flag is a real bool or the declaration is refused.
+                raise GeometryError(
+                    f"{where}.workspace[{position}]: zero must be a boolean, got {item['zero']!r}"
+                )
+            name, zero = item["name"], item["zero"]
         else:
             raise GeometryError(f"{where}.workspace[{position}]: unsupported declaration {item!r}")
         if name not in workspace_names:

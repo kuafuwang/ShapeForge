@@ -37,6 +37,7 @@ def command_backup(args: argparse.Namespace) -> int:
 
 
 def command_restore(args: argparse.Namespace) -> int:
+    # 恢复只落地备份并保留 restored.marker；非终态 job 默认隔离，不能因 restore 成功就自动续跑。
     target = JobStore.restore_backup(args.backup, args.state_dir)
     print(f"restored backup into {target.parent}; nonterminal jobs are quarantined")
     return 0
@@ -69,6 +70,8 @@ def command_inspect(args: argparse.Namespace) -> int:
 
 
 def command_release(args: argparse.Namespace) -> int:
+    # release 是 operator 对单个 request 的显式状态转换，不是备份完整性证明；
+    # 其他恢复出的非终态 job 仍保持 quarantined，等待各自检查。
     store = _store(args.state_dir, args.keyring_file)
     try:
         snapshot = store.release_quarantine(args.request_id)

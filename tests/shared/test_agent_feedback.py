@@ -113,6 +113,22 @@ def test_a_missing_probe_or_an_escaping_path_is_downgraded(tmp_path):
     assert escaped["items"][0]["premise"] == "downgraded"
 
 
+def test_a_probe_that_only_exists_at_the_repo_root_is_not_verified(tmp_path):
+    """@brief 仓库常驻文件（README.md 等）不能把空洞前提抬成 verified。
+
+    @param tmp_path 临时目录，充当仓库根；探针只存在于这里。
+    """
+    (tmp_path / "README.md").write_text("# project\n")
+    work = tmp_path / "agent_work" / "r1.p0"
+    work.mkdir(parents=True)
+    parsed = parse_feedback(
+        "# 被否决的前提\n- [已实测: README.md | 速率 | 1] 空洞命题\n",
+        work=work, repo=tmp_path,
+    )
+    assert parsed["items"][0]["premise"] == "downgraded"
+    assert "探针文件不存在" in parsed["items"][0]["text"]
+
+
 def test_peer_tips_expire_unverified_claims_and_stay_inside_one_run(tmp_path):
     """@brief 验证同伴提示里未验证的命题两次会话后就过期，已验证的保留，并且不跟到其他运行。
 

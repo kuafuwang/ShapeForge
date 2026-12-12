@@ -711,6 +711,7 @@ class EvaluationOutbox:
                 "receipt_mismatch", "retained receipt signature identity differs from the signed result",
             )
 
+    # 回执、证据、报告与签名必须绑定同一请求和候选；key id 只负责定位钥匙，不能证明保留字节未被改写。
     def _validate_result(self, request: EvaluationRequest, result: EvaluationResult) -> None:
         receipt_id = validate_receipt(result, request)
         if self.npu_contract:
@@ -1107,6 +1108,7 @@ class EvaluationOutbox:
             candidate_sha256=candidate_sha256, source_bytes=source_bytes,
         )
 
+    # 发送前先持久化 pending；重启后 completed 可重放，pending/unavailable 仍只是未知上下文，不能当成已评测。
     def begin(self, request: EvaluationRequest, *, epoch: str = "") -> EvaluationResult | None:
         """Return a completed result or persist a pending request before sending."""
         self.require_wire_digest(request)
@@ -1146,6 +1148,7 @@ class EvaluationOutbox:
         write_json_atomic(path, self._document(request, epoch=epoch, status="pending", created_at=time.time()))
         return None
 
+    # 写入前先走身份与回执校验；结果信封和状态行分开落盘，重放时必须重新认证，不能只信状态字段。
     def complete(self, request: EvaluationRequest, result: EvaluationResult) -> None:
         """Atomically retain the result envelope and mark the request completed."""
         self.require_wire_digest(request)

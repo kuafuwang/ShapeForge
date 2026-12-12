@@ -49,10 +49,12 @@ def to_raw(t: torch.Tensor, dtype: str | DType) -> bytes:
     d = _dt(dtype)
     t = t.detach().to("cpu").contiguous()
     if d.name == "u32":
+        # u32 以 int32 位模式落盘，from_raw 再用 0xFFFFFFFF 掩码恢复无符号值，避免高位被解释成负数。
         t = t.to(torch.int64).to(torch.int32)
     else:
         t = t.to(d.torch)
     if d.kind == "float" and d.nbytes == 2:
+        # 半精度浮点先转换到声明的存储类型，再按整数位模式取字节；NumPy 不需要理解 bf16 的数值类型。
         return t.view(d.raw_torch).numpy().tobytes()
     return t.numpy().tobytes()
 

@@ -391,6 +391,7 @@ def _situation_delivery(brief, rows: list[dict]) -> dict:
 
 
 def _local_receipt(brief, task: str, renderer: str, max_bytes: int) -> tuple[dict, list[dict], int]:
+    # 静态边界或动态预算重放不完全一致时只产出 unverified 回执，不猜测分块送达结论。
     static = _static_prefix(task, brief)
     if static is None:
         return _unverified(task, renderer, "the generated static TASK boundary is missing"), [], -1
@@ -588,6 +589,7 @@ def record_receipt(brief, work: Path, task_text: str, *, renderer: str, task_sha
     """Build a receipt and atomically write it outside the model-writable workdir."""
     from . import control
 
+    # 回执绑定 TASK 摘要；规范会话把它写到模型工作目录之外，只用于送达审计，不提升证据等级。
     receipt = build_receipt(brief, task_text, renderer=renderer)
     if receipt["task_sha256"] != str(task_sha256):
         raise ValueError("the delivery receipt TASK digest differs from prompt_surface_digest")

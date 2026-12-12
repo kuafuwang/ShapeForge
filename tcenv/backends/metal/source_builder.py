@@ -335,6 +335,7 @@ class MetalSourceBuilder:
     ) -> BuildOutcome:
         """Assemble, compile and create the pipeline through the Metal runtime."""
 
+        # 这个 deadline 只约束构建尝试；执行与性能测量仍归 evaluator/runtime，build evidence 不等于 evaluation evidence。
         started = time.monotonic()
         if deadline_monotonic is not None and started >= deadline_monotonic:
             raise BuildError("deadline", "the Metal compile deadline expired before compilation")
@@ -489,6 +490,8 @@ class MetalSourceBuilder:
                 }
                 for index, kernel in enumerate(kernels)
             ]
+        # 候选构建里，source_sha256/candidate_sha256 标识原始交付，assembled_sha256 还包含 harness 契约头。
+        # handle 是本进程持有的可执行管线资源；native digest 只描述规范 descriptor，不序列化活句柄。
         native = NativeExecutable(
             backend_id="metal",
             kind="compute-pipeline",

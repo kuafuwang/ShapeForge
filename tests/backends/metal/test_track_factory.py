@@ -57,6 +57,27 @@ def test_an_unknown_implementation_version_fails_closed():
         adapter_for_track(changed)
 
 
+def test_interface_only_tilelang_track_has_no_v2_submission_operations():
+    """@brief interface_only 的 /1 不许解析出恒报 measured/publishable 的 v2 提交操作。"""
+    from taic.backend_operations import resolve_v2_operations
+
+    spec = load_track_registry().get("tilelang-pipeline", version=1)
+    assert spec.status == "interface_only"
+    with pytest.raises(UnsupportedContractCapability, match="v2_submission"):
+        adapter_for_track(spec).resolve("v2_submission")
+    with pytest.raises(UnsupportedContractCapability, match="does not implement the TAIC v2 submission operations"):
+        resolve_v2_operations(load_target("apple-m4-max"), "tilelang-pipeline", 1)
+
+
+def test_available_tilelang_tracks_keep_measured_v2_submission_operations():
+    """@brief 已可用的 /2、/3 仍解析出实测提交操作（拒绝只针对 interface_only）。"""
+    from taic.backend_operations import resolve_v2_operations
+
+    for version in (2, 3):
+        operations = resolve_v2_operations(load_target("apple-m4-max"), "tilelang-pipeline", version)
+        assert operations.measurement_kind == "measured"
+
+
 def test_an_unregistered_track_is_rejected_before_any_msl_projection(tmp_path, monkeypatch):
     root = tmp_path / "tasks"
     load_p1_task(root)

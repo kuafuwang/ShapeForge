@@ -48,6 +48,7 @@ def render_remote_contract(brief: SessionBrief, *, max_bytes: int | None = None)
     @return the remote-profile TASK text.
     @raises RuntimeError if the local renderer's anchors are no longer present.
     """
+    # 先渲染本地合同再按固定锚点替换；锚点漂移就失败，避免把控制机路径或自测命令泄漏到远端 TASK。
     text = render_contract(brief)
     # The two command sections are exactly the span between these headings.
     start = text.index("\n# 验证命令\n")
@@ -86,6 +87,7 @@ def render_remote_contract(brief: SessionBrief, *, max_bytes: int | None = None)
         removed = tail if stop < 0 else tail[:stop]
         text = text.replace(removed, "", 1)
     text = text.replace("`--timed`", "外层评测")
+    # 这份 TASK 只声明远端工作区边界；外层仍在控制机独立评测，模型写下的数字不会因此成为成绩。
     if max_bytes is not None and len(text.encode("utf-8")) > max_bytes:
         raise RuntimeError("the remote TASK profile overran its own byte budget")
     return text

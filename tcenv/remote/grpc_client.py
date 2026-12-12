@@ -555,6 +555,7 @@ class GrpcEvaluator:
 
     # -- transport helpers --------------------------------------------------
     def _metadata(self) -> tuple[tuple[str, str], ...]:
+        # 每次 RPC 重新读取短期会话授权；共享 TLS 连接只提供传输身份，不承载永久作业权限。
         token = self.token_provider(self.run_id, self.session_id)
         if not isinstance(token, str) or not token:
             raise EvaluationUnavailable("grant_missing", "no session grant is available for this session")
@@ -1006,6 +1007,7 @@ class GrpcEvaluator:
                     self._active.pop(external.request_id, None)
 
     def _submit_with_grace(self, external: Any) -> pb.JobSnapshot:
+        # Submit 传输失败不代表服务端未接收；先按完整请求身份查持久快照，避免盲目重交制造第二个作业。
         grace_retries = 0
         while True:
             try:
@@ -1072,6 +1074,7 @@ class GrpcEvaluator:
         )
         backoff = 0.1
         expected = self._expected_for_submit()
+        # Watch 只是通知优化；流结束或中断后以 GetJob 的持久快照重新对账，事件流不是唯一事实来源。
         while True:
             remaining = deadline - self.clock()
             if remaining <= 0:
@@ -1250,6 +1253,7 @@ class GrpcEvaluator:
             "evidence": evidence_descriptor,
             "receipt": receipt,
         }
+        # 先核对请求、attempt、候选、设备组与 capability 身份，再认证原始签名文档，不能先信 report 内容。
         self.keyring.verify(
             site_id=provenance["site_id"],
             key_id=signature["key_id"],
@@ -1257,6 +1261,7 @@ class GrpcEvaluator:
             signature=signature["signature"],
             dialect=self.contract,
         )
+        # 签名认证描述符与来源，不替代对 report/evidence 内容的独立校验，也不单独构成硬件真实性证明。
         try:
             report = gc.report_json(report_bytes)
             evidence = gc.evidence_json(evidence_bytes)

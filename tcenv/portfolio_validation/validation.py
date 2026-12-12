@@ -317,6 +317,8 @@ class ValidationPlan:
                 f"validation requests {unseen_count} unseen instances but only {len(eligible)} are available"
             )
         master = _master_key(master_seed)
+        # required 边界/尾部/资源点先固定进入 unseen，再从剩余候选池派生选择顺序；
+        # master seed 只参与 HMAC，不进入计划文档或候选可见视图。
         ranked = sorted(
             (key for key in eligible if key not in required),
             key=lambda key: _selection_digest(
@@ -392,6 +394,8 @@ class ValidationPlan:
     ) -> None:
         """@brief resume 必须同时钉住 plan 与 freeze，再重算所有 fresh seeds。"""
         _digest(expected_plan_digest, where="expected_plan_digest")
+        # resume 不信任序列化 seeds：先闭合外部钉住的 plan 与 freeze，再用外部密钥重算，
+        # 防止恢复过程偷换验证计划、候选字节或 fresh 输入。
         self.validate_for(freeze)
         if self.digest != expected_plan_digest:
             raise TaskContractError("validation plan is not the externally pinned plan")

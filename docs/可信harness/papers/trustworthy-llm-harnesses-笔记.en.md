@@ -11,7 +11,7 @@ These notes primarily record what was found, what the abstract says, and why the
 
 | Abbreviation or term | One-sentence meaning |
 | --- | --- |
-| LLM | Large language model. The article discusses behavior produced jointly with an external execution system in an agent |
+| LLM | Large language model. The article discusses behavior produced jointly by the model and an external execution system within an agent |
 | Harness | The execution layer that assembles context, exposes tools, manages state and retries, and checks intermediate results |
 | Trajectory | The complete run from context, actions, and tool results to final state, not just the final answer |
 | Paired contrast | Compare two harnesses on the same tasks, model, environment, and budget |
@@ -80,11 +80,13 @@ This pass also added checks of the author, the abstract, and secondary literatur
    why marginal subgroup gaps can mislead; **how differential evaluator bias contaminates comparisons between harnesses**.
 5. **Report form**: give a reference protocol, and argue for a **Pareto profile** rather than a single leaderboard score.
 
-The two points most useful to this repository (abstract-level inference; the details can be confirmed only by reading the full text):
+Below, `plan-01/02/05/08` are repository work-package identifiers, not sections or conclusions of the paper; an arm is one configuration branch of a controlled comparison. These mappings remain abstract-level transfer hypotheses.
+
+The connections most useful to this repository (abstract-level inference; the details can be confirmed only by reading the full text):
 
 - **"Differential evaluator bias contaminates the comparison"** corresponds directly to plan-05: if the judge, self-check, and evaluation paths of the two groups are inconsistent, the harness effect that comes out contains a judge difference. Our `reviewer`, self-check, and remote evaluation endpoint should all be treated as potential bias sources.
-- **A Pareto profile rather than a single score** is the external basis of plan-08's "five-axis metrics are not composed into a score";
-  "approximate verification bounds the loss of correctness" corresponds to plan-01: sampled differential checking is not a proof. It has to be able to give an error bound.
+- **A Pareto profile rather than a single score** is the external basis of plan-08's "five-axis metrics are not composed into a score".
+- **"Approximate verification bounds the loss of correctness"** corresponds to plan-01: sampled differential checking is not a proof. It has to be able to give an error bound.
 
 ## 5. Acquisition status of the full text and other introductions
 
@@ -114,11 +116,11 @@ These materials discuss the same problem domain (measurement and audit of a harn
 | --- | --- |
 | `2605.14271_auditing-agent-harness-safety.pdf` | HarnessAudit: audits boundary compliance, execution fidelity, and system stability of a full execution trajectory; 210 tasks, 8 domains; points out that "task completion" and "safe execution" disagree, and that violations accumulate as the trajectory grows |
 | `2605.27922_harness-bench.pdf` | Harness-Bench: compares **configuration-level** harness effects under a shared task environment, budget, and protocol; 106 sandbox offline tasks, 5,194 trajectories |
-| `2609.05736_beyond-prompts-tool-agent-harness.pdf` | Resource-constrained harness selection under a fixed model; reports held-out lift, worst-condition improvement, repeatability, and RelLift95(B). Closest to this repository's "effects should be estimated conservatively" |
+| `2609.05736_beyond-prompts-tool-agent-harness.pdf` | Resource-constrained harness selection under a fixed model; reports held-out lift, worst-condition improvement, repeatability, and RelLift95(B). Closest to this repository's "effects should be estimated conservatively". Here, held-out lift is improvement on held-out tasks, and RelLift95(B) is a conservative lower-bound estimate of the selected harness's gain under budget B |
 | `articles/contextos_agent-harness-benchmark-protocol.md` | Blog: the Agent Harness Benchmark protocol, requiring explicit denominators (trusted completion, forbidden-effect rate, benign overblocking, and so on) |
 | `articles/hugobowne_how-evals-are-central-to-harness-engineering.md` | Blog (Antaripa Saha / Hamel Husain / Hugo Bowne-Anderson, 2026-09-01): evals are the core feedback mechanism of harness engineering |
 
-The three closest items already in the index are still `2604.25850` (AHE), `2609.00006` (harness source anatomy), and `2510.11977` (HAL).
+The three closest items already in the index are still `2604.25850` (Agentic Harness Engineering, AHE), `2609.00006` (harness source anatomy), and `2510.11977` (Holistic Agent Leaderboard, HAL).
 
 ## 7. Citation advice
 

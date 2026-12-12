@@ -123,6 +123,7 @@ def refresh_stale_hint(
     row = document["topics"].get(str(topic))
     if not isinstance(row, dict):
         raise TopicError(f"no tool topic {topic!r}")
+    # 文件变化只产生“可能过期”提示；同路径零复现也只是证据，不能代替具名 change_ref 关单。
     before = dict(row.get("modules") or {})
     after = {str(key): str(modules_now.get(key) or "") for key in before}
     changed = any(before.get(key) != after.get(key) for key in before)

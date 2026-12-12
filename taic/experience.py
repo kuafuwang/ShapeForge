@@ -115,6 +115,7 @@ def build_experience_index(roots: list[Path], *, exclude_runs: set[str] | None =
                 if not isinstance(speed, (int, float)) or isinstance(speed, bool):
                     continue
                 source = kernel_path.read_text()
+                # 只有超过前一最佳千分之五才形成经验对；最佳仍持续更新，避免一直对照早期慢核而放大收益。
                 if best_source is not None and best_speed is not None and speed > best_speed * 1.005:
                     added = sorted(_present(source, backend_id) - _present(best_source, backend_id))
                     wins.append({"task": report.get("task"), "bound": _bound(report), "added": added, "ratio": speed / best_speed})

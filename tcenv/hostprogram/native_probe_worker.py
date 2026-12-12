@@ -30,6 +30,8 @@ def _beat(path: Path, marker: str) -> None:
         os.close(fd)
 
 
+# 候选源码只在 bounded worker 内编译、加载和执行；控制进程只消费结构化结果。
+# 心跳把编译与调用阶段暴露给父进程，原生崩溃或超时由父进程回收，不能靠这里的异常捕获。
 def evaluate_probe(payload: Mapping[str, Any], heartbeat: Path) -> dict[str, Any]:
     from taic.task_binding import bind_task
     from tcenv.hostprogram.contract import host_contract_spec
@@ -64,6 +66,8 @@ def evaluate_probe(payload: Mapping[str, Any], heartbeat: Path) -> dict[str, Any
         logical = contract.reference.generate(contract.instance, str(payload["case"]), int(payload["seed"]))
         shapes = {tensor.name: tensor.shape for tensor in contract.instance.tensors}
         dtypes = {tensor.name: tensor.dtype for tensor in contract.instance.tensors}
+        # 逻辑张量先舍入并序列化为声明的存储字节，mapped 输入和按需读取 callback 共用这份快照。
+        # 候选看到的是本次 case 的 ABI 数据，而不是控制侧可变的浮点张量对象。
         raw = {
             name: to_raw(round_to(value.reshape(tuple(int(v) for v in shapes[name])), dtypes[name]), dtypes[name])
             for name, value in logical.items()

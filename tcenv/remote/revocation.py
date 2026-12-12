@@ -127,6 +127,8 @@ def certificate_sha256(pem: bytes | bytearray | memoryview | str) -> str:
 def peer_certificate_sha256(context: grpc.ServicerContext) -> str | None:
     """Return the authenticated peer leaf fingerprint, or ``None`` without a peer cert."""
 
+    # 无法取得或解析已认证 leaf 时返回 None，由 RPC 授权层按 mTLS 要求拒绝；
+    # 证书解析失败不能被解释成“未吊销”而继续通过 session grant。
     try:
         auth = context.auth_context()
     except Exception:  # pragma: no cover - defensive for non-TLS contexts

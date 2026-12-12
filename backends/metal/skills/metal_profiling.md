@@ -3,6 +3,8 @@
 Metal does not expose NCU-style hardware counters to programs, so the environment reports what can be measured reliably.
 This document explains each field of the feedback you receive after a candidate is evaluated and how to turn it into the next optimization.
 
+Read the status first. If it is not `ok`, fix that before using the performance sections; otherwise continue through performance and the roofline, then use pipeline statistics or an optional trace to test a specific hypothesis.
+
 ## Status line
 Keywords: status stage ok rejected compile_error abi_error unsafe incorrect runtime_error timeout crash
 
@@ -55,7 +57,7 @@ The roofline uses peaks measured on this chip (a read-only kernel and a copy ker
 Keywords: maxTotalThreadsPerThreadgroup register pressure static threadgroup memory occupancy
 
 `maxTotalThreadsPerThreadgroup` is the pipeline's threadgroup launch limit. It is not a reliable register-pressure measurement on its own: without an explicit attribute it commonly reports the device cap, and a lower value can come from threadgroup memory or an explicit limit. Use it with a real spill/register signal and the measured time.
-and fewer resident threads, which hurts latency hiding. `static threadgroup memory` is what the kernel declares; more than half of the 32 KiB limits residency.
+High register use can mean fewer resident threads, which hurts latency hiding. `static threadgroup memory` is what the kernel declares; more than half of the 32 KiB limits residency.
 Hints are printed when either looks problematic.
 
 ## Instruments trace (optional, on demand)

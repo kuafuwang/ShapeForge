@@ -367,6 +367,42 @@ def test_bridge_cli_reads_the_session_token_from_the_environment(tmp_path, monke
     assert "ok" in capsys.readouterr().out
 
 
+def test_bridge_cli_exits_1_for_a_simulated_ok_report(tmp_path, monkeypatch, capsys):
+    """@brief 模拟评测哪怕报告 status=ok，自测桥也必须退出 1：它没有设备正确性或计时证据。"""
+    from taic.selfcheck_bridge import main
+
+    class SimulatedExecutor(FakeExecutor):
+        def selfcheck(self, request):
+            result = super().selfcheck(request)
+            result.report.correctness = {
+                "simulated": True,
+                "coverage": {"kind": "simulated", "device_execution": False},
+            }
+            result.report.benchmark = {"simulated": True, "timing_available": False}
+            result.provenance = EvaluatorProvenance(
+                schema_version=1, epoch="e" * 64, site_id="local", device_id=request.target_id,
+                backend="sim-npu", backend_version="1", target_id=request.target_id,
+                worker_build="w", task_pack_digest="p" * 64, calibration_digest="c" * 64,
+                protocol_version="1", request_digest=request.request_digest,
+                measurement_kind="simulated", publication_allowed=False,
+            )
+            return result
+
+    executor = SimulatedExecutor()
+    server = SelfCheckServer(_config(tmp_path), executor, _short_socket())
+    token_file = tmp_path / "selfcheck.token"
+    token_file.write_text("test-token")
+    (tmp_path / "candidate.metal").write_text("kernel void demo() {}")
+    monkeypatch.chdir(tmp_path)
+    with server:
+        status = main([
+            "--socket", str(server.socket_path), "--token-file", str(token_file),
+            "--kernel", "candidate.metal", "--quick",
+        ])
+    assert status == 1
+    assert "simulated" in capsys.readouterr().out
+
+
 def test_server_provisions_and_removes_a_0600_token_file(tmp_path):
     """@brief host 生成 0600 token 文件，stop 后删除，不把 token 写进 argv。"""
     token_path = tmp_path / "selfcheck.token"

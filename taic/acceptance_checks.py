@@ -24,6 +24,7 @@ class CheckDefinition:
 
 
 def _definitions() -> dict[str, CheckDefinition]:
+    # 提案只能引用这里登记的编号；测试节点与适用路径由宿主固定，不能借描述字段注入命令或导入。
     rows = (
         CheckDefinition("reporting.offline_contract", "A read-only reporting change has an offline regression check.", ("tests/shared/test_acceptance.py",), ("tcenv/report.py",)),
         CheckDefinition("tools.offline_protocol", "A host-mediated offline tool obeys its typed protocol.", ("tests/backends/metal/test_tool_protocol.py",), ("tcenv/tools/",)),
@@ -79,6 +80,7 @@ def run_checks(items: list[dict], *, worktree: Path, project: Path) -> list[dict
         output = (completed.stdout + "\n" + completed.stderr)[-4000:]
         record["exit_code"] = completed.returncode
         record["output_excerpt"] = output
+        # 退出码为零但测试被跳过仍不算验收通过，避免把缺失能力误记为成功证据。
         record["passed"] = completed.returncode == 0 and not re.search(r"\b[1-9]\d* skipped\b", output)
         if not record["passed"]:
             record["reason"] = "registered check failed or was skipped"

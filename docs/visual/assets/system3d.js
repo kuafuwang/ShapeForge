@@ -299,6 +299,155 @@
     },
   };
 
+  // Plain-language narration and visual metaphors. These explain the existing
+  // protocol; they are not a second specification or a source of measurements.
+  const visual = (kind, label, extra = {}) => ({ kind, label, ...extra });
+  const STORYBOOK = {
+    pipeline: {
+      analogies: [
+        '就像考试开始前封存试卷和评分规则，之后谁都不能临时改题。',
+        '候选像一份待验货的设计图：可以很有创意，但还不能直接当成合格产品。',
+        '像机场安检：东西必须重新过机器，旅客自己说“没问题”不算数。',
+        '像给证物封箱：里面装了什么、谁送来的、在什么环境下检查，都要写清楚。',
+        '模拟考第一不等于正式录取；同一名选手还要换一批新题重新测。',
+        '发布像盖章放行：候选、复测和计时记录必须对得上，缺一项都不能放行。',
+      ],
+      visuals: [
+        visual('lock', '合同冻结'), visual('assemble', '候选只是输入'), visual('scan', '独立复核'),
+        visual('seal', '证据封箱'), visual('split', '搜索 ≠ 确认', { labels: ['SEARCH BEST', 'FRESH'] }),
+        visual('sign', '唯一发布门'),
+      ],
+    },
+    trust: {
+      analogies: [
+        '像隔着玻璃窗递图纸：对方可以设计，但不能伸手改实验室的仪器。',
+        '像先投进持久信箱，再等待领取；网络断一下，也不会把同一封信重复投递。',
+        'grant 像一次性通行证，TLS 像保密运输车；它们保护通行，不替包裹内容背书。',
+        'Worker 像独立实验室：先核对收到的确实是这道任务，再开始实验。',
+        '签名像火漆印：报告、证据和回执封在一起，拆换任何一部分都会露馅。',
+        '重放像拿着原件再验一次，而不是因为“上次看过”就直接相信复印件。',
+      ],
+      visuals: [
+        visual('boundary', '不可信输入'), visual('lock', '先落盘'), visual('boundary', '结构化通行证'),
+        visual('scan', '受信执行'), visual('sign', '签名证据'), visual('replay', '重新验签'),
+      ],
+    },
+    portfolio: {
+      analogies: [
+        '像先画配送地图：候选自己说明负责哪些地址，系统只检查地图是否合法。',
+        '像为不同鞋码准备不同的鞋：每双都有固定型号，不能混成一个标签。',
+        '像车站闸机只开一条通道：一个运行时实例只能命中一个特化变体。',
+        '像主路没覆盖时走独立辅路：仍能到达，但辅路时间不能记到主路成绩里。',
+        '像分别统计直达乘客和包含换乘的全程乘客，两个数字回答不同问题。',
+      ],
+      visuals: [
+        visual('assemble', '覆盖计划'), visual('route', '按 shape 特化'), visual('route', 'EXACTLY ONE'),
+        visual('split', '成绩不能混算', { labels: ['VARIANT', 'FALLBACK'] }),
+        visual('split', '两种问题，两把尺', { labels: ['HIT SPEEDUP', 'END TO END'] }),
+      ],
+    },
+    evaluation: {
+      analogies: [
+        '考生只能交答卷，不能顺手改答题卡、监考规则或计时器。',
+        '像把图纸真的造出来：造不出来有记录，但造出来还不代表能用。',
+        '像检查插头的形状和电压：数学再对，接错接口也不能正确运行。',
+        '像给机器加防护栏：越界、乱写或偷偷改输入，都要被拦下。',
+        '像对完整答案，而不是只看第一题；输出和允许修改的状态都要核对。',
+        '像两名选手交替跑步，减少先后顺序和赛场噪声造成的偏差。',
+        '成绩单只证明这一次考试；要对外宣传，还要经过 fresh 确认。',
+      ],
+      visuals: [
+        visual('lock', '只接收候选'), visual('assemble', '真实构建'), visual('scan', 'ABI / LAUNCH'),
+        visual('boundary', '越界即拒绝'), visual('compare', 'scaled_error'), visual('measure', '交错计时'),
+        visual('seal', '本次判决 ≠ 发布'),
+      ],
+    },
+    varlen: {
+      analogies: [
+        '像把长短不一的绳子放进同一只箱子，而不是给每条绳子单独准备盒子。',
+        '像给每段绳子贴刻度：从 0 开始，最后必须正好到总 token 数。',
+        '像按装箱单核对本批货物：这批到底有多少、每条多长，都要先弄清。',
+        '像调度员先画搬运路线；路线由候选设计，但必须在受控环境里生成。',
+        '箱子可以比货物大，但空位必须贴警示，不能把填充物当货物验收。',
+        '机器只按路线处理有效格子；可以循环工作，但不能无限运行。',
+        '验收只看清单内的货物和允许修改的位置，箱子尾部不能充当答案。',
+      ],
+      visuals: [
+        visual('pack', '变长序列装箱'), visual('timeline', '0 → total_tokens'), visual('compare', '本批真实 shape'),
+        visual('assemble', 'HOST TILING'), visual('pack', '有效区 / poison'), visual('scan', '按几何执行'),
+        visual('compare', '只验收有效输出'),
+      ],
+    },
+    identity: {
+      analogies: [
+        '像给原稿按指纹：运输包装的名字不能冒充原稿本身的身份。',
+        '像把多页材料按规定顺序装订，避免换种摆法就被误认为另一份材料。',
+        '像浇筑前冻结模具：实际怎样执行，不能看到结果后再回头选择。',
+        '把冻结模具也放进证物袋再封口，保证它确实参与了这次执行。',
+        '像记录裁判、赛道和天气：同一候选换个判卷环境，也不是同一次评测。',
+        '像同一名选手换一天重新检录和比赛，而不是引用训练时的最好成绩。',
+        '所有印章都要互相对得上；任何一处身份缺口，都不能发布。',
+      ],
+      visuals: [
+        visual('seal', 'CANDIDATE SHA'), visual('assemble', 'CANONICAL'), visual('lock', 'GEOMETRY FROZEN'),
+        visual('seal', 'ARTIFACT SET'), visual('compare', 'ORACLE / BASELINE / ENV'),
+        visual('split', '同一候选，重新测', { labels: ['SEARCH', 'FRESH'] }), visual('sign', '身份闭合'),
+      ],
+    },
+    search: {
+      analogies: [
+        '像两位司机轮流开车，不是很多人同时投票决定哪个答案正确。',
+        '像接力赛交棒：新会话拿到上场笔记，但不会假装记得上一场。',
+        '像每跑一段就写下里程和花费，恢复时按日志继续，而不是凭印象。',
+        '像旅行预算和停靠点：下一次付费出发前，先检查还能不能走、该不该走。',
+        '像多次试跑后的当前最好成绩，挑出来的第一名天然带有选择偏差。',
+        '像决赛前重新检录：先复核旧题，再用新题测同一个优胜候选。',
+        '确认书上的编号必须和候选编号一致，安静计时和发布许可也都要成立。',
+      ],
+      visuals: [
+        visual('timeline', 'FIRST → SECOND'), visual('replay', '新会话接力'), visual('seal', 'CHECKPOINT'),
+        visual('budget', '先过预算门', { label: 'BUDGET' }), visual('measure', 'SEARCH BEST'),
+        visual('split', '复核 + fresh', { labels: ['REPLAY', 'FRESH'] }), visual('sign', '绑定后才发布'),
+      ],
+    },
+    prompt: {
+      analogies: [
+        '像先锁死比赛规则：提示词可以解释规则，却不能趁写提示时改规则。',
+        '像出发时复印并封存地图，仓库里的地图以后改版，也不会偷换本次行程的地图。',
+        '像把上次经验和审核过的建议放进行囊，而不是把所有聊天记录都倒进去。',
+        '像把合同、地图和行囊放上装配台，先核对清楚，再交给执行者。',
+        '像固定容量背包：必需合同先装，动态经验共享剩余空间，不能无限塞。',
+        '像把同一本任务书交给新司机；司机负责开车，不负责改交通法规。',
+        '像作品送回独立质检，作者自己报的分数不会直接写进验收单。',
+        '像把本场经验交给下一班车：新种子、新反馈，重新形成下一份任务书。',
+      ],
+      visuals: [
+        visual('lock', '静态任务合同'), visual('seal', 'FROZEN GUIDANCE'), visual('assemble', 'HISTORY + OVERLAY'),
+        visual('assemble', 'SESSION BRIEF'), visual('budget', '12 KB / 5400 B'), visual('route', 'TASK → AGENT'),
+        visual('scan', '外层独立评测'), visual('replay', '反馈接力'),
+      ],
+    },
+    npu: {
+      analogies: [
+        '模拟器也使用同一张考卷，但答完模拟卷不代表真实设备已经支持。',
+        '像保存每粒积木的精确位置，之后可以逐字节核对和回放。',
+        '像用木偶排练设备操作：能练消息流程，但木偶不是硬件驱动。',
+        '封条能证明包裹没被动过，却不能证明包裹里的机器真的跑过。',
+        '像飞行模拟器：可以验证流程和仪表，但报告必须明确写着“模拟”。',
+        '模拟飞行时长不能当成真机驾照；没有真机证据，NPU-P0 就仍然 blocked。',
+      ],
+      visuals: [
+        visual('lock', '同一任务合同'), visual('seal', '精确字节'), visual('boundary', 'FAKE SERVICE'),
+        visual('sign', '完整性 ≠ 真机'), visual('simulate', 'SIMULATED = TRUE'), visual('blocked', 'NPU-P0 BLOCKED'),
+      ],
+    },
+  };
+  const SUPPORTED_EFFECTS = new Set([
+    'lock', 'assemble', 'scan', 'seal', 'split', 'sign', 'boundary', 'replay',
+    'route', 'compare', 'measure', 'pack', 'timeline', 'budget', 'simulate', 'blocked',
+  ]);
+  for (const [sceneId, story] of Object.entries(STORYBOOK)) SCENES[sceneId].story = story;
+
   function validateScenes() {
     for (const [sceneId, scene] of Object.entries(SCENES)) {
       const ids = new Set(scene.nodes.map((item) => item.id));
@@ -308,6 +457,12 @@
       }
       for (const item of scene.stages) {
         if (!ids.has(item.active)) throw new Error(`${sceneId}: unknown stage node ${item.active}`);
+      }
+      if (!scene.story || scene.story.analogies.length !== scene.stages.length || scene.story.visuals.length !== scene.stages.length) {
+        throw new Error(`${sceneId}: narration and visual metadata must cover every stage`);
+      }
+      for (const effect of scene.story.visuals) {
+        if (!SUPPORTED_EFFECTS.has(effect.kind)) throw new Error(`${sceneId}: unsupported effect ${effect.kind}`);
       }
     }
   }
@@ -357,6 +512,13 @@
     const progress = document.querySelector('#scene-progress');
     const play = document.querySelector('#scene-play');
     const reset = document.querySelector('#scene-reset');
+    const previousStage = document.querySelector('#scene-prev');
+    const nextStage = document.querySelector('#scene-next');
+    const cameraMode = document.querySelector('#scene-camera');
+    const chapterCount = document.querySelector('#scene-chapter-count');
+    const chapterTitle = document.querySelector('#scene-chapter-title');
+    const analogy = document.querySelector('#scene-analogy');
+    cameraMode.hidden = true;
     const tabs = [...document.querySelectorAll('[data-scene]')];
     const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const state = {
@@ -462,6 +624,8 @@
     }
 
     function drawParticle(item, byId, camera) {
+      const activeId = state.stageIndex >= 0 ? SCENES[state.sceneId].stages[state.stageIndex].active : '';
+      if (item.from !== activeId && item.to !== activeId) return;
       const phase = ((state.elapsed / 2400) + (item.phase || 0)) % 1;
       const point = lerp(byId[item.from].pos, byId[item.to].pos, phase);
       const projected = project(point, camera, viewport());
@@ -506,8 +670,20 @@
       if (index === state.stageIndex) return;
       state.stageIndex = index;
       caption.textContent = scene.stages[index].text;
+      chapterCount.textContent = `${String(index + 1).padStart(2, '0')} / ${String(scene.stages.length).padStart(2, '0')}`;
+      chapterTitle.textContent = scene.stages[index].short.replace(/^\d+\.\s*/, '');
+      analogy.textContent = scene.story.analogies[index];
       [...steps.children].forEach((item, i) => item.classList.toggle('active', i === index));
       progress.setAttribute('aria-valuetext', scene.stages[index].short);
+      draw();
+    }
+
+    function seekStage(index) {
+      const scene = SCENES[state.sceneId];
+      const wrapped = (index + scene.stages.length) % scene.stages.length;
+      state.elapsed = Math.min(0.999, scene.stages[wrapped].at + 0.002) * scene.duration;
+      progress.value = String(Math.round(state.elapsed / scene.duration * 1000));
+      updateStage();
       draw();
     }
 
@@ -520,9 +696,14 @@
       title.textContent = scene.title;
       docLink.href = scene.doc;
       docLink.textContent = scene.docLabel;
-      steps.replaceChildren(...scene.stages.map((item) => {
+      steps.replaceChildren(...scene.stages.map((item, index) => {
         const li = document.createElement('li');
-        li.textContent = item.short;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.short;
+        button.setAttribute('aria-label', `跳到第 ${index + 1} 幕：${item.short}`);
+        button.addEventListener('click', () => seekStage(index));
+        li.append(button);
         return li;
       }));
       for (const tab of tabs) {
@@ -541,6 +722,8 @@
       play.setAttribute('aria-pressed', String(state.playing));
     }
 
+    previousStage.addEventListener('click', () => seekStage(state.stageIndex - 1));
+    nextStage.addEventListener('click', () => seekStage(state.stageIndex + 1));
     play.addEventListener('click', () => {
       state.playing = !state.playing;
       updatePlayButton();
@@ -637,7 +820,7 @@
     window.requestAnimationFrame(frame);
   }
 
-  window.SFSystem3D = { SCENES, project, transform, init, validateScenes };
+  window.SFSystem3D = { SCENES, STORYBOOK, project, transform, init, validateScenes };
   // The vendored Three.js renderer takes precedence. This Canvas renderer is
   // kept as an offline/no-WebGL fallback and is invoked by system3d-webgl.js.
   if (typeof document !== 'undefined' && !window.THREE) init();

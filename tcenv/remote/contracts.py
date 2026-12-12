@@ -2048,7 +2048,9 @@ _NPU_EVIDENCE_FIELDS = frozenset({
 
 #: One microsecond of tolerance when matching a report's `candidate_us` against
 #: the device-event elapsed time (a driver may round the reported microseconds).
-NPU_CANDIDATE_US_TOLERANCE = 1e-3
+#: The comparison below is in microseconds, so 1 µs of tolerance is ``1.0`` here —
+#: ``1e-3`` was one *nano*second and rejected legitimate rounding (1.5 µs -> 1/2 µs).
+NPU_CANDIDATE_US_TOLERANCE = 1.0
 
 
 def npu_report_timing_check(evidence: Mapping[str, Any], report: Mapping[str, Any]) -> None:

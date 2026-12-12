@@ -658,6 +658,16 @@ def test_version_two_evidence_separates_host_and_device_time():
         contracts.npu_report_timing_check(document, {"status": "ok", "candidate_us": 2500.0})
 
 
+def test_candidate_us_tolerates_microsecond_rounding_but_not_a_different_time():
+    """@brief 容差是注释承诺的 1 µs：1500 ns 取整成 1/2 µs 合法，差出 5 µs 非法。"""
+    document = contracts.npu_timing_evidence_document_v2(_evidence())
+    document["timing"]["device_elapsed_ns"] = 1_500
+    for rounded in (1.0, 2.0):
+        contracts.npu_report_timing_check(document, {"status": "ok", "candidate_us": rounded})
+    with pytest.raises(contracts.ContractError, match="device-event elapsed"):
+        contracts.npu_report_timing_check(document, {"status": "ok", "candidate_us": 6.5})
+
+
 @pytest.mark.parametrize("mutation,match", [
     (lambda d: d["spans"].clear(), "missing a declared device span"),
     (lambda d: d["timing"].__setitem__("device_elapsed_ns", 999), "aggregate"),

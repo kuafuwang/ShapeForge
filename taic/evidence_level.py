@@ -24,6 +24,7 @@ RANK = {
     HOST_PROCESS: 3,
     HUMAN_CONFIRMED: 4,
 }
+# 等级由宿主识别的运行者来源决定；记录里的 evidence_level 字段不能在这里自证升级。
 _SOURCE_LEVEL = {
     "model_statement": MODEL_CLAIM,
     "model_probe": MODEL_SCRIPT,
@@ -96,6 +97,7 @@ def grade_evidence(
             runner_level = MODEL_CLAIM
             normalized = "unverified_human_confirmation"
             reason = "human confirmation needs host verification, confirmed_by and evidence_ref"
+    # 模拟证据单独分流并清空可比较 rank；即使运行者是宿主，也不能沿普通等级晋升。
     is_simulated = bool(simulated) or declares_simulation(record)
     level = SIMULATED if is_simulated else runner_level
     return {

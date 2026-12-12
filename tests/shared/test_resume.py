@@ -1334,6 +1334,48 @@ def test_a_resume_carries_unbilled_hmz_sessions_as_unaccounted(tmp_path, monkeyp
 
 
 
+def test_resume_refuses_missing_current_execution_manifest_before_any_work(tmp_path):
+    """@brief 当前 v2 缺 execution.json 时，dry-run 也在模型/GPU 前拒绝且不重建身份。"""
+    orch = make_orch(
+        tmp_path, script_for({"kill_at": 2}), [], budget=5.0, max_rounds=3,
+        max_repair=2, patience=20,
+    )
+    with pytest.raises(SystemExit):
+        run(orch)
+    run_dir = tmp_path / "run"
+    mark_dead(run_dir)
+    before = {
+        name: (run_dir / name).read_bytes()
+        for name in ("run_config.json", "state.json", "transcript.jsonl")
+    }
+    (run_dir / "execution.json").unlink()
+    model_calls = {}
+    with pytest.raises(cli.ResumeRefused, match="execution.json is missing") as caught:
+        prepare_resume(
+            ns(run_dir, dry_run=True), client=FakeClient(script_for(model_calls)),
+            evaluate_fn=fake_eval([]), log=lambda _s: None,
+        )
+    assert caught.value.code == 5
+    assert model_calls == {}
+    assert not (run_dir / "execution.json").exists()
+    assert all((run_dir / name).read_bytes() == content for name, content in before.items())
+
+
+def test_orchestrator_rejects_missing_current_v2_execution_manifest(tmp_path):
+    """@brief 不经 CLI 的当前 v2 组合根也不能跳过同一条 fail-closed 边界。"""
+    orch = make_orch(tmp_path, script_for(), [], max_rounds=0)
+    manifest = orch.run_dir / "execution.json"
+    manifest.unlink()
+    with pytest.raises(RunStartError, match="execution.json is missing"):
+        Orchestrator(
+            orch.task_name, orch.dtype, orch.size, orch.cfg, orch.search,
+            run_dir=orch.run_dir, client=FakeClient([]), resuming=True,
+            committees=orch.committees, binding=orch.binding, evaluator=orch.evaluator,
+            target_id=orch.target_id, track_id=orch.track_id, track_version=orch.track_version,
+        )
+    assert not manifest.exists()
+
+
 def test_resume_rejects_a_legacy_ssh_execution_manifest(tmp_path):
     """@brief 旧 legacy-ssh manifest 的续跑必须明确拒绝，且不改写 transport。"""
     orch = make_orch(

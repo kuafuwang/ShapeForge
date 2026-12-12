@@ -20,6 +20,7 @@ def scaffold_proposal(proposal: dict, out: Path) -> dict:
     scope = proposal.get("scope") if isinstance(proposal.get("scope"), dict) else {}
     if not scope.get("target_id") or not scope.get("task"):
         raise ToolError("a tool scaffold needs target/task scope")
+    # 这里只生成不可执行草稿，不写 registry、不授予 capability；生成摘要也不等于人工审核或注册。
     out = Path(out)
     if out.exists():
         raise ToolError("the scaffold output must be a new directory")
@@ -50,6 +51,7 @@ def refresh_binding(registry: Path) -> dict:
     """Recompute registration digests for an existing reviewed Metal tool, never add one."""
     from .registry import ROOT
 
+    # refresh 只重算已登记工具的实现绑定，不新增工具，也不替代对 handler 语义与权限的审查。
     registry = Path(registry)
     document = tomllib.loads(registry.read_text(encoding="utf-8")) if registry.suffix == ".toml" else __import__("json").loads(registry.read_text(encoding="utf-8"))
     tools = document.get("tools") if isinstance(document, dict) else None

@@ -22,20 +22,24 @@ ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形�
 | EvalReport | 一次评测留下的 schema-4 报告：`status`、停在哪一关的 `stage`、正确性、按模式取得的计时，以及评测身份 | `--quick` 在 benchmark 前停止；先看 `status` 和 `stage`，再看任何速度数字 |
 | 换一批输入再测（fresh confirmation） | 现行 v2 先在搜索种子上以 `reps=3` 复核优胜候选，再在 fresh 种子上以 `reps=15` 复测 | 它绑定同一候选；不等于搜索期最好值，之后仍要过发布门 |
 
-## 第一次来，按目标选一篇
+## 按目标开始
 
-不必先读完整个架构。按目标选一行；教程会指回权威合同，不另造一套规则。
+按想完成的事选路径，不必按文档分类自己拼图。每行都进入目标目录里的一段短顺序清单；清单同时标出离线阅读器的 flow，可以接着用上一篇/下一篇连续阅读。
 
-| 我想做什么 | 先读 | 第一份有用产物 |
+| 我想做什么 | 详细路径 | 走完得到什么 |
 | --- | --- | --- |
-| 用编程 agent 做一个小的仓库改动 | [Agent 新手第一课](docs/教程/Agent-新手第一课.md)，再读 `CONTRIBUTING.md` | 范围明确的 diff、实际运行的检查和剩余不确定项 |
-| 写第一颗 Metal 候选 | [Kernel 生成新手第一课](docs/教程/Kernel-生成新手第一课.md) | 一颗正确候选、它的 EvalReport，以及解释下一步的笔记 |
-| 读懂计时或确认结果 | [Kernel 测量与证据入门](docs/教程/Kernel-测量与证据入门.md) | 把结论正确标成 quick、timed、`ab`、fresh confirmation 或不可发布 |
-| 新增任务、复核证据或接入后端 | [专业工作包目录](docs/agent-skills.md#专业人员的工作包) | 对应那件工作的专业检查单 |
+| 新增一道 OpSpec v2 任务 | [任务作者路径](docs/agent-skills.md#新增一道-opspec-v2-任务)（`author`） | 可评审的任务合同、oracle、baseline、case 和负例 |
+| 写第一颗 Metal 候选 | [第一颗候选](docs/agent-skills.md#写第一颗候选)（`kernel`） | 正确候选、EvalReport，以及解释下一步的笔记 |
+| 独立复核证据 | [证据复核](docs/agent-skills.md#独立复核证据)（`reviewer`） | 核过身份、fresh、发布门和 blocker 的范围化结论 |
+| 接入 backend、target 或 Track | [接入路径](docs/agent-skills.md#接入-backendtarget-或-track)（`integrate`） | 分清四层边界、能力拒绝和证据要求的接入方案 |
+| 离线学习与扩展 | [离线实战与扩展](docs/agent-skills.md#离线学习与扩展)（`extend`） | 一次脚本化运行、一张源码地图和一个只读扩展练习 |
+| 读错误并定位源码 | [故障定位](docs/agent-skills.md#读错误并定位源码)（`debug`） | 失败码、聚焦复现、负责函数和受影响身份 |
 
 读文档和跑 CPU 安全套件，不需要做付费模型或 GPU 实验。下面会明确标出哪些命令实际使用 GPU。
 
 ## 现在到哪一步
+
+下面的 R/G/A/P 和 V 是实现工作包的代号，不是证据等级；各阶段范围见 [portfolio 实施计划](docs/架构/shape-portfolio实施计划.md)。
 
 | 范围 | 状态 |
 | --- | --- |
@@ -43,7 +47,7 @@ ShapeForge 生成专用 GPU 内核，按可核对的证据做评测，再按形�
 | G0、A1–A6 题目合同（OpSpec）v2 迁移 | 已完成 |
 | 多个专门实现按形状选一个（shape portfolio）P0–P2 | 已完成 |
 | P3-A 性能两本账 | 已完成 |
-| 变长序列（varlen）V0–V6，以及固定长度 KDA | varlen 的 Metal 验收已完成。固定 KDA 的标准任务和复杂打包（bundle）已通过离线/CPU 检查与真实 Metal 机制验收；固定 KDA 的付费搜索还没跑 |
+| 变长序列（varlen）V0–V6，以及固定长度 KDA（Kimi Delta Attention） | varlen 的 Metal 验收已完成。固定 KDA 的标准任务和复杂打包（bundle）已通过离线/CPU 检查与真实 Metal 机制验收；固定 KDA 的付费搜索还没跑 |
 | P3-B 第二个分块矩阵乘（tiled GEMM） | 已完成。换一批没见过的输入再测一次（fresh confirmation）后，`fp16/small/benchmark` 的延迟比（latency ratio）是 0.836，`fp16/paper/benchmark` 是 1.004。两个数都在冻结的 1.10 门内 |
 | P3-C 事先圈定的一小批形状（有限域） | 已完成。两个有限域任务的完整证据、两本账、每个分片（shard）的设备与分派（dispatch）身份，以及当场结果和归档的对照（live vs archived），已经归档 |
 | 清微 NPU | 只有离线协议和数据模拟。清微真机还没接上，不能当成已完成（NPU-P0），这项仍阻断。文档不给真机正确性或性能结论 |
@@ -198,7 +202,7 @@ uv run pytest -q -n 0 <nodeid>
 uv run python -m taic.cli run softmax --budget 1.0
 ```
 
-写内核通过本机 `hmz` 启动器和 `pi`，见 `docs/架构/hmz.md`。凭据从环境变量或配置的凭据文件读取。凭据不进入仓库。
+写内核通过本机 `hmz` 会话启动器启动 `pi` 编程 agent，见 `docs/架构/hmz.md`。凭据从环境变量或配置的凭据文件读取。凭据不进入仓库。
 
 ### 不必做的事
 

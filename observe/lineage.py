@@ -45,6 +45,7 @@ def _bytes(document: dict) -> int:
     return len(json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
+# 面板戳只用于缓存失效判断，不是血缘证明；两类边仍须按各自语义解读，不能相互推导。
 def _stamp(parts: list[str]) -> str:
     """@brief 面板戳：同一份索引投影与同一场运行得到同一个值。
 

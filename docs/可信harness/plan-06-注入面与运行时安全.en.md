@@ -18,6 +18,8 @@ flowchart TD
   G --> O["Record shadow first<br/>active still needs configuration and authorization"]
 ```
 
+**How to read this page**: for current routing, read “Implementation record” and “Current decision,” then §3.3. Sections 4–6 cover offline attacks and runtime boundaries; §§7–9 cover acceptance and risk. The body retains pre-implementation checks and plans. Sentences marked “before the change” or “planned,” and dated old states, do not describe today's behavior.
+
 ## Implementation record (2026-11-03)
 
 ### Intent-classification schema (written into `harness.TEMPLATE`, used to teach the model to state intent)

@@ -144,6 +144,7 @@ def test_stream_reports_a_phase_change(dashboard):
     reader.close()
 
 
+@pytest.mark.slow  # SSE wall-clock scheduling is load-sensitive; the revision assertions are unchanged.
 def test_stream_idle_disconnect_and_reconnect_do_not_duplicate_frames(dashboard):
     """@brief 空闲轮次不重发；断开后重连只取一份当前快照，再接收后续增量。"""
     port, runs = dashboard

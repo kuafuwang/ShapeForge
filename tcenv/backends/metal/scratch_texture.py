@@ -47,6 +47,8 @@ def scratch_texture_layout(count: int, *, guard_bytes: int) -> tuple[int, int, i
     align = _ROW_ALIGN // _ELEM
     width = max(align, ((min_width + align - 1) // align) * align)
     while width <= max_width:
+        # 只接受整除布局，让额外保护行紧接最后一个逻辑元素。
+        # 若允许不足一行的行内 padding，首个越界写可能只改动空隙而不碰保护带。
         if count % width == 0:
             data_height = count // width
             row_bytes = width * _ELEM

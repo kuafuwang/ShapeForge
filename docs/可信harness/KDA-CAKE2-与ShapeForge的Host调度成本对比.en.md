@@ -27,9 +27,14 @@ While reading, keep asking two questions: does the preparation depend on this in
 
 | Abbreviation or term | Plain-language meaning |
 | --- | --- |
+| ABI | Application binary interface; here it also covers call, memory, and lifetime conventions |
 | Host | The CPU side, which parses inputs, partitions work, fills tables, and initiates execution |
 | Kernel | A program that does the actual computation on a GPU/NPU |
 | Host Tiling | Host-side computation of partitions and launch parameters from shapes and attributes |
+| varlen | Variable length; sequence lengths and boundaries are described by `cu_seqlens` |
+| LPT / range-cut | Two strategies for partitioning and balancing work; the article borrows only their scheduling ideas |
+| FFI | Foreign Function Interface, a call boundary across languages or runtimes |
+| Wasm / Wasmtime | WebAssembly and its runtime; used only to explain the removed historical V3 path |
 | CTA / threadgroup | CUDA's cooperative thread block / Metal's cooperative thread group. Do not equate their scheduling guarantees |
 | CUDA Graph / replay | Record a launch graph and submit it repeatedly. Replay time excludes the earlier preparation |
 | E2E | End to end, from receiving this input to finishing every declared piece of work. This is ShapeForge's publication timing boundary in this article |
@@ -77,9 +82,9 @@ These lengths sit in an array called `cu_seqlens`, for example:
 It means three sequences:
 
 ```text
-第 1 段：token 0–3，长度 4
-第 2 段：token 4–11，长度 8
-第 3 段：token 12–13，长度 2
+Segment 1: tokens 0–3, length 4
+Segment 2: tokens 4–11, length 8
+Segment 3: tokens 12–13, length 2
 ```
 
 If the manager has to translate the order from one format into another every time, and then prepare a pile of intermediate tables, the preparation can be more expensive than the real computation.
@@ -95,13 +100,14 @@ If the manager has to translate the order from one format into another every tim
 KDA's typical flow is:
 
 ```text
-订单（cu_seqlens）
+Input order (cu_seqlens)
         ↓
-prepare：安排工作、准备工作表、准备交接信息、建立启动计划
+prepare: assign work, prepare work tables and handoff information,
+         and build the launch plan
         ↓
-得到一份可以直接执行的 launch
+Obtain a directly executable launch
         ↓
-之后反复 replay（重放）这份启动计划
+Replay this launch plan repeatedly
 ```
 
 KDA's `prepare()` does these things:
@@ -514,7 +520,7 @@ CAKE2's ABI is also not a general interface that can be used independently of CA
 - **AscendC kernel parameters and workspace descriptions**: they assume AIC/AIV, on-chip UB/L1, and CANN's call and resource model, and cannot be mapped directly onto a Metal threadgroup or our NPU simulator.
 - **The delivery ABI of a CANN package/binding**: it solves Ascend's build, install, and Python binding, and it does not solve ShapeForge's OpSpec, fresh evidence, exact dispatch, and publication gate.
 
-Copying this content neither runs on Metal, nor would it mix up our OpSpec, NPU simulation semantics, and evidence identity.
+Copying this content would not run on Metal and would also mix up our OpSpec, NPU simulation semantics, and evidence identity.
 
 ### 8.4 How have we already changed our own ABI, and what is the reason?
 

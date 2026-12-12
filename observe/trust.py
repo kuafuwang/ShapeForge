@@ -73,6 +73,7 @@ def metrics(conn, *, target_id: str | None = None, task: str | None = None,
         """,
         args,
     )
+    # 占位项属于反馈记录，必须独立聚合；沿 claims 的一对多连接求和会把同一会话的占位项重复计数。
     placeholder_rows = conn.execute(
         f"""
         SELECT r.target_id AS target_id, i.task AS task, s.provider AS provider, s.model AS model,
@@ -86,6 +87,7 @@ def metrics(conn, *, target_id: str | None = None, task: str | None = None,
         args,
     )
     placeholders = {(row["target_id"], row["task"], row["provider"], row["model"]): int(row["n"] or 0) for row in placeholder_rows}
+    # 这些比例只描述评审行为与前提核验覆盖，不是硬件健康证明，也不是候选正确性或发布依据。
     out = []
     for row in rows:
         item = dict(row)

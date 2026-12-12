@@ -26,6 +26,7 @@
 | `available` | 注册表中可被新 run 选择，并有对应能力证据的状态 |
 | `interface_only` | 只有接口或源码层能力，不能被新 run 当作可派发 Track 选择 |
 | MT3 | 多 DSL 计划中的 Graph 阶段代号，不是第三条 DSL，也尚未启动 |
+| `r15` | MT6 三 Track 探索证据快照的编号，对应 `track-explore-r15/` 记录；不是一次生产搜索 |
 | exploration winner | 多条独立 Track 探索后的汇总赢家；不等于 fresh confirmation 后的发布速度 |
 
 > 快照说明：当前 Track 状态按 2026-11-26 的 `backends/metal/tracks.json` 核对；正文后续 Graph/JIT 等设想仍是计划预览。所有 `publication_allowed=false` 记录都不能改写成已发布。
@@ -294,6 +295,8 @@ DSL Y：自己的 frontend 与调度方式
 ```
 
 Track 可以提供通用构建与执行适配，但不替候选决定 LPT、range-cut、chunk、tile 或 handoff。
+
+> 阅读提示：首次阅读可先继续第 5–7 节，再回看第 4.3–4.4 节；这两节是隔离与 TileLang 的详细验收快照，需要核对证据时再读。
 
 ### 4.3 嵌入式宿主代码不是免费获得的自由
 
@@ -837,7 +840,7 @@ executable digest、binding table 和 encode plan，而不是伪造一个 stage/
 
 如果以下描述就是你要的，说明计划方向一致；如果不同，应先改计划：
 
-1. 多种 DSL 是一等、平等 Track，不经过现有 MSL Track 才能存在；
+1. 多种 DSL 是一等、平等 Track，无须经过现有 MSL Track 即可独立存在；
 2. 至少两条真实 DSL Track 有独立 Metal 构建执行证据；
 3. 每条 DSL 保留自己的 frontend、调度、work-list/生命周期和构建身份；
 4. `msl-single/msl-bundle` 只是平等路线，不是统一 IR；

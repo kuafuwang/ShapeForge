@@ -67,7 +67,7 @@ flowchart TD
 
 `formula` 只写数学事实：输入、输出、特殊值、原地状态、workspace 用途。不要写“应该用什么算法”或“应该快多少”。
 
-例如 ReLU 的边界包括：非正值写 `+0`、NaN 传播、dtype 输出、连续布局。FlashAttention、KDA 或 MoE 这类题还要写清掩码、状态、序列边界和 final state。
+例如 ReLU 的边界包括：非正值写 `+0`、NaN 传播、dtype 输出、连续布局。FlashAttention、KDA（Kimi Delta Attention）或 MoE（混合专家，mixture of experts）这类题还要写清掩码、状态、序列边界和 final state。
 
 ### 2. symbols 与 attrs
 

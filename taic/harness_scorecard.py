@@ -282,6 +282,7 @@ def _identity_fields(document: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in values.items() if value not in (None, "")}
 
 
+# 确认身份只比较两侧真实存在且同范围的字段；旧记录的 identity.kind=match 不能替代完整字段核对。
 def _confirmation_row(path: Path) -> dict[str, Any]:
     """@brief 单份确认记录：旧 identity.kind 与真实字段比较分开报告。"""
     document = _json(path)
@@ -1494,6 +1495,7 @@ def _route_bucket(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+# 经验表只汇总 target/task 作用域与证据指针，不因为指针存在就把该节提升为有效实测。
 def _experience_documents(targets_root: Path) -> dict[str, Any]:
     """@brief 复用 audit-experience 的指针审计，按 target/task 汇总且不晋升。"""
     directory = Path(targets_root)
@@ -2043,6 +2045,7 @@ def scorecard(
         ]
         containers.append({"path": _relative(path, runs_root), "child_runs": len(children), "counted_as_run": False})
 
+    # 覆盖计数充足也只说明可描述，不把自然 run 的相关性改写成因果收益或发布许可。
     document = {
         "schema": SCHEMA,
         "runs_root": str(runs_root),

@@ -1,6 +1,6 @@
-Hardware-feature hints: the "Hardware-feature analysis" block in the evaluation feedback
+# Hardware-feature feedback
 
-When the feedback of the current best kernel ends with this block, read it as follows.
+When the feedback of the current best kernel ends with a "Hardware-feature analysis" block, read it as follows.
 
 - It is STATIC analysis: the harness read your source, compiled it, and counted which Apple-GPU features the kernel uses (simdgroup_matrix and
   its accumulator fragments, threadgroup staging and padding, double buffering or register prefetch, wide device loads and stores, SIMD

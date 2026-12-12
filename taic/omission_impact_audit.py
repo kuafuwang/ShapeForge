@@ -45,6 +45,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
     @return 描述性关联、样本数与不可因果判定的说明。
     """
     runs_root = Path(runs_root)
+    # 省略量与结果按 init、r1-r2、r3+ 分层，避免把后期自然停滞直接解释成省略的因果效果。
     grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     skipped = Counter()
     for path in sorted(runs_root.rglob("task_delivery.json")):
@@ -72,6 +73,7 @@ def audit(runs_root: Path) -> dict[str, Any]:
     groups = []
     for (stage, arm), rows in sorted(grouped.items()):
         groups.append({"stage": stage, "arm": arm, **_bucket(rows)})
+    # 早轮差值也只是描述性关联；任一组没有样本时保持 None，不补成 0%。
     early = {(row["stage"], row["arm"]): row for row in groups}
     omitted_early = early.get(("r1-2", "omitted"), {"new_best_rate": None, "sessions": 0})
     clean_early = early.get(("r1-2", "clean"), {"new_best_rate": None, "sessions": 0})

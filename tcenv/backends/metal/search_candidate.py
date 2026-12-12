@@ -656,6 +656,7 @@ def evaluate_candidate(
     from ...track.registry import load_track_registry
     from .track_factory import adapter_for_track
 
+    # Track 选择先确定 builder、evaluator 与几何解析器；评测中不能按提交内容换交付机制，续跑要复现记录版本。
     registry = load_track_registry(track_registry_path) if track_registry_path is not None else load_track_registry()
     track = registry.require_available(track_id, version=track_version)
     adapter = adapter_for_track(track)
@@ -759,6 +760,7 @@ def confirmation_input(
     entries = portfolio_for_submission(
         source, plan, authority=authority, track_id=track_id, track_version=track_version
     )[1].entries
+    # 不同交付与批量提交语义使用不同证据代次，避免新实验复用旧 epoch 后被误读成同一冻结主体。
     protocol_epoch = (
         DSL_PROTOCOL_EPOCH
         if selected.is_dsl

@@ -14,25 +14,86 @@ The project has one authoritative copy of each skill, stored in the repository, 
 | Entry file | A file such as `AGENTS.md` or `CLAUDE.md` that explains project context and points to skills |
 | Overlay | A separately governed suggestion inserted into a later `TASK.md`; it is not a skill and not a repository fact |
 
-## First visit: which tutorial to read
+## I want to do X: goal-directed paths
 
-These three pages only help a newcomer reach the right authoritative source. They are not a second project entry, and they do not replace `AGENTS.md`.
+Pick the outcome, then read its 4–5 documents in order; do not assemble a path from category pages. This section uses the same ids, documents, and order as `readingFlows` in the offline reader's `assets/common.js`. Each path only sequences existing authoritative documents; it is not another project entrypoint or a copy of the protocol.
 
-| Reader | Tutorial | Answer first |
-| --- | --- | --- |
-| First time using a coding agent on this repository | [Agent beginner lesson one](教程/Agent-新手第一课.md) | How candidates and the harness are split, which evidence must not be touched, and how a minimal change is accepted |
-| First time generating a Metal kernel | [Kernel generation beginner lesson one](教程/Kernel-生成新手第一课.md) | How to go from a task directory and an OpSpec to the first correct candidate, and how to leave notes |
-| First time reading a performance or confirmation result | [Kernel measurement and evidence primer](教程/Kernel-测量与证据入门.md) | What quick, timed, ab, fresh confirmation, and publication can each prove |
+### Learn the agent workflow
 
-## Work packets for specialists
+**Flow: `agent`.** Finish able to separate candidate from harness responsibilities and deliver a scoped minimal change with the checks actually run.
 
-These three are not introductory reading. They are checklists for someone who has to deliver a reviewable result. They only turn the existing contract into executable steps. They do not relax authorization.
+1. [Agent beginner lesson one](教程/Agent-新手第一课.en.md)
+2. [What kernel-writing agents read](写核代理读什么.en.md)
+3. [Search](架构/搜索.en.md)
+4. [Evaluation](架构/评测.en.md)
+5. [Run data and retrieval](架构/数据层.en.md)
 
-| Work | Document | Must be able to answer before delivery |
-| --- | --- | --- |
-| Add an OpSpec v2 task | [OpSpec task-author specialist guide](教程/OpSpec-任务作者专业指南.md) | Who proves semantics, the oracle, the baseline, cases, negative cases, and identity changes |
-| Independently review a candidate, a run, or a phase package | [Kernel evidence review specialist guide](教程/内核证据复核专业指南.md) | How to write the evidence level, the identity chain, the fresh/publication predicate, negative cases, and blockers |
-| Attach a backend, a target, a Track, or a remote site | [Backend and target integration specialist guide](教程/后端与目标接入专业指南.md) | The four-layer boundary, capability refusal, measured calibration, interface_only/available, and the simulation boundary |
+### Write my first candidate
+
+**Flow: `kernel`.** Finish with a first correct candidate, its EvalReport, notes for the next change, and the Track through which it is delivered.
+
+1. [Kernel generation beginner lesson one](教程/Kernel-生成新手第一课.en.md)
+2. [Kernel measurement and evidence primer](教程/Kernel-测量与证据入门.en.md)
+3. [OpSpec v2 protocol](架构/v2协议参考.en.md)
+4. [Multi-DSL Tracks and lightweight exploration](架构/多DSL-Track实施计划.en.md)
+5. [Evaluation](架构/评测.en.md)
+
+### Add an OpSpec v2 task
+
+**Flow: `author`.** Finish with a reviewable task directory and evidence for its semantics, independent oracle, baselines, cases, negative cases, and identity changes.
+
+1. [OpSpec task-author specialist guide](教程/OpSpec-任务作者专业指南.en.md)
+2. [OpSpec v2 protocol](架构/v2协议参考.en.md)
+3. [Task contracts](架构/题目.en.md)
+4. [Evaluation](架构/评测.en.md)
+
+### Review evidence independently
+
+**Flow: `reviewer`.** Finish with a scoped review that separately checks evidence level, the identity chain, fresh/publication predicates, execution boundaries, negative cases, and blockers.
+
+1. [Kernel evidence review specialist guide](教程/内核证据复核专业指南.en.md)
+2. [Build and evaluation identity](架构/构建与评测身份.en.md)
+3. [Search](架构/搜索.en.md)
+4. [Execution runtime and device extension](架构/执行运行时与设备扩展.en.md)
+
+### Understand Prompt and LLM handoffs
+
+**Flow: `prompt`.** Finish able to trace the task brief, search state, run data, feedback overlays, and prompt identity without treating run text as repository instructions.
+
+1. [What kernel-writing agents read](写核代理读什么.en.md)
+2. [Search](架构/搜索.en.md)
+3. [Run data and retrieval](架构/数据层.en.md)
+4. [Agent feedback](代理反馈.en.md)
+5. [ScratchSpec prompt-surface epoch](架构/scratch-prompt-epoch.en.md)
+
+### Read an error and locate the source
+
+**Flow: `debug`.** Finish able to start from a stable `code=` or test failure, obtain its serial reproduction, find the owning functions, and identify the affected identity before editing.
+
+1. [Failure codes](失败码.en.md): establish the meaning, common causes, and single next action for the code.
+2. [Test layout and failure triage](../tests/README.md): read `triage_summary.md` and its handoff JSON to get the focused node id.
+3. [Source guide: follow one candidate](教程/源码导读：追踪一个候选.en.md): use the failure-to-source map to reach contract, delivery, worker, confirmation, or dashboard functions.
+4. [How a source edit changes identity](教程/源码修改的身份影响.en.md): identify the change surface, affected identity, and required checks before editing.
+
+### Learn offline and extend the system
+
+**Flow: `extend`.** Finish with a scripted control-flow run in a temporary directory, a production source map, and a small reviewable read-only dashboard extension.
+
+1. [Offline system lab](教程/离线系统演练.en.md)
+2. [Source guide: follow one candidate](教程/源码导读：追踪一个候选.en.md)
+3. [How a source edit changes identity](教程/源码修改的身份影响.en.md)
+4. [Extend Observe with a read-only panel](教程/Observe-只读面板扩展实战.en.md)
+
+### Attach a backend, target, or Track
+
+**Flow: `integrate`.** Finish able to decide whether the work is a backend, target, Track, or site, then define capability refusal, availability, execution trust, simulation boundaries, and identity acceptance.
+
+1. [Backend and target integration specialist guide](教程/后端与目标接入专业指南.en.md)
+2. [Execution runtime and device extension](架构/执行运行时与设备扩展.en.md)
+3. [Multi-DSL Tracks and lightweight exploration](架构/多DSL-Track实施计划.en.md)
+4. [Build and evaluation identity](架构/构建与评测身份.en.md)
+
+Reading and CPU exercises need no GPU or paid model. Scripted speedups are control values, not performance evidence. Real Metal, search, and remote execution need separate authorization. Delivery claims for a task, candidate, integration, or review cover only the validation actually performed.
 
 ## Document visualization
 
@@ -114,6 +175,8 @@ flowchart LR
     C --> D["Run the offline tests"]
     D --> E["Update this page if the mapping changed"]
 ```
+
+The sections below are specialized reference notes, not part of basic skill setup. New readers can follow the relevant work packet above and return only when their task touches these topics.
 
 ## Intermediate results
 

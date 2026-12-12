@@ -27,6 +27,10 @@ def _builder(task_obj: Any):
     from tests.support.npu_sim.fake_backend import FakeNpuBackend
 
     backend = FakeNpuBackend()
+    from tcenv.taskcontract import TaskContract
+
+    if isinstance(task_obj, TaskContract):
+        return backend.artifact_builder(), task_obj
     builder = backend.artifact_builder(
         kernel_contract=task_obj.contract, specialization=task_obj.specialization,
     )
@@ -58,7 +62,7 @@ def simulated_build(task_obj: Any, source: bytes) -> dict[str, Any]:
     builder, contract = _builder(task_obj)
     outcome = builder.build(SourceBundle(source), task_contract=contract)
     return project_full(
-        outcome, build_kind=builder.build_kind, identity=builder.lowering_identity,
+        outcome, build_kind=builder.build_kind, identity=_identity_of(task_obj),
     )
 
 

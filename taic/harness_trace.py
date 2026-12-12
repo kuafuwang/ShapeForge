@@ -65,6 +65,7 @@ def read_traces(run_dir: Path) -> list[dict]:
     ]
 
 
+# 这里按 proposal_key 重放门序，只解释既有结算结果；不会补发决定、信任或许可。
 def _judge_key(
     run_dir: Path,
     key: str,
@@ -90,6 +91,7 @@ def _judge_key(
         for row in ordered if isinstance(row.get("proposal"), dict)
     }
     surface = sorted(surfaces)[0] if len(surfaces) == 1 else ("mixed" if surfaces else "")
+    # 后续门先统一标为 not_run，只有前一门通过才执行，避免把未检查误报为失败或通过。
     gates = [_gate(name, "not_run", "an earlier gate did not pass") for name in GATE_ORDER]
     emitted_match = False
     historical_decisions = [
@@ -227,6 +229,7 @@ def _judge_key(
             else:
                 set_gate(4, "fail", "; ".join(sorted(set(why)))[:500] or "no qualifying active overlay grant")
 
+        # 最后一门也接受历史同模式决定；若前面已有失败却出现输出，则记为 trace_mismatch 供审计。
         emitted = list(result.get("applied") or []) + list(result.get("shadow") or [])
         emitted_match = any(row.get("proposal_key") == key for row in emitted)
         if emitted_match:
@@ -271,6 +274,7 @@ def _never_rejected(harness: Any, row: dict) -> bool:
     return False
 
 
+# 指纹排除时间戳，只有语义内容变化才追加；重复结算不会制造相同的审计行。
 def record_settle_trace(
     run_dir: Path,
     *,

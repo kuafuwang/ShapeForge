@@ -1,6 +1,8 @@
+# Profiler evidence
+
 Keywords: xctrace instruments profiler evidence spill register spills shader size thermal state counters limiter utilization occupancy eviction bandwidth latency-bound
 
-This supersedes what Skill 2 says about hardware counters: when the trace has a `hardware counters` section they are available; without it only the fields that are always there are.
+For hardware counters, this note is more specific than `metal_profiling.md`: when the trace has a `hardware counters` section they are available; without it only the fields that are always there are.
 
 The feedback may end with "Profiler evidence for this kernel": a Metal System Trace of THIS kernel launching back to back. It is the only place where real hardware
 signals appear, so use it to name the bottleneck instead of guessing. If the block is absent, there is no profiler evidence: do not invent counter values.
@@ -12,7 +14,7 @@ signals appear, so use it to name the bottleneck instead of guessing. If the blo
 - `GPU interval per dispatch` and `GPU active X%`: indicative only (tracing perturbs timing). A low GPU-active share means gaps between launches: a property of the launch contract and the problem size, not of the kernel body.
 
 **Hardware counters (Instruments "Performance Limiters")** are sampled every ~41 us across the whole GPU while our kernel runs (nothing else is on the GPU during the trace).
-Each line shows `typical` (median sample), `p90` and `max`; `typical` is the steady state of the kernel, `max` is often a one-sample edge effect: do not quote it. Dispatches shorter than ~160 us give
+Each line shows `typical` (median sample), `p90` (the 90th-percentile sample) and `max`; `typical` is the steady state of the kernel, `max` is often a one-sample edge effect: do not quote it. Dispatches shorter than ~160 us give
 fewer than four samples and are blurred. Percentages are relative to the unit's peak.
 
 Read them in this order:

@@ -410,6 +410,7 @@ class SelfCheckServer:
                 source = _read_workspace_kernel(document["kernel"], self.config.workspace, self.config.max_source_bytes)
             else:
                 source = document["source"]
+            # 请求由宿主配置重建：模型可选择候选与模式，但任务、目标、reps、缓存和评测器都来自宿主。
             request = self.config.request(source, document["mode"], validate=document.get("validate", False))
             quota_error = self._quota_error(request.mode)
             if quota_error is not None:
@@ -431,6 +432,7 @@ class SelfCheckServer:
                 self._active_requests.discard(request.request_id)
             if not isinstance(result, EvaluationResult):
                 raise SelfCheckBridgeError("evaluation_unavailable", "evaluator returned an invalid result", retryable=True)
+            # 返回结果前先落宿主配额；自测回执不替代后续的 fresh confirmation 或发布谓词。
             self._record_usage(request, result)
             _write_document(conn, {"ok": True, "result": result.to_dict(), "presentation": self._presentation(request, result)})
         except SelfCheckBridgeError as exc:
@@ -555,6 +557,8 @@ class SelfCheckServer:
                 path_a, path_b, sha_a=sha_a, sha_b=sha_b, seed=7,
                 task=self.config.task, dtype=self.config.dtype, size=self.config.size,
                 track_id=self.config.track_id, reps=4,
+                operations=getattr(self.evaluator, "v2_operations", None),
+                target_id=self.config.target_id, track_version=getattr(self.config, "track_version", None),
             )
         if not isinstance(measured, dict):
             raise SelfCheckBridgeError("evaluation_unavailable", "paired compare returned no document", retryable=True)
@@ -845,7 +849,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "paired":
             paired = client.compare(args.kernel, args.kernel_b, workspace=args.workspace)
             print(json.dumps(paired, ensure_ascii=False, sort_keys=True))
-            return 0 if paired.get("applied") else 1
+            # 模拟配对（applied=False）本来就该退出 1；applied 与 simulated 同真时同样拒绝。
+            return 0 if paired.get("applied") and paired.get("simulated") is not True else 1
         result = client.check_path(args.kernel, args.mode, validate=args.validate, workspace=args.workspace)
         report = result.report if isinstance(result.report, EvalReport) else result.report
         if not isinstance(report, EvalReport):
@@ -861,7 +866,26 @@ def main(argv: list[str] | None = None) -> int:
             line = client.last_presentation.get(key)
             if line:
                 print(line)
+    if _simulated_result(result, report):
+        # 模拟结果没有任何设备正确性或计时证据；自测桥不许给它一个“通过”的退出码，
+        # 否则外层脚本会把 simulated 当成可用的实测结果。退出 1 并明说原因。
+        print("simulated result: no device correctness or timing evidence; exit 1")
+        return 1
     return 0 if report.status == "ok" else 1
+
+
+def _simulated_result(result, report: EvalReport) -> bool:
+    """@brief 该报告是否来自模拟测量（provenance 为主，报告自带模拟标记为交叉校验）。"""
+    provenance = getattr(result, "provenance", None)
+    if getattr(provenance, "measurement_kind", "") == "simulated":
+        return True
+    document = report.to_json()
+    for section in ("correctness", "benchmark"):
+        block = document.get(section)
+        if isinstance(block, dict) and block.get("simulated") is True:
+            return True
+    build = document.get("build")
+    return isinstance(build, dict) and build.get("build_kind") == "simulator"
 
 
 __all__ = [

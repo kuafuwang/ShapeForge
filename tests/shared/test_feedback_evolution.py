@@ -71,6 +71,20 @@ def test_too_few_rounds_are_too_noisy():
     assert document["interval"] is None
 
 
+def test_a_non_positive_round_is_too_noisy_not_dropped():
+    """@brief 非正耗时不能被丢掉后用剩下的轮次判「没差」。"""
+    document = conclude_samples(
+        [0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0], sha_a="ab" * 32, sha_b="cd" * 32,
+    )
+    assert document["conclusion"] == "too_noisy"
+    assert document["interval"] is None
+    nan_document = conclude_samples(
+        [float("nan"), 1.0, 1.0], [1.0, 1.0, 1.0], sha_a="ab" * 32, sha_b="cd" * 32,
+    )
+    assert nan_document["conclusion"] == "too_noisy"
+    assert nan_document["interval"] is None
+
+
 def _kernel(directory: Path, name: str, body: bytes) -> tuple[str, str]:
     path = directory / name
     path.write_bytes(body)
@@ -1318,7 +1332,7 @@ def test_close_topic_and_suggestion_query_follow_the_queue_rules(tmp_path: Path,
 
 
 def test_prompt_fingerprint_and_pack_closure_stay_on_the_anchor():
-    """@brief 提示指纹与当前 78 文件闭包都以 live anchor 为准。"""
+    """@brief 提示指纹与当前闭包文件数、列表和摘要都以 live anchor 为准。"""
     from taic.trust import current_prompt_sha1
     from tests.support.live_anchors import load_live_anchors, measure_pack_closure
 
@@ -1326,7 +1340,7 @@ def test_prompt_fingerprint_and_pack_closure_stay_on_the_anchor():
     files, digest = measure_pack_closure()
     assert current_prompt_sha1() == anchors["prompt_sha1"]
     assert digest == anchors["pack_closure"]["sha256"]
-    assert len(files) == len(anchors["pack_closure"]["files"]) == 78
+    assert len(files) == len(anchors["pack_closure"]["files"])
     assert "simulated=true" in Path("tests/support/npu_sim/varlen_worklist.py").read_text(encoding="utf-8")
     assert "publication_allowed=false" in Path("tests/support/npu_sim/varlen_worklist.py").read_text(encoding="utf-8")
 

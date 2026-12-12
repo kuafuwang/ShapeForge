@@ -76,6 +76,7 @@ def cost_metrics(spent_usd: Any, model_ok: int, *, incomplete: Any) -> dict[str,
     """@brief 分开账本估值与精确成本；不完整时精确值永远是 None。"""
     spent = _number(spent_usd)
     ok = max(0, int(model_ok))
+    # 账本均值只能作为估值；账单完整性未知或不完整时，精确单位成本必须保持为空。
     ledger = spent / ok if spent is not None and ok > 0 else None
     return {
         "ledger_cost_per_ok": ledger,
@@ -88,6 +89,7 @@ def cost_metrics(spent_usd: Any, model_ok: int, *, incomplete: Any) -> dict[str,
 def evidence_kind(*records: dict[str, Any]) -> str | None:
     """@brief 只有显式 measured/simulated 声明能决定真实或模拟；缺省为 None。"""
     measured = False
+    # 任一输入声明模拟就优先归为模拟，其他 measured 记录不能覆盖这个证据等级。
     for record in records:
         if not isinstance(record, dict):
             continue

@@ -7,6 +7,8 @@ description: The kernel-session tool contract inside a TAIC task directory — r
 
 These are the commands in `TASK.md`. You run them with the tools you already have (`read`, `write`, `bash`).
 
+A practical order is: read `TASK.md` and the Metal notes, write and validate a candidate, then use the probe and measurement sections when a specific question needs them. Keep the submission and `NOTES.md` current throughout rather than waiting until the end.
+
 ## Metal notes
 
 `read` the file `msl_reference.md` in the working directory. That file is the Metal reference for this compiler. Do not invent an API that is not in it.
@@ -65,7 +67,7 @@ launch consumer grid=392,2,1 threads=256,1,1 scratch=uwin:read
 
 For `msl-bundle`, use the geometry's optional top-level `scratch` specification and per-stage uses. Empty scratch preserves old identity; non-empty scratch changes it. The constrained fp32 scratch texture is available when an uninitialized producer must reflect `write`; arbitrary textures are not opened up.
 
-Compare the full two-stage path with recompute-U in the same runtime and include fills and barriers. Splitting is not itself an optimization: a second stage can dominate a tiny shape, and Split-K also adds partial traffic and a reduction. Keep the independent fallback, all six cases, IEEE and out1/out2/out3 passing before reading a timing result.
+Compare the full two-stage path with `recompute-U` (recomputing the intermediate in the consumer) in the same runtime and include fills and barriers. Splitting is not itself an optimization: a second stage can dominate a tiny shape, and Split-K also adds partial traffic and a reduction. Keep the independent fallback, all six cases, IEEE and out1/out2/out3 passing before reading a timing result.
 
 ## 测量
 

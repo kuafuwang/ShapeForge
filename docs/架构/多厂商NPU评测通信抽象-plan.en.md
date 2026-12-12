@@ -11,6 +11,9 @@ Any real site connection needs a separate authorization and a new registration o
 > always with `simulated=true` and `publication_allowed=false`. Real Qingwei device acceptance, **NPU-P0, remains blocked**.
 > Section 8's P0 is a fake-vendor source-only protocol loop, not NPU-P0. This page's P4 means “a second real vendor and multi-machine extension,”
 > not the completed offline-simulation P4 of shape-portfolio. See [shape-portfolio实施计划.md](shape-portfolio实施计划.md) for current overall status.
+> For the delta implementation sequence covering TAIC backend integration, real-device capability levels and independent-device concurrency, see the Chinese [GPU/NPU multi-device plan](GPU与NPU多设备支持实施计划.md). This page remains authoritative for communication, artifact and device-lifecycle contracts.
+
+Reading path: start with §0 for the division among the control plane, device execution plane, and blob data plane. For the offline-simulation evidence that actually landed, read §8 by phase. Sections 1–7 contain vendor research, the target model, and deployment design; §9–§11 cover what a real vendor connection must still prove and cannot promise. Do not read a design passage as a current device capability.
 
 ## 0. Core conclusion
 

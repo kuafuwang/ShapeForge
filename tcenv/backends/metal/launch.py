@@ -66,6 +66,7 @@ class LaunchSpec:
 
         @return 逐行展开的规格摘要，可用于哈希。没有 scratch 时与旧文本逐字节相同。
         """
+        # 规范文本把数学模式、工作区和每段几何放进同一身份视图；字段顺序及空 scratch 的兼容行为都属于协议。
         parts = [f"math={self.math}"]
         for w in self.workspaces:
             parts.append(f"workspace {w.name} {w.nbytes}{' zero' if w.zero else ''}")
@@ -580,6 +581,7 @@ def _eval_expr(text: str, constants: dict[str, int]) -> int:
     @return 求值结果。
     @raises LaunchRejected 当表达式为空、有未知名字、非法字符、除不尽或有多余输入。
     """
+    # 使用封闭的整数文法而不是 Python eval：候选可声明几何，但表达式只能引用合同提供的整数常量。
     tokens = _tokenize(text.strip())
     if not tokens:
         raise LaunchRejected("empty integer expression")

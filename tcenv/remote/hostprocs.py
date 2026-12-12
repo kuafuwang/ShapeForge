@@ -452,6 +452,7 @@ def _no_live_record(pid: int) -> bool:
     owner or the state.  Those cases stay unknown and the caller fails closed.
     """
 
+    # 只有僵尸、内核线程、其他属主或 ESRCH 等积极证据才能排除进程；权限拒绝和读取失败都仍是未知。
     owner, state = _owner_and_state(pid)
     if state == "Z":
         # A zombie holds no descriptor and cannot be attaching to a container.
@@ -531,6 +532,7 @@ def _yield_inspectable(
         if pid <= 0 or pid == os.getpid():
             continue
         argv, detail = _inspect(pid)
+        # 扫描只有“可读 argv”和“有证据证明不相关”两种可继续状态；未知进程必须让清理证明失败。
         if argv is None:
             # Unknown is not "no survivor": never narrow by executable name
             # (an interpreter or framework launcher has an arbitrary path) and
@@ -633,6 +635,7 @@ def pid_mentions(pid: int, *needles: str) -> bool:
     wanted = [needle for needle in needles if needle]
     if not wanted or pid <= 0:
         return False
+    # 扫描到发送信号之间 PID 可能复用，因此必须按完整 argv 再读一次，不能凭旧扫描直接 kill。
     argv, detail = _inspect(pid)
     if argv is None:
         raise HostProcsError(

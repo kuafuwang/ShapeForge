@@ -123,6 +123,7 @@ class BlobChannelService(bp_grpc.BlobChannelServicer):
 
     # -- helpers -----------------------------------------------------------
     def _scope(self, context: grpc.ServicerContext) -> BlobScope:
+        # 每个 RPC 都重新解析持久 grant，而不是仅在连接建立时授权；撤销或过期必须约束后续读写。
         token = _bearer_token(context.invocation_metadata())
         try:
             scope = self.authorize(token)
@@ -228,6 +229,7 @@ class StoreAuthorizer:
         self.device_id = device_id
 
     def __call__(self, token: str) -> BlobScope:
+        # site/device 只来自部署配置；token 对应的 durable scope 不能自报或改写部署身份。
         scope = self._scope_of(token)
         try:
             return BlobScope(

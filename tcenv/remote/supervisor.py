@@ -279,6 +279,16 @@ class ProcessAttemptSupervisor:
 
     def kill(self, handle: WorkerHandle) -> str:
         process = self._process(handle)
+        if process.poll() is not None and not self._group_alive(process.pid):
+            # The leader is reaped and its group is empty: the pgid may already belong
+            # to an innocent new session, and there is nothing left to stop anyway.
+            # Signalling here could only hit a stranger's process group.  A live group
+            # member still holds the pgid, so the group-alive check is what licenses
+            # the signal below.  (Residual race: the group could empty and the pgid be
+            # recycled between the check and the signal; the same window exists in any
+            # killpg-based cleanup and the recovered-attempt path narrows it further
+            # with the durable start token.)
+            return ""
         try:
             self._kill(process)
         except OSError as exc:

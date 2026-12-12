@@ -180,6 +180,7 @@ class DispatchManifest:
         *,
         locator,
         track_version: int | None = None,
+        track_id: str | None = None,
     ) -> "DispatchManifest":
         """Build from sidecars plus expectations rebuilt here for this exact freeze/plan/pack.
 
@@ -198,15 +199,20 @@ class DispatchManifest:
         required = {document["instance_key"] for document in documents}
         if set(expectations) != required:
             raise TaskContractError("activation expectations must cover exactly the confirmation subjects")
-        from tcenv.backends.metal.portfolio_confirmation import activation_expectation
+        from .backend_operations import resolve_v2_operations
+
+        target = freeze.authority.target
+        selected_track_id = track_id or ("msl-single" if target.backend == "metal" else None)
+        if selected_track_id is None:
+            raise TaskContractError("activation requires the run's frozen Track id for a non-Metal backend")
+        operations = resolve_v2_operations(target, selected_track_id, track_version)
 
         verified_documents = []
         for document in documents:
             instance_key = document["instance_key"]
             supplied_record, supplied_expected = expectations[instance_key]
-            expected_record, expected = activation_expectation(
+            expected_record, expected = operations.activation_expectation(
                 locator=locator, freeze=freeze, validation=validation, document=document,
-                track_version=track_version,
             )
             if not strict_json_equal(supplied_record.document(), expected_record.document()) or not strict_json_equal(
                 supplied_expected, expected
@@ -288,6 +294,7 @@ class DispatchManifest:
             )
 
     def activate(self, freeze: PortfolioFreeze, validation: ValidationPlan) -> "DispatchManifest":
+        # 仅从磁盘读回的 manifest 没有本轮 sidecar 验证上下文，不能靠改 status 自激活。
         if self.status != "validated":
             raise TaskContractError("only a validated manifest can be activated")
         if not self._derived_from_confirmations:
@@ -390,6 +397,7 @@ class ActivePortfolioPointer:
 
     @classmethod
     def read(cls, path: str | Path, manifest: DispatchManifest, *, minimum_generation: int = 1) -> "ActivePortfolioPointer":
+        # 指针必须同时匹配 active manifest 的摘要和代次；通过校验不等于重新生成确认证据。
         try:
             value = load_strict_json(path)
         except (IdentityError, OSError) as exc:

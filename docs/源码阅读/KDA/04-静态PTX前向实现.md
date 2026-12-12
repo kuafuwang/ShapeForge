@@ -40,6 +40,8 @@ flowchart LR
 
 | 术语 | 本文中的意思 |
 | --- | --- |
+| PTX | NVIDIA GPU 的中间汇编文本。这条路线保留生成的 `.ptx`，再用 `ptxas` 编成设备二进制；它不是 Python 调度代码。 |
+| C++ shim / TVM FFI | shim 是夹在 Python 与设备内核之间的 C++ 适配层；TVM FFI 是这里使用的跨语言调用接口。二者负责参数检查、描述符准备和 launch，不负责推导调度计划。 |
 | chain / 递推链 | 一个序列中的一个 head 从初态到末态的完整递推；它是调度的基本工作对象。 |
 | piece / 工作片段 | chain 不拆时，一个 chain 就是一个 piece；拆分后，一个 chain 对应多个 piece。每片最终写成 `piece_table` 的 8 个 int32。 |
 | work item | 本文与 piece 同义。Python 中没有名为 `WorkItem` 的类，实际就是表示一片工作的 list/tuple。 |
@@ -199,7 +201,7 @@ PTX 相关段落也验证了这个外部 ABI，而不是只存在于 Python 注�
 | `varlen_uniform_h64` | `full_chunks=True` 且 `store_final_state=True` 的通用 M128 路由。JSON 保留的是 H64、8×1024、inline handoff 样例。 | 1024 线程，232448 字节 | 普通 `kernel.Launch`。 |
 | `varlen_mixed_h64` | 两类来源：非 full chunk 且需存状态的通用 M128；或 mixed 专用 inline 的 cluster2 路由。JSON 保留的是 H64 mixed inline 样例。 | 1024 线程，232448 字节 | `LaunchEx`，cluster 为 `(2,1,1)`，调度策略为 SPREAD。 |
 
-对应证据分别在 `fixed_h64.json:120-130`、`fixed_h96.json:124-134`、`varlen_uniform_h64.json:124-134`、`varlen_mixed_h64.json:124-134`（均位于 `kda-cake-ptx/kda_ptx/shims/`），以及四个同名 `.cc` 的 launch 尾部：`fixed_h64.cc:450-456`、`fixed_h96.cc:454-460`、`varlen_uniform_h64.cc:454-460`、`varlen_mixed_h64.cc:457-503`。
+对应证据分别在 `kda-cake-ptx/kda_ptx/shims/fixed_h64.json:120-130`、`kda-cake-ptx/kda_ptx/shims/fixed_h96.json:124-134`、`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.json:124-134`、`kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.json:124-134`，以及四个同名 `.cc` 的 launch 尾部：`kda-cake-ptx/kda_ptx/shims/fixed_h64.cc:450-456`、`kda-cake-ptx/kda_ptx/shims/fixed_h96.cc:454-460`、`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.cc:454-460`、`kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.cc:457-503`。
 
 **文件名中的 `h64` 不是运行时只接受 H64 的检查。**调度器静态候选统一允许 H64/H96，`compiled_stream_m128` 的选择条件只看 full chunk 和是否存状态，没有按 64/96 分文件（`kda-cake-ptx/kda_ptx/scheduler.py:913-922`，`kda-cake-ptx/kda_ptx/static_runtime.py:223-230`）。所以应把 JSON 中的 H64 理解为 retained 代表样例，而不是额外类型约束。
 
@@ -233,7 +235,7 @@ mixed shim 要求 `grid_x` 能被 2 整除。Python launch 前若发现奇数，
 
 ### 5.1 为什么先离线汇编成 cubin
 
-四个 PTX 文件头部都实际写着 `.version 9.2` 和 `.target sm_103a`。例如 mixed PTX 的入口和 target 在 `kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.ptx:5-16`，其余三个也有相同头部（`fixed_h64.ptx:5-16`、`fixed_h96.ptx:5-16`、`varlen_uniform_h64.ptx:5-16`，目录同上）。运行时常量相应固定为 `PTX_ARCH="sm_103a"`、`PTXAS_MIN_VERSION=(13,2)`（`kda-cake-ptx/kda_ptx/static_runtime.py:38-43`）。
+四个 PTX 文件头部都实际写着 `.version 9.2` 和 `.target sm_103a`。例如 mixed PTX 的入口和 target 在 `kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.ptx:5-16`，其余三个也有相同头部（`kda-cake-ptx/kda_ptx/shims/fixed_h64.ptx:5-16`、`kda-cake-ptx/kda_ptx/shims/fixed_h96.ptx:5-16`、`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.ptx:5-16`）。运行时常量相应固定为 `PTX_ARCH="sm_103a"`、`PTXAS_MIN_VERSION=(13,2)`（`kda-cake-ptx/kda_ptx/static_runtime.py:38-43`）。
 
 `_ptxas()` 按以下顺序找可执行文件：
 
@@ -278,7 +280,7 @@ C++ 顶部的 `TVM_FFI_EMBED_CUBIN(...)` 与这个 `module_ident` 对应。正�
 
 ### 5.4 没有 retained 模块不等于环境错误被吞掉
 
-fallback 是显式 `_module is None` 分支，不是 `try/except` 兜底。B300 检查失败、找不到合格 ptxas、CUDA header 不可用、TVM/C++ 编译或 launch 检查失败都会按异常传播，并不会自动改走 Triton（`kda-cake-ptx/kda_ptx/static_runtime.py:46-118`，`kda-cake-ptx/kda_ptx/scheduler.py:1425-1437`）。
+fallback 是显式 `_module is None` 分支，不是 `try/except` 异常回退。B300 检查失败、找不到合格 ptxas、CUDA header 不可用、TVM/C++ 编译或 launch 检查失败都会按异常传播，并不会自动改走 Triton（`kda-cake-ptx/kda_ptx/static_runtime.py:46-118`，`kda-cake-ptx/kda_ptx/scheduler.py:1425-1437`）。
 
 ## 6. TMA descriptor table：谁拥有、何时上传、kernel 怎样看到
 
@@ -317,7 +319,7 @@ fence.proxy.tensormap::generic.acquire.sys [%rd26], 128;
 // 其余四个描述符同样处理
 ```
 
-见 `kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.ptx:61-90`。同样段落也实际存在于 `fixed_h64.ptx:64-90`、`fixed_h96.ptx:64-88`、`varlen_uniform_h64.ptx:64-87`。这与 README 所述“launch 只传表内指针，kernel 使用前 acquire descriptor”的改动相符（`README.md:141-150`）。
+见 `kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.ptx:61-90`。同样段落也实际存在于 `kda-cake-ptx/kda_ptx/shims/fixed_h64.ptx:64-90`、`kda-cake-ptx/kda_ptx/shims/fixed_h96.ptx:64-88`、`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.ptx:64-87`。这与 README 所述“launch 只传表内指针，kernel 使用前 acquire descriptor”的改动相符（`README.md:141-150`）。
 
 ### 6.4 “launch 不做 H2D”有一个重要条件：TMA key 没变
 
@@ -411,19 +413,19 @@ Triton grid 大小为 `num_seqs * num_heads * 4`。每个 program 负责一条 `
 
 ## 9. 建议的源码阅读顺序
 
-下表中的 `kda_ptx/` 路径均省略公共前缀 `kda-cake-ptx/`；完整引用格式仍以上文各节为准。
+下表路径均相对于 `kda-260927-kda` 根目录，与全文引用基准保持一致。
 
 | 顺序 | 文件与重点段落 | 读完后应能回答 |
 | ---: | --- | --- |
-| 1 | `kda-cake-ptx/kernel.py:17-24`；`kda_ptx/api.py:27-96`；`kda_ptx/kda_fwd_fused.py:27-126` | `run`、可复用 `prepare`、预分配 `fwd` 怎样汇到同一个 launch 对象？ |
-| 2 | `kda_ptx/fallback.py:25-136`；`recurrent_kernel.py:25-157` | 最小、独立的逐 token 语义是什么？哪些参数会被静态调度器复用？ |
-| 3 | `scheduler.py:237-315` 与 `:667-824` | piece、CTA 三元组、LPT 和近似候选分别怎样生成？ |
-| 4 | `scheduler.py:364-664` | 精确 inline、精确两阶段计划怎样切链、交接状态、比较模型成本？ |
-| 5 | `scheduler.py:825-1358` | guard、专用布局、固定 H64/H96、模块选择、handoff buffer 和 TMA bind 怎样串起来？ |
-| 6 | `static_runtime.py:38-230` | ptxas、cubin cache、FFI 加载、descriptor ownership 和 retained factory 怎样工作？ |
-| 7 | 任一 `shims/*.json`，再对照同名 `.cc:320-461`；mixed 另读 `:463-503` | `arg_plan` 怎样映射到 C++ `Run`、`kargs` 和普通/扩展 launch？ |
-| 8 | 四个 PTX 的 `:1-100`；uniform 的 `:1283-1420`、`:3120-3210`；mixed 的 `:6216-6232` | 入口 ABI、TMA fence、工作表、acquire/release 和失败写入是否真在设备代码里？ |
-| 9 | `scheduler.py:1360-1445`；`README.md:119-153` | 生命周期以及 README 的 provenance/changes 怎样与代码互相核对？ |
+| 1 | `kda-cake-ptx/kernel.py:17-24`；`kda-cake-ptx/kda_ptx/api.py:27-96`；`kda-cake-ptx/kda_ptx/kda_fwd_fused.py:27-126` | `run`、可复用 `prepare`、预分配 `fwd` 怎样汇到同一个 launch 对象？ |
+| 2 | `kda-cake-ptx/kda_ptx/fallback.py:25-136`；`kda-cake-ptx/kda_ptx/recurrent_kernel.py:25-157` | 最小、独立的逐 token 语义是什么？哪些参数会被静态调度器复用？ |
+| 3 | `kda-cake-ptx/kda_ptx/scheduler.py:237-315`、`kda-cake-ptx/kda_ptx/scheduler.py:667-824` | piece、CTA 三元组、LPT 和近似候选分别怎样生成？ |
+| 4 | `kda-cake-ptx/kda_ptx/scheduler.py:364-664` | 精确 inline、精确两阶段计划怎样切链、交接状态、比较模型成本？ |
+| 5 | `kda-cake-ptx/kda_ptx/scheduler.py:825-1358` | guard、专用布局、固定 H64/H96、模块选择、handoff buffer 和 TMA bind 怎样串起来？ |
+| 6 | `kda-cake-ptx/kda_ptx/static_runtime.py:38-230` | ptxas、cubin cache、FFI 加载、descriptor ownership 和 retained factory 怎样工作？ |
+| 7 | `kda-cake-ptx/kda_ptx/shims/fixed_h64.json:1-123` 对照 `kda-cake-ptx/kda_ptx/shims/fixed_h64.cc:320-461`；mixed 另读 `kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.cc:463-503` | `arg_plan` 怎样映射到 C++ `Run`、`kargs` 和普通/扩展 launch？ |
+| 8 | `kda-cake-ptx/kda_ptx/shims/fixed_h64.ptx:1-100` 等四个 PTX 入口；`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.ptx:1283-1420`、`kda-cake-ptx/kda_ptx/shims/varlen_uniform_h64.ptx:3120-3210`；`kda-cake-ptx/kda_ptx/shims/varlen_mixed_h64.ptx:6216-6232` | 入口 ABI、TMA fence、工作表、acquire/release 和失败写入是否真在设备代码里？ |
+| 9 | `kda-cake-ptx/kda_ptx/scheduler.py:1360-1445`；`README.md:119-153` | 生命周期以及 README 的 provenance/changes 怎样与代码互相核对？ |
 
 四个 shim 的 TMA 编码段落高度同构。学习时先精读 `fixed_h64.cc`，再用 kernel 名、shared memory、handoff 参数和 cluster launch 对照另外三个即可，不必把重复的 dtype 检查当成四种不同机制。
 

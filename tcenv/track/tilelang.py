@@ -352,6 +352,8 @@ def audit_registration(track: Any) -> dict[str, Any]:
     if frontend is None:
         raise UnsupportedContractCapability(f"{TILELANG_TRACK_ID}: the registered Track declares no frontend identity")
     expected = frontend_identity()
+    # registry 的 available 声明不能替代身份闭合：frontend/options 与 adapter 实现版本必须匹配冻结合同，
+    # 漂移需要新 Track 版本，不能沿用旧 build/cache 身份。
     found = frontend.document()
     for name, value in expected.items():
         if found.get(name) != value:
@@ -739,6 +741,8 @@ def verify_source_only_artifacts(
     @return 工件行。
     @raises TileLangContractError 内容/身份/闭集不符。
     """
+    # source-only 的 full_build 不只是“文件齐全”：工件必须回指 DSL source、匹配几何声明的内核，
+    # 并明确保持零 device dispatch；否则只能按不完整或身份不符的 codegen 拒绝。
     rows = _artifact_rows(artifacts)
     identity = json.loads(_require_text(artifacts, "frontend_identity.json"))
     if not isinstance(identity, Mapping):
@@ -1014,6 +1018,8 @@ def source_only_build_identity(
         expected_kernel_names=tuple(expected_kernel_names),
     )
     artifact_digest = artifact_set_sha256(rows)
+    # cache key 只包含执行前可确定的构建主语；attempt 终态和工件摘要在执行后进入完整身份，
+    # 防止用结果倒填主语，或跨候选、前端、options、环境复用构建。
     cache_key = fingerprint(
         {
             "schema_id": BUILD_IDENTITY_SCHEMA_ID,
@@ -1079,6 +1085,8 @@ def replay_source_only(
     @raises TileLangIdentityDrift 前端/options 与冻结身份不符。
     """
     document = _require_mapping(result, "archived result")
+    # 回放只核对归档字节与冻结身份，不重跑前端或设备；因此不能把回放成功提升为 Metal 正确性、
+    # 性能、production-ready 或可发布证据。
     if document.get("full_build") is not True:
         raise TileLangContractError("the archived result is not a full source-only build")
     if document.get("gpu_npu_executed") is not False:

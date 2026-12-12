@@ -185,6 +185,7 @@ def inspect_v2_candidate(
         )
         pressure = _source_pressure(_reachable_fragment_source(piece.source, piece.kernel))
         declared = int((evidence.get("threadgroup") or {}).get("declared_bytes") or 0)
+        # 静态驻留数只由声明的 threadgroup 字节和目标上限推导，不包含编译器寄存器分配或真实调度信息。
         resident = _resident(declared, limit)
         compiled = air_by_source.get(piece.source)
         compiled_ok = compiled if isinstance(compiled, dict) and compiled.get("ok") else None
@@ -523,6 +524,7 @@ def _compile_pieces(
     compiled: dict[str, dict] = {}
     ok = True
     attempted = False
+    # AIR 编译只补充静态特征证据；即使编译成功，也没有在这里 dispatch 候选或产生真机计时。
     for piece in pieces:
         if piece.source in compiled or not piece.source:
             continue

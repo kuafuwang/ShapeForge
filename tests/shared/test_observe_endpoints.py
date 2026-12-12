@@ -185,6 +185,7 @@ def _request(port: int, path: str, *, headers: dict | None = None, body: bytes |
         return exc.code, exc.read(), dict(exc.headers)
 
 
+@pytest.mark.slow  # The fixed 10 s per-route bound is load-sensitive; run in the exhaustive CPU suite.
 def test_every_route_answers_a_minimal_request_within_its_declared_bound(dashboard):  # noqa: F811
     """@brief 每个路由发一次最小请求：状态 <500、响应字节与列表长度都在声明上限内。
 

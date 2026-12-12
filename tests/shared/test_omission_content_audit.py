@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from taic.omission_content_audit import SCHEMA, audit
+
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
 
 
 def _case(run: Path, *, notes: str, task: str, source_bytes_delta: int = 0) -> None:

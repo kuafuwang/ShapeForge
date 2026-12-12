@@ -62,7 +62,7 @@ def test_a_running_run_that_is_already_over_is_over_not_near():
     assert st["level"] == "over" and st["flags"] == ["over"]
 
 
-@pytest.mark.parametrize("spent,budget", [(None, None), (1.0, None), (1.0, 0), (1.0, -2.0), (None, 3.0), ("abc", 3.0), (1.0, float("nan")), (True, 3.0), (float("inf"), 3.0)])
+@pytest.mark.parametrize("spent,budget", [(None, None), (1.0, None), (1.0, 0), (1.0, -2.0), (None, 3.0), ("abc", 3.0), (1.0, float("nan")), (True, 3.0), (float("inf"), 3.0), (-1.0, 3.0), (-0.001, 3.0)])
 def test_missing_or_unusable_numbers_never_raise_and_are_not_flagged(spent, budget):
     """@brief 验证缺失或不可用的花费、预算数字不抛异常，一律判 unknown 且不打标记。
 
@@ -129,6 +129,13 @@ def test_summary_of_clean_runs_is_ok():
     assert rep["n_flagged"] == 0 and rep["level"] == "ok" and rep["flagged"] == []
     assert "预算正常" in render_banner_html(rep)
     assert summarize([])["n_runs"] == 0
+
+
+def test_a_negative_spend_does_not_offset_the_total():
+    """@brief 负花费是损坏数据：不能拿它对冲总花费，行级判 unknown 而不是 ok。"""
+    rep = summarize([_row("a", 5.0, 8.0, "converged"), _row("b", -5.0, 8.0, "converged")])
+    assert rep["total_spent_usd"] == pytest.approx(5.0)
+    assert budget_status(-5.0, 8.0, "converged", False)["level"] == "unknown"
 
 
 def test_banner_html_names_the_runs_and_escapes_them():

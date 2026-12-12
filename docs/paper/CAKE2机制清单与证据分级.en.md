@@ -30,6 +30,12 @@ flowchart LR
 | Fail-open / fail-closed | Allow / refuse by default on error or missing evidence; this document requires the latter |
 | Target | A specific device and toolchain target; an old conclusion cannot carry over after it changes |
 | P0 / P1 | Contract-permission / artifact-stage design steps in the later draft, not evidence grades and not NPU-P0 |
+| DSL / track | A DSL is a domain-specific language for describing an operator; a track is a concrete generation, build, and delivery route, not an evidence grade |
+| Oracle / baseline | An oracle judges whether a result is correct; a baseline is the performance comparison. They are not necessarily the same implementation |
+| Lowering | Progressively turning a higher-level representation into an implementation closer to the target device |
+| Runner | The outer program that actually executes the flow and enforces state or check records, rather than the Agent's own claim |
+| Fixture | A fixed offline test input and expected result used to check acceptance, rejection, and diagnostics |
+| Search best / confirmation | The best value observed during search / a result remeasured and confirmed against a bound artifact; the former cannot replace the latter |
 
 ## 0. Snapshot, sources, and the check boundary
 
@@ -96,6 +102,8 @@ H = hooks/
 | **Explicitly refuse or must replace** | M18–M20, M35 | Directly executing untrusted code, permissions too wide, fail-open, treating the search best as a confirmation result |
 
 ## 3. Mechanism list
+
+M01–M36 below are mechanism identifiers, not priority or evidence rankings. Each entry follows "paper claim → code fact at the named snapshot → evidence grade → borrowing decision and acceptance boundary." For the decisions alone, read sections 2 and 7 first; return to individual entries when checking the evidence.
 
 ### 3.1 Contract, artifact, and stage state
 

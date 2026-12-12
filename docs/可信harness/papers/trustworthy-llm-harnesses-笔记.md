@@ -81,12 +81,14 @@ flowchart LR
    为什么边际子群差距会误导；**差异化评估者偏差如何污染 harness 之间的比较**。
 5. **报告形式**：给一个参考协议，主张用 **Pareto profile** 而不是单一 leaderboard 分数。
 
-对本仓库最有用的两点（摘要级推断，需读全文才能确认细节）：
+下文 `plan-01/02/05/08` 是本仓库工作包编号，不是论文的章节或结论；`arm` 指对照实验中的一条配置分支。以下对应关系仍只是摘要级迁移提示。
+
+对本仓库最有用的对应关系（摘要级推断，需读全文才能确认细节）：
 
 - **「差异化评估者偏差会污染比较」**直接对应 plan-05：如果两条 arm 的裁判/自检/评测路径不一致，
   比出来的 harness effect 就含裁判差。我们的 `reviewer`、self-check、远程评测端都应视为潜在偏差源。
-- **Pareto profile 而非单一分数**正是 plan-08「五轴指标不合成分数」的外部依据；
-  「近似验证界定正确性损失」则对应 plan-01：抽查式差分不是证明，要能给误差上界。
+- **Pareto profile 而非单一分数**正是 plan-08「五轴指标不合成分数」的外部依据。
+- **「近似验证界定正确性损失」**对应 plan-01：抽查式差分不是证明，要能给误差上界。
 
 ## 5. 全文与其他介绍的获取状态
 
@@ -116,11 +118,11 @@ flowchart LR
 | --- | --- |
 | `2605.14271_auditing-agent-harness-safety.pdf` | HarnessAudit：审计完整执行轨迹的边界合规、执行保真与系统稳定；210 个任务、8 个领域；指出「任务完成」与「安全执行」不一致，违规随轨迹变长累积 |
 | `2605.27922_harness-bench.pdf` | Harness-Bench：在共享任务环境/预算/协议下比较**配置级** harness 效应，106 个沙箱离线任务、5,194 条轨迹 |
-| `2609.05736_beyond-prompts-tool-agent-harness.pdf` | 固定模型下的资源受限 harness 选择；报告 held-out lift、最差条件提升、可重复性与 RelLift95(B)，与本仓库「效果要保守估计」最接近 |
+| `2609.05736_beyond-prompts-tool-agent-harness.pdf` | 固定模型下的资源受限 harness 选择；报告 held-out lift、最差条件提升、可重复性与 RelLift95(B)，与本仓库「效果要保守估计」最接近。其中 held-out lift 是留出任务上的提升，RelLift95(B) 是预算 B 下所选 harness 收益的保守下界估计 |
 | `articles/contextos_agent-harness-benchmark-protocol.md` | 博客：Agent Harness Benchmark 协议，要求显式分母（trusted completion、forbidden-effect rate、benign overblocking 等） |
 | `articles/hugobowne_how-evals-are-central-to-harness-engineering.md` | 博客（Antaripa Saha / Hamel Husain / Hugo Bowne-Anderson，2026-09-01）：evals 是 harness 工程的核心反馈机制 |
 
-已有索引里最接近的三篇仍是 `2604.25850`（AHE）、`2609.00006`（harness 源码解剖）、`2510.11977`（HAL）。
+已有索引里最接近的三篇仍是 `2604.25850`（Agentic Harness Engineering，AHE）、`2609.00006`（harness 源码解剖）、`2510.11977`（Holistic Agent Leaderboard，HAL）。
 
 ## 7. 引用建议
 

@@ -61,6 +61,7 @@ def validate_record(row: dict) -> list[str]:
         errors.append("kind must be 观察事实, 理论解释, or 人为决策")
     if status not in STATUSES:
         errors.append("status must be proposed, supported, refuted, or superseded")
+    # “有解释”与“有证据”分开记录；supported/refuted 必须同时给出证据指针和适用范围。
     if status in {"supported", "refuted"} and not evidence:
         errors.append("empty evidence cannot be supported or refuted")
     if status in {"supported", "refuted"} and not scope:
@@ -73,6 +74,7 @@ def validate_record(row: dict) -> list[str]:
         errors.append("a theoretical explanation cannot be rewritten as an observed fact")
     if kind == "人为决策" and row.get("as_effect") is True:
         errors.append("a human decision is not an effect measurement")
+    # 证据文件只回答“依据在哪里”，不能兼任具名复核人；复核责任与材料来源必须分开。
     reviewer = str(row.get("reviewer") or "").strip()
     if (
         not reviewer

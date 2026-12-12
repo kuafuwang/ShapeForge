@@ -105,16 +105,19 @@ def conclude_samples(
     @return 配对比较记录。``changes_seed`` 恒为 false。
     """
     pair = normalized_pair(sha_a, sha_b)
+    # 排序后的 sha_pair 只用于去重；耗时比和快慢方向仍按调用方原始的 A/B 顺序解释，不能随规范化反转。
     # Keep the caller's A/B labels for direction. The stored pair is canonical.
     label_a = str(sha_a).strip().lower()
     label_b = str(sha_b).strip().lower()
     ratios: list[float] = []
     kept_a: list[float] = []
     kept_b: list[float] = []
+    dropped = 0
     for left, right in zip(samples_a, samples_b):
         time_a = _finite_positive(left)
         time_b = _finite_positive(right)
         if time_a is None or time_b is None:
+            dropped += 1
             continue
         kept_a.append(time_a)
         kept_b.append(time_b)
@@ -137,7 +140,10 @@ def conclude_samples(
         "order_shuffled": True,
         "changes_seed": False,
     }
-    if len(ratios) < 2 or len(samples_a) != len(samples_b):
+    if dropped or len(ratios) < 2 or len(samples_a) != len(samples_b):
+        # A round that could not be timed is missing evidence, not a vote for the
+        # surviving pairs: the comparison is too noisy instead of a conclusion
+        # computed from a silently shortened series.
         return document
     mean = statistics.fmean(ratios)
     spread = statistics.pstdev(ratios)
@@ -375,6 +381,7 @@ def run_selected(
         document["rerun_reason"] = "the rerun returned a duration without a paired measurement"
         return document
     measurements = [item for item in list(produced or []) if isinstance(item, dict)]
+    # 只有明确应用且带耗时的完整测量才计入 reviewed 并进入宿主证据；选中提名本身不是复核结果。
     applied = [item for item in measurements if item.get("applied") and "elapsed_s" in item]
     document["measurements"] = measurements
     document["reviewed"] = len(applied)
@@ -534,6 +541,7 @@ def host_select(
     @return 选择记录，含实际复核数、未覆盖项和测量文档。
     """
     rows = apply_premise_citations(load_nominations(directory), feedback_text)
+    # 模型提名只负责提出候选，去重时仅承认宿主权威日志里的既有测量，不信任工作目录中的同名文件。
     selection = select_nominations(rows, host_pairs=load_host_pairs(directory))
     return run_selected(selection, rerun, evidence_dir=directory)
 
@@ -649,15 +657,25 @@ def record_supported_attempt(directory: Path, row: Mapping[str, Any], document: 
 
 def run_host_pair(
     path_a, path_b, *, sha_a: str, sha_b: str, seed: int, task: str, dtype: str, size: str,
-    track_id: str = "msl-single", reps: int = 4,
+    track_id: str = "msl-single", reps: int = 4, operations=None,
+    target_id: str = "apple-m4-max", track_version: int | None = None,
 ) -> dict:
     """@brief 由宿主进程比较两份已经读入的候选。自测桥走这里，不让会话自己计时。
 
     @return 配对测量文档。
     """
+    if operations is not None:
+        return operations.compare_sources(
+            target=target_id, path_a=path_a, path_b=path_b,
+            sha_a=sha_a, sha_b=sha_b, seed=int(seed), reps=int(reps),
+            task=task, dtype=dtype, size=size,
+        )
+    # Compatibility for older direct callers.  The selfcheck server supplies its frozen
+    # executor operations, so the normal host path no longer takes this implicit Metal branch.
     from tcenv.backends.metal.paired_compare import compare_for_backend
 
     return compare_for_backend(
         "metal", path_a=path_a, path_b=path_b, sha_a=sha_a, sha_b=sha_b, seed=int(seed),
         reps=int(reps), task=task, dtype=dtype, size=size, track_id=track_id,
+        target_id=target_id, track_version=track_version,
     )

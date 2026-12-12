@@ -63,6 +63,7 @@ def confirmation_seed_for(validation: ValidationPlan, instance_key: str) -> int:
     raise TaskContractError("confirmation seed requested for an instance outside tune/unseen")
 
 
+# 判定始终从两份原始 report 和 expected 重算，sidecar 自报的 status/reason 不能自证。
 def _subject_verdict(document: Mapping[str, Any]) -> tuple[str, str | None]:
     """@brief 从原始 reports/expected 重算确认资格，不从 status 字段推断。"""
     search = document["search_report"]
@@ -116,6 +117,7 @@ def _subject_verdict(document: Mapping[str, Any]) -> tuple[str, str | None]:
     return "confirmed", None
 
 
+# 先把重算出的 verdict 写回投影，再对除自身摘要外的全部字段取指纹，供整树严格比较。
 def _finalize_subject_document(document: Mapping[str, Any]) -> dict[str, Any]:
     status, reason = _subject_verdict(document)
     expected = dict(document)
@@ -150,6 +152,7 @@ def verify_subject_document(value: Any) -> dict[str, Any]:
     return expected
 
 
+# 激活还要对齐冻结 portfolio、validation plan 和 dispatch 重放；文档自洽不等于可以激活。
 def validate_confirmation_for_activation(
     document: Mapping[str, Any],
     freeze: PortfolioFreeze,

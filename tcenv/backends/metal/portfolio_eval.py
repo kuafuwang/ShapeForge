@@ -99,6 +99,7 @@ class PortfolioEvaluation:
 
         @return 可序列化字段。``evidence_kind`` 与 ``publication_allowed`` 是固定值。
         """
+        # performance.publishable 只表示搜索期两本账通过局部门槛；对外发布仍必须另有身份匹配的 fresh confirmation。
         return {
             "schema_id": EVALUATION_SCHEMA_ID,
             "task": self.task,
@@ -169,6 +170,7 @@ def evaluate_parent(
     runner = run_point or _run_point
     by_size = {(item.dtype, item.size): item for item in domain.instances}
     by_key = {row.instance_key: row for row in check.rows}
+    # golden 与 benchmark 按用途分别执行；即使 size 相同，也不能把正确性点和计时间点合并成一次观测。
     correctness_points = [
         point for point in domain.plan.instances if mode == "quick" or point.usage == "golden"
     ]
@@ -241,6 +243,7 @@ def evaluate_parent(
     performance = None
     if mode == "timed" and not saw_hang and not stopped_early:
         benchmark_keys = [point.instance_key for point in timing_points]
+        # 只有计划的 benchmark 点全部产生测量才计算两本账，缺失分片不能被部分几何平均数掩盖。
         if measurements and len(measurements) == len(benchmark_keys):
             try:
                 performance = _performance_document(

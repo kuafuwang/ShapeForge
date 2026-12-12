@@ -264,6 +264,7 @@ def compact(
                 "simulated": _run_simulated(detail_mod.resolve_run(run_id)),
             })
         flags = {item["simulated"] for item in claim_simulated}
+        # 链接只属于这条代表 claim；同 digest 的其它出现必须进入详情逐条核对，不能继承其转换与评审状态。
         groups[digest] = {
             "digest": digest,
             "claims": int(page_row["claims"]),
@@ -634,6 +635,7 @@ def cluster_view(
             bucket["seq"] = row.get("seq")
             bucket["text"] = text
             bucket["section"] = claim["section"]
+    # 同一 digest 只要有一条原文读不到，就从所有分区撤下，防止残缺成员被当成完整簇的语义与计数。
     nodes = []
     for (digest, _backend, _simulated), item in list(grouped.items()):
         if digest in broken:

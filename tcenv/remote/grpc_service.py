@@ -113,6 +113,7 @@ def build_supervisor(args: argparse.Namespace):
     """Build the execution supervisor this deployment selected (no fallback)."""
 
     mode = _worker_execution(args)
+    # 执行面是显式部署选择：容器身份不完整或本机进程未获授权都直接失败，绝不静默降级隔离边界。
     if mode == "container":
         if not getattr(args, "worker_image", ""):
             raise ValueError("container execution requires --worker-image")
@@ -260,6 +261,7 @@ def build_stack(
         clock_skew_ms=args.clock_skew_ms,
     )
     try:
+        # listener 创建失败也必须关闭已打开的 durable engine，避免遗留单写者锁或后台恢复线程。
         server = build_server(
             engine,
             config=GrpcServerConfig(

@@ -299,6 +299,7 @@ def validate_evaluation_context(document: object, *, what: str = EVALUATION_CONT
     return out
 
 
+# 对账只比较已持久化的身份字段，不用当前环境补空；任何不一致都按损坏处理。
 def reconcile_evaluation_context(
     projection: object, *, row: object, report: object, what: str = EVALUATION_CONTEXT_FILE_NAME,
 ) -> dict:

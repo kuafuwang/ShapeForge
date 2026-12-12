@@ -146,6 +146,7 @@ class TileLangSourceOnlyBuilder:
         @raises TileLangIdentityDrift 前端安装与冻结身份不符。
         @raises TileLangCodegenError codegen 超时/非零。
         """
+        # source-only 产物没有 Metal library/pipeline，不能进入 dispatch、正确性或计时；这些能力要由真实 Metal build 建立。
         from .tilelang_build import TileLangSourceOnlyBuild
 
         self.prepare(request)
@@ -245,6 +246,7 @@ def _unavailable(service: str, spec: TrackSpec) -> Any:
     return factory
 
 
+# Track 服务按冻结版本显式选择；未实现能力只能 typed refusal，不能借 MSL 适配器伪装成可执行或可发布。
 def adapter_services(spec: TrackSpec) -> dict[str, Any]:
     """@brief 该 Track 的延迟服务表（供 ``track_factory`` 构造 LazyTrackAdapter）。
 

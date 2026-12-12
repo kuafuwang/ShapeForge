@@ -138,6 +138,7 @@ def route_proposal(proposal: dict) -> dict:
         reason = "the host cannot establish an in-session recipient from the action"
 
     conflict = bool(declared["audience"] == "peer" and recipient != "kernel_agent")
+    # disposition 只决定后续评审入口；overlay_candidate 仍需通过作用域、探针、信任和禁止自动晋升门。
     if recipient == "kernel_agent" and actionable and not repo_change:
         disposition = "overlay_candidate"
     elif repo_change:

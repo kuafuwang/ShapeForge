@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { docs, labels, docHref, sourceHref, resolveDocPath, relativePath, formatBytes } = window.SFVisual;
+  const { docs, labels, readingFlows, flowFor, docHref, sourceHref, resolveDocPath, relativePath, formatBytes } = window.SFVisual;
   const content = document.querySelector('#content');
   const errorBox = document.querySelector('#render-error');
   const docId = new URLSearchParams(location.search).get('doc');
@@ -76,29 +76,88 @@
     }
   }
 
-  function resolveLinks() {
-    for (const anchor of content.querySelectorAll('a[href]')) {
-      const raw = anchor.getAttribute('href');
-      if (/^(https?:|mailto:)/i.test(raw)) {
-        anchor.target = '_blank';
-        anchor.rel = 'noopener noreferrer';
-        continue;
-      }
-      if (raw.startsWith('#') || raw === '') continue;
-      const [target, anchorPart] = raw.split('#');
-      if (!target) continue;
-      if (/\.md(?:$|\?)/i.test(target)) {
-        const resolved = resolveDocPath(doc.path, target);
-        anchor.href = docs.some((item) => item.id === resolved) ? docHref(resolved, anchorPart || '') : sourceHref(doc.path, target);
-      } else if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
-        anchor.href = sourceHref(doc.path, raw);
-      }
+  const flowPanel = document.querySelector('#flow-panel');
+  const flowSteps = document.querySelector('#flow-steps');
+  const flowNav = document.querySelector('#flow-nav');
+  const flowSelect = document.querySelector('#reading-flow');
+  let activeFlow = flowFor(doc.id);
+  flowSelect.append(new Option('自由阅读', ''));
+  for (const flow of readingFlows) {
+    const option = new Option(flow.title, flow.id);
+    option.disabled = !flow.steps.includes(doc.id);
+    flowSelect.append(option);
+  }
+  flowSelect.value = activeFlow ? activeFlow.id : '';
+
+  function setFlowLink(anchor, target, text) {
+    anchor.textContent = text;
+    anchor.classList.toggle('disabled', !target);
+    anchor.setAttribute('aria-disabled', String(!target));
+    if (target) anchor.href = docHref(target);
+    else anchor.removeAttribute('href');
+  }
+
+  function renderReadingFlow() {
+    const index = activeFlow ? activeFlow.steps.indexOf(doc.id) : -1;
+    flowPanel.hidden = index < 0;
+    flowNav.hidden = index < 0;
+    if (index < 0) return;
+    flowSteps.replaceChildren(...activeFlow.steps.map((step, stepIndex) => {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      const targetDoc = docs.find((item) => item.id === step);
+      link.href = docHref(step);
+      link.textContent = `${stepIndex + 1}. ${targetDoc ? targetDoc.title : step}`;
+      item.classList.toggle('current', stepIndex === index);
+      if (stepIndex === index) item.setAttribute('aria-current', 'page');
+      item.append(link);
+      return item;
+    }));
+    document.querySelector('#flow-position').textContent = `${index + 1} / ${activeFlow.steps.length} · ${activeFlow.title}`;
+    setFlowLink(document.querySelector('#flow-prev'), activeFlow.steps[index - 1], '← 上一篇');
+    setFlowLink(document.querySelector('#flow-next'), activeFlow.steps[index + 1], '下一篇 →');
+  }
+
+  flowSelect.addEventListener('change', () => {
+    activeFlow = flowFor(doc.id, flowSelect.value);
+    renderReadingFlow();
+  });
+  renderReadingFlow();
+
+  function rewriteAnchor(anchor) {
+    const raw = anchor.getAttribute('href');
+    if (/^(https?:|mailto:|\/\/)/i.test(raw)) {
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      return;
     }
-    for (const image of content.querySelectorAll('img[src]')) {
-      const raw = image.getAttribute('src');
-      if (!/^(https?:|data:)/i.test(raw)) image.src = sourceHref(doc.path, raw);
+    if (raw.startsWith('#') || raw === '' || /^reader\.html\?doc=/i.test(raw)) return;
+    const [target, anchorPart] = raw.split('#');
+    if (!target) return;
+    if (/\.md(?:$|\?)/i.test(target)) {
+      const resolved = resolveDocPath(doc.path, target);
+      // Every indexed Markdown stays inside the reader, including percent-encoded
+      // paths and links emitted after Mermaid has rendered an SVG.
+      anchor.href = docs.some((item) => item.id === resolved) ? docHref(resolved, anchorPart || '') : sourceHref(doc.path, target);
+    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+      anchor.href = sourceHref(doc.path, raw);
     }
   }
+
+  function resolveLinks() {
+    for (const anchor of content.querySelectorAll('a[href]')) rewriteAnchor(anchor);
+    for (const image of content.querySelectorAll('img[src]')) {
+      const raw = image.getAttribute('src');
+      if (!/^(https?:|data:|\/\/)/i.test(raw)) image.src = sourceHref(doc.path, raw);
+    }
+  }
+
+  // Mermaid creates anchors after the initial HTML pass. Delegation keeps those
+  // links and any later dynamic content inside the same reader navigation model.
+  content.addEventListener('click', (event) => {
+    const anchor = event.target.closest?.('a[href]');
+    if (anchor) rewriteAnchor(anchor);
+  });
 
   function renderMermaidSources(blocks) {
     for (const [index, source] of blocks.entries()) {
@@ -111,6 +170,43 @@
       paragraph.replaceWith(holder);
     }
   }
+
+  const progressBar = document.querySelector('#read-progress');
+  const topButton = document.querySelector('#to-top');
+  let scrollTicking = false;
+
+  function updateScrollState() {
+    const available = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const ratio = Math.min(1, Math.max(0, window.scrollY / available));
+    const percent = Math.round(ratio * 100);
+    progressBar.querySelector('span').style.width = `${percent}%`;
+    progressBar.setAttribute('aria-valuenow', String(percent));
+    topButton.hidden = window.scrollY < 500;
+    const headings = [...content.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+    let current = headings[0];
+    for (const heading of headings) {
+      if (heading.getBoundingClientRect().top <= 110) current = heading;
+      else break;
+    }
+    if (current) {
+      for (const link of document.querySelectorAll('#toc a')) {
+        link.classList.toggle('current', link.hash === `#${current.id}`);
+      }
+    }
+  }
+
+  window.addEventListener('scroll', () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      updateScrollState();
+      scrollTicking = false;
+    });
+  }, { passive: true });
+  topButton.addEventListener('click', () => {
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  });
 
   async function render() {
     const extracted = extractMermaid(withoutFrontmatter(doc.content));
@@ -131,10 +227,13 @@
       } catch (error) {
         fail(`Mermaid 渲染失败：${error.message || error}`);
       }
+      // SVG links exist only after mermaid.run(); apply the same reader rewrite.
+      resolveLinks();
     }
     if (location.hash) {
       requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
     }
+    updateScrollState();
   }
 
   function clearHighlights() {

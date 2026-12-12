@@ -283,6 +283,7 @@ def _compute(task: Any, source: str, report: Any) -> str | None:
     measured = hw.measured_from_report(rep)
     roof = rep.get("roofline") or {}
     ceil = hw.Ceilings(peak_tflops=roof.get("peak_tflops_measured"), peak_gbps=roof.get("peak_gbps_measured"))
+    # 源码/AIR 特征与已有 roofline 只用于生成诊断提示；静态缺项不是性能结论，这里也不会发起内核执行。
     hr = hw.build_report(source, label="candidate", task=name, dtype=task_obj.dtype, size=task_obj.size, measured=measured, ceilings=ceil, compile_evidence=True, cache_dir=CACHE_DIR,
                          task_obj=task_obj, compile_timeout=COMPILE_TIMEOUT_S)
     from .feedback_extra import bound_beaten_line
@@ -323,6 +324,7 @@ def hw_feedback(task: Any, source: str, report: Any, *, log: Callable[[str], Non
         if document_state(rep_document) != "current":
             return None
         sp = getattr(report, "speedup", None) if not isinstance(report, dict) else report.get("speedup")
+        # 当前性检查先于缓存读取，旧报告不能借同键已暖缓存取得只有当前报告才支持的实测描述。
         key = (backend_id, getattr(task, "name", str(task)), hashlib.sha1(source.encode()).hexdigest(), round(sp, 4) if isinstance(sp, (int, float)) else None)
         if key in _CACHE:
             return _CACHE[key]

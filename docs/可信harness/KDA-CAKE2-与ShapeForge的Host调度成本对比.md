@@ -27,9 +27,14 @@
 
 | 缩写或术语 | 白话意思 |
 | --- | --- |
+| ABI | 应用二进制接口；这里还包括调用、内存与生命周期约定 |
 | Host | CPU 一侧，负责解析输入、分块、填表和发起执行 |
 | Kernel | GPU/NPU 上真正做计算的一段程序 |
 | Host Tiling | Host 根据形状和属性计算分块与启动参数 |
+| varlen | variable length，变长序列；长度和边界由 `cu_seqlens` 描述 |
+| LPT / range-cut | 两种切分与均衡工作的策略；正文只借其调度思想 |
+| FFI | Foreign Function Interface，跨语言或跨运行时的调用边界 |
+| Wasm / Wasmtime | WebAssembly 及其运行时；只用于说明已移除的历史 V3 路径 |
 | CTA / threadgroup | CUDA 的协作线程块 / Metal 的协作线程组；不要把两者的调度保证画等号 |
 | CUDA Graph / replay | 先记录一张启动图，之后重复提交；replay 时间不含此前的准备 |
 | E2E | 端到端，从拿到本次输入到完成全部声明工作；本文 ShapeForge 的发布计时口径 |

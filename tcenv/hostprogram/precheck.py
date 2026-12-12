@@ -32,6 +32,9 @@ FORBIDDEN_CALLS: tuple[str, ...] = (
     "setjmp", "longjmp", "sigsetjmp", "siglongjmp", "abort", "exit", "atexit", "atexit",
     "dlopen", "dlsym", "dlerror", "syscall", "mmap", "munmap", "mprotect",
     "getpid", "getppid", "getuid", "geteuid", "gethostname", "socket", "connect", "send", "recv",
+    # ``alloca`` above is matched on word boundaries, which does not cover the builtin spelling;
+    # a VLA-sized stack allocation is a runaway-memory escape hatch either way.
+    "__builtin_alloca",
 )
 #: Preprocessor/compiler escape hatches that are matched as substrings (they are not
 #: identifiers).  ``#include`` is refused because the harness prepends the generated ABI header and
@@ -49,7 +52,13 @@ FORBIDDEN_IDENTIFIERS = frozenset(
         "FILE", "stdin", "stdout", "stderr", "errno", "environ",
     }
 )
-_PREPROCESSOR = re.compile(r"#\s*(?:include|pragma|import)\b")
+#: ``%:`` is the digraph spelling of ``#``, so ``%:include`` and ``#include_next`` reach the same
+#: file inclusion as ``#include`` and must be refused with it.
+_PREPROCESSOR = re.compile(r"(?:#|%:)\s*(?:include|include_next|import|pragma)\b")
+#: Token pasting (``##``, digraph ``%:%:``) builds dangerous identifiers (``asm``, ``malloc``…)
+#: from pieces the identifier scan cannot see.  Stringization (single ``#``) stays allowed; it
+#: only produces a literal, which this scanner already removes.
+_TOKEN_PASTE = re.compile(r"##|%:%:")
 
 _CALL = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 #: Aliasing the workspaces parameter (``SfHostWorkspaces *w = workspaces``) hides which
@@ -199,6 +208,11 @@ def static_precheck(source: str) -> tuple[str, ...]:
         problems.append(
             f"line {_line_at(lines, match.start())}: `{match.group(0).strip()}` is not allowed; the harness "
             "prepends the generated host_contract.h"
+        )
+    for match in _TOKEN_PASTE.finditer(lowered):
+        problems.append(
+            f"line {_line_at(lines, match.start())}: `{match.group(0)}` token pasting is not allowed; "
+            "it assembles identifiers the name scan cannot see"
         )
     for token in FORBIDDEN_SUBSTRINGS:
         position = lowered.find(token)

@@ -37,6 +37,11 @@ Read the term table and handoff diagram below, then the five-layer split in sect
 | KDA | NVIDIA Kernel Design Agents. The review mainly examines the CUDA call and preparation lifecycle of its public KDA kernels | `prepare/run`, work items, and CUDA Graph |
 | CAKE2 / CANN | CAKE2 means Ascend CANNBot-CAKE; CANN is the Ascend software stack | `TilingData`, `TilingKey`, and native operator projects |
 | Host / Device | Host means CPU-side preparation and scheduling; Device means the actual GPU/NPU computation | It separates who partitions, who computes, and who owns timing |
+| varlen | Variable-length sequences; this article uses `cu_seqlens` to describe their boundaries | KDA input partitioning and ShapeForge variable-length tasks |
+| CTA | CUDA's cooperative thread block, the scheduling work unit in the KDA examples | Work-item assignment and internal handoff |
+| LPT | Longest Processing Time, a load-balancing heuristic that handles long work items first | KDA Host work assignment, not a fixed ShapeForge policy |
+| E2E | End to end; includes the Host and Device work that the contract requires in the timing boundary | The timing boundary, not pure kernel time |
+| MSL | Metal Shading Language, Apple GPU's shading language | ShapeForge Metal Tracks and Device kernels |
 | Track | A route for candidate delivery, validation, build, execution, and evidence | ShapeForge's four available Metal Tracks and one `interface_only` version |
 | native64 C99 Host Program | The candidate's native 64-bit C99 scheduler running in a restricted worker today | It replaced historical Wasm and is not an interpreted virtual machine |
 

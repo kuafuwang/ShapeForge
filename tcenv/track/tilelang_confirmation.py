@@ -74,6 +74,7 @@ def audit_fresh_registration(track: TrackSpec, *, source_track: TrackSpec | None
         raise base.TileLangContractError(f"not the TileLang fresh-confirmation /3 Track: {track.key}")
     if track.status not in ("interface_only", "available"):
         raise base.TileLangContractError(f"/3 has unknown Track status {track.status!r}")
+    # interface_only 只能声明接口，不能携带 evidence 或 metal_dispatch；available 则必须有对应真实证据。
     if track.status == "interface_only" and (track.evidence or "metal_dispatch" in set(track.capabilities)):
         raise base.TileLangContractError("an interface_only /3 Track cannot claim evidence or metal_dispatch")
     if track.status == "available" and (not track.evidence or "metal_dispatch" not in set(track.capabilities)):
@@ -104,6 +105,7 @@ def expected_fresh_subject(*, candidate: Any, environment: Mapping[str, Any]) ->
         environment=environment,
         track_version=base.TILELANG_METAL_TRACK_VERSION,
     )
+    # fresh subject 只由冻结的 /2 输入和 /3 身份派生，不纳入 attempt 路径、产物或报告。
     cache_key = fingerprint(
         {
             "schema_id": FRESH_SUBJECT_SCHEMA_ID,

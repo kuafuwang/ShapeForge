@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 from experiments.search_yield_ab import (
     CONTROL_OVERRIDES,
     TREATMENT_OVERRIDES,
@@ -192,6 +194,32 @@ def test_summarize_computes_exact_paired_median_and_never_falls_back_to_best_spe
         assert "timing_uncertain" in broken["excluded_pairs"][0]["reason"]
         assert pytest.approx(8.9) not in broken["paired_differences"]
         assert broken["median_difference"] == pytest.approx(0.4)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
+def test_a_result_from_another_dtype_is_excluded_from_the_pair(tmp_path):
+    """@brief 分析要求 result.json 的 dtype 等于计划 dtype。
+
+    另一个 dtype 的实验留在同名目录里的 result.json 不能充当这一对的腿。
+    """
+    out = _scratch()
+    try:
+        plan = build_plan(tasks=("conv2d",), pairs=1)
+        write_plan(out, plan)
+        for cell in plan["cells"]:
+            assert cell["directory"].endswith("conv2d_paper_rep1")
+            _fill(out, cell, confirmed=1.4, best=2.0, spent=2.0, checks=1, unchanged=0)
+        treatment = next(cell for cell in plan["cells"] if cell["arm"] == "treatment")
+        document = json.loads((out / treatment["directory"] / "result.json").read_text(encoding="utf-8"))
+        document["dtype"] = "bf16"
+        (out / treatment["directory"] / "result.json").write_text(json.dumps(document), encoding="utf-8")
+        summary = summarize_experiment(out, delta=0.1)
+        assert summary["complete_pairs"] == 0
+        assert summary["verdict"] == "inconclusive"
+        assert len(summary["excluded_pairs"]) == 1
+        assert "bf16" in summary["excluded_pairs"][0]["reason"]
+        assert "treatment" in summary["excluded_pairs"][0]["reason"]
     finally:
         shutil.rmtree(out, ignore_errors=True)
 

@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         applied = subprocess.run(["git", "apply", str(args.patch)], cwd=args.work, capture_output=True, text=True)
         if applied.returncode != 0:
             raise RuntimeError((applied.stderr or applied.stdout or "patch apply failed")[-2000:])
+        # 补丁只落到一次性源码快照；检查定义和本入口仍来自只读 harness 挂载，不能由补丁替换。
         from .acceptance_checks import run_checks
 
         results = run_checks(request["check_items"], worktree=args.work, project=Path("/opt/taic"))

@@ -130,13 +130,15 @@ def _replace_in_llm(text: str, key: str, value: str) -> tuple[str, bool]:
     in_llm = False
     replaced = False
     out = []
-    pattern = re.compile(rf'^(\s*{key}\s*=\s*")[^"]*(")')
+    # TOML 字符串既可以是 ``"..."`` 也可以是 ``'...'``；引号风格必须原样保留，
+    # 否则单引号配置会被静默跳过（成员照旧计数却不改值）。
+    pattern = re.compile(rf"^(\s*{key}\s*=\s*)([\"'])([^\"']*)\2")
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             in_llm = stripped == "[llm]"
         if in_llm and not replaced and pattern.match(line):
-            out.append(pattern.sub(rf"\g<1>{value}\2", line, count=1))
+            out.append(pattern.sub(rf"\g<1>\g<2>{value}\g<2>", line, count=1))
             replaced = True
             continue
         out.append(line)
@@ -155,18 +157,18 @@ def _replace_in_members(text: str, provider: str, model: str) -> str:
     """
     lines = text.splitlines(keepends=True)
     in_member = False
-    provider_pat = re.compile(r'^(\s*provider\s*=\s*")[^"]*(")')
-    model_pat = re.compile(r'^(\s*model\s*=\s*")[^"]*(")')
+    provider_pat = re.compile(r"^(\s*provider\s*=\s*)([\"'])([^\"']*)\2")
+    model_pat = re.compile(r"^(\s*model\s*=\s*)([\"'])([^\"']*)\2")
     out = []
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("["):
             in_member = stripped == "[[committees.members]]"
         if in_member and provider_pat.match(line):
-            out.append(provider_pat.sub(rf"\g<1>{provider}\2", line, count=1))
+            out.append(provider_pat.sub(rf"\g<1>\g<2>{provider}\g<2>", line, count=1))
             continue
         if in_member and model_pat.match(line):
-            out.append(model_pat.sub(rf"\g<1>{model}\2", line, count=1))
+            out.append(model_pat.sub(rf"\g<1>\g<2>{model}\g<2>", line, count=1))
             continue
         out.append(line)
     return "".join(out)
@@ -200,9 +202,9 @@ def _assign_members(text: str, assignments: dict[str, tuple[str, str]]) -> tuple
     pending = ""
     target = ""
     seen = {name: 0 for name in assignments}
-    provider_pat = re.compile(r'^(\s*provider\s*=\s*")[^"]*(")')
-    model_pat = re.compile(r'^(\s*model\s*=\s*")[^"]*(")')
-    name_pat = re.compile(r'^\s*name\s*=\s*"([^"]*)"')
+    provider_pat = re.compile(r"^(\s*provider\s*=\s*)([\"'])([^\"']*)\2")
+    model_pat = re.compile(r"^(\s*model\s*=\s*)([\"'])([^\"']*)\2")
+    name_pat = re.compile(r"^\s*name\s*=\s*([\"'])([^\"']*)\1")
     out = []
     for line in lines:
         stripped = line.strip()
@@ -220,12 +222,12 @@ def _assign_members(text: str, assignments: dict[str, tuple[str, str]]) -> tuple
         elif section == "committee":
             match = name_pat.match(stripped)
             if match:
-                pending = match.group(1)
+                pending = match.group(2)
         if section == "member" and target:
             if provider_pat.match(line):
-                line = provider_pat.sub(rf"\g<1>{assignments[target][0]}\2", line, count=1)
+                line = provider_pat.sub(rf"\g<1>\g<2>{assignments[target][0]}\g<2>", line, count=1)
             elif model_pat.match(line):
-                line = model_pat.sub(rf"\g<1>{assignments[target][1]}\2", line, count=1)
+                line = model_pat.sub(rf"\g<1>\g<2>{assignments[target][1]}\g<2>", line, count=1)
         out.append(line)
     return "".join(out), seen
 

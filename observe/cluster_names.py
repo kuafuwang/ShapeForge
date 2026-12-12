@@ -33,8 +33,6 @@ def cluster_name(sig: str, status: str = "", stage: str = "", message: str = "")
     key = str(sig or "")
     if key in CLUSTER_NAMES:
         return CLUSTER_NAMES[key]
-    short = key[:8]
-    for known, name in CLUSTER_NAMES.items():
-        if short and known.startswith(short):
-            return name
+    # 不做 8 位十六进制前缀回退：签名空间里的前缀碰撞会把无关失败归到同一个
+    # 人工名字下；查不到就交给 status/stage 的通用命名。
     return display_name(status, stage, message)

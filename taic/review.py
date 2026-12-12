@@ -359,6 +359,7 @@ def evidence_bundle(run_dir: Path, row: dict) -> dict:
         missing.append("the probe file changed after the proposal recorded its hash")
     if proposal.get("surface") == "premise" and not row.get("trusted_record"):
         missing.append("no matching harness self-check row for this premise")
+    # 外部检查只提供有界事实和缺口清单；提案正文始终是不可信数据，复核结论也不会自行获得执行权限。
     out = {
         "origin": str(row.get("origin") or "model"),
         "surface": str(proposal.get("surface") or ""),
@@ -650,6 +651,7 @@ def append_review(run_dir: Path, proposal: dict, review: dict) -> dict:
     @param review ``run_review`` 的返回结果。
     @return 刚写下的记录。
     """
+    # 复核日志保留提案与实际复核者身份，供人审阅；追加记录本身不激活 overlay，也不授予权限。
     row = {
         "schema_version": 1,
         "event": "review",

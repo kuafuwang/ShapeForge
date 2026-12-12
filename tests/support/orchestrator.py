@@ -158,7 +158,7 @@ def agent_from_script(script, kernel: str = KERNEL):
 
     return run
 
-def make_orch(tmp_path: Path, script, calls: list, *, budget=5.0, branches=1, max_rounds=2, max_repair=2, evaluate_fn=None, max_hangs=1, log=None, from_run=None, evaluator=None, expected_identity=None, session_runner=None, workspace_config=None, selfcheck_bridge_factory=None, publishable_site_ids=None, publishable_epochs=None, task_name=V2_TASK, dtype="fp16", size="small", v2_confirmation=None, binding=None, seed=None, **search_kw):
+def make_orch(tmp_path: Path, script, calls: list, *, budget=5.0, branches=1, max_rounds=2, max_repair=2, evaluate_fn=None, max_hangs=1, log=None, from_run=None, evaluator=None, expected_identity=None, session_runner=None, workspace_config=None, selfcheck_bridge_factory=None, publishable_site_ids=None, publishable_epochs=None, task_name=V2_TASK, dtype="fp16", size="small", v2_confirmation=None, binding=None, seed=None, target_id="apple-m4-max", **search_kw):
     """@brief 用假客户端与假评估器搭一个 Orchestrator，并默认关掉生产环境开着的附加提示开关。
 
     测试只在显式传入时打开某个开关，这样提示断言不会被额外段落干扰。
@@ -179,6 +179,7 @@ def make_orch(tmp_path: Path, script, calls: list, *, budget=5.0, branches=1, ma
     @param task_name/dtype/size 任务定位；需要稳定真实计时的测试可显式选择 paper 负载。
     @param binding 可选的已装配 v2 绑定（测试要用同一份 binding 计算 epoch 身份时传入）。
     @param seed 可选的 run seed；省略时由 Orchestrator 自己抽。
+    @param target_id 测试组合根选择的 target；binding/evaluator/Orchestrator 必须使用同一个值。
     @param session_runner 可选的单场会话执行器。
     @param workspace_config 可选的显式远端 workspace 配置。
     @param search_kw 覆盖其余 SearchConfig 字段。
@@ -189,13 +190,14 @@ def make_orch(tmp_path: Path, script, calls: list, *, budget=5.0, branches=1, ma
     off = dict(stop_at_roofline=False, abi_guard=False, target_note=False, rich_history=False, status_lines=False, plan_ledger=False)
     search = SearchConfig(budget_usd=budget, branches=branches, max_rounds=max_rounds, max_repair_tries=max_repair, max_hangs=max_hangs, eval_reps=3, kernel_agent="pi", **{**off, **search_kw})
     fn = evaluate_fn or fake_eval(calls, v2=True)
-    binding = binding if binding is not None else bind_v2(task_name, dtype, size)
+    binding = binding if binding is not None else bind_v2(task_name, dtype, size, target_id=target_id)
     if evaluator is None:
         evaluator = CallbackV2Evaluator(binding, fn, expected_identity=expected_identity)
     orch = Orchestrator(
         task_name, dtype, size, llm_cfg, search, run_dir=tmp_path / "run",
         evaluate_fn=fn, client=FakeClient(script), log=log or (lambda s: None), from_run=from_run,
         seed=seed, binding=binding, evaluator=evaluator, session_runner=session_runner,
+        target_id=target_id,
         workspace_config=workspace_config, selfcheck_bridge_factory=selfcheck_bridge_factory,
         publishable_site_ids=publishable_site_ids, publishable_epochs=publishable_epochs,
         agent_runner=agent_for_script(

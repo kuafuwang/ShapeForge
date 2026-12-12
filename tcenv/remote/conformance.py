@@ -124,6 +124,7 @@ def run_conformance(
         )
 
     # 3. GetCapabilities and the three identities.
+    # 能力协商先固定合同、站点、设备与纪元；后续作业、恢复快照和回执都必须沿用这组身份。
     epoch = factory.ensure_epoch(request)
     capabilities = _capabilities(stub, token, expected=factory.expected, features=required_features, timeout=timeout_s)
     provenance = gc.provenance_from_proto(capabilities.provenance, require_attempt=False)
@@ -225,6 +226,7 @@ def run_conformance(
 
     # 7. A forced interrupted attempt must be resumed by the explicit Retry RPC
     # and create a strictly newer attempt/lease fence.
+    # Retry 必须引用被中断的 attempt，并产生严格更大的 lease fence；再次 Submit 不算恢复语义证据。
     if retry_request is not None:
         interrupted_attempt = ""
         interrupted_fence = 0
@@ -337,6 +339,7 @@ def conformance_request(
 
 
 def result_summary(result) -> dict[str, Any]:
+    # 这里只摘录结果携带的发布口径；conformance 通过本身不会把 publication_allowed 提升为真。
     receipt = result.receipt if isinstance(result.receipt, dict) else {}
     return {
         "status": result.report.get("status") if isinstance(result.report, dict) else str(getattr(result.report, "status", "")),

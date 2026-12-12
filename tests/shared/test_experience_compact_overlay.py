@@ -57,6 +57,9 @@ from taic.llm import SearchConfig
 from taic.task_binding import bind_task
 from taic.trust import current_prompt_sha1
 
+# Share the real-runs corpus schedule with its readers and the other temporary writers.
+pytestmark = pytest.mark.xdist_group("real_runs_corpus")
+
 ROOT = Path(__file__).resolve().parents[2]
 COMPACT = ROOT / COMPACT_REL
 FULL = ROOT / FULL_REL

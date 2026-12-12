@@ -246,6 +246,8 @@ def bind_stage_arguments(
             )
         )
 
+    # buffer 与 texture 各有独立的 Metal 槽位空间，所以两张表分别要求从 0 连续。
+    # texture(0) 不会占用 buffer(0)，但同名参数仍由前面的 names 检查拒绝。
     for kind, table in (("buffer", buffers), ("texture", textures)):
         slots = sorted(table)
         if slots != list(range(len(slots))):

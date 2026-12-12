@@ -193,6 +193,7 @@ class ScopedCredentialAuthority:
             }
         return ScopedCredential(credential_id=credential_id, token=token, scope=scope, expires_at=expires_at, max_uses=int(max_uses))
 
+    # 验证只确认凭证仍然有效，真正扣减次数留给 consume；被拒绝的请求不会消耗配额。
     def verify(
         self,
         token: str,
@@ -482,6 +483,7 @@ class ExternalHelperSeam:
         self.provider_base_url = str(provider_base_url or "")
         self.calls: list[str] = []
 
+    # 短期令牌只通过 stdin 交给宿主助手，避免进入 argv；对外证据只保留非秘密引用。
     def _run(self, action: str, credential: ScopedCredential, *, env_spec: str) -> dict[str, Any]:
         document = {
             "schema_version": CREDENTIAL_SCHEMA_VERSION,
@@ -567,6 +569,7 @@ def build_seam(
 # -------------------------------------------------------------------------------- fence
 
 
+# 隔离边界按解析后的真实路径检查，父目录包含关系也算重叠，不能只比较路径字符串前缀。
 @dataclass(frozen=True)
 class TrustedEvaluationFence:
     """A structural check that the agent workspace cannot contain evaluator artifacts.

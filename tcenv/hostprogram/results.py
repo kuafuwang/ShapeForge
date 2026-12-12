@@ -54,6 +54,8 @@ class HostWorkspaceSpan:
         }
 
 
+# HostRun 在 worker 内短暂携带有效 span 字节，便于审计或后续提交；document() 只导出结构化结果与摘要。
+# 跨进程证据因此不包含整段 workspace 内容，也不会把 native 地址当作可重放身份。
 @dataclass(frozen=True)
 class HostRun:
     """@brief 一次 native Host Program 调用的原子结果。"""

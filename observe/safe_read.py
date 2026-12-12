@@ -129,6 +129,7 @@ def open_file(path, *, anchor=None) -> int:
     """
     base = _absolute(anchor if anchor is not None else anchor_for(path))
     parts = _parts(path, base)
+    # 锚点以下是逐 FD 遍历：每一跳都相对已打开目录，避免“先检查、再按路径重开”的替换竞态。
     base_fd = os.open(os.fspath(base), os.O_RDONLY | _DIRECTORY)
     current = base_fd
     try:
@@ -255,6 +256,7 @@ def load_json(path, *, anchor=None) -> dict | None:
     @param anchor 检查起点。
     @return 字典或 None。
     """
+    # None 是刻意的 fail-closed 汇总值，涵盖缺失、拒绝、坏 JSON 和非对象；需区分原因时应调用底层接口。
     try:
         text = read_text(path, anchor=anchor)
     except (OSError, UnicodeDecodeError):

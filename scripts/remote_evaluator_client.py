@@ -79,6 +79,7 @@ def _request(args: argparse.Namespace, *, request_id: str):
 
 
 def _factory(args: argparse.Namespace) -> GrpcEvaluatorFactory:
+    # expected 在 TLS 之外固定站点、设备、构建、任务包与 evaluator epoch，避免凭据连接到错误的评测面。
     return grpc_evaluator_factory_from_config(
         endpoint=args.endpoint,
         token_provider=lambda _run, _session: _token(args.token_file),
@@ -191,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     factory = None
     try:
         factory = _factory(args)
+        # capabilities 仅做认证与能力协商；其余子命令会提交或重挂真实远程作业，不能当作离线诊断运行。
         if args.command == "capabilities":
             epoch = factory.ensure_connected()
             metadata = factory.execution_metadata()

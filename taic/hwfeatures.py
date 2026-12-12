@@ -1589,6 +1589,7 @@ def base_task(task: str | None) -> str | None:
     return task.split("@")[0] if task else None
 
 
+# compiled=None 表示没有取得编译确认，不等于特性不存在；缺失编译证据不能变成否定证据。
 def detect_features(src: dict, comp: dict | None, pipeline: dict | None = None) -> dict[str, dict]:
     """@brief 逐个特性给出“源码里有没有、AIR 有没有确认、细节是什么”。
 
@@ -1731,6 +1732,7 @@ def perf_test(task: str | None, measured: dict | None, ceil: Ceilings | None) ->
     return {"result": "unknown", "why": "task family unknown"}
 
 
+# 性能阈值只判断整个 kernel 是否越过无特性基线，不能把差值归因给某个单独特性。
 def judge(task: str | None, feats: dict[str, dict], pt: dict) -> tuple[dict[str, dict], list[str]]:
     """@brief 给每个特性补上期望、判定与归因；返回 (features, ``expected but missing`` 的 ID，required 在前)。
 

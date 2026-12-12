@@ -628,3 +628,14 @@ def test_a_residual_error_on_a_successful_session_is_not_a_failure_signature(tmp
     ).fetchall()
     assert [row["failure_sig"] for row in rows[:2]] == [None, None]
     assert rows[2]["failure_sig"] is not None
+
+
+def test_cluster_name_does_not_guess_from_an_eight_hex_prefix():
+    """@brief 与已知签名共享 8 位前缀的未知签名不能冒用人工名字，只能落到通用命名。"""
+    from observe.cluster_names import CLUSTER_NAMES, cluster_name
+
+    known = next(iter(CLUSTER_NAMES))
+    stranger = known[:8] + "f" * (len(known) - 8)
+    assert stranger not in CLUSTER_NAMES
+    assert cluster_name(stranger, "failed", "evaluate", "boom") != CLUSTER_NAMES[known]
+    assert cluster_name(known, "failed", "evaluate", "boom") == CLUSTER_NAMES[known]

@@ -2,6 +2,8 @@
 
 # 固定长度 KDA 标准任务与复杂 msl-bundle 示例
 
+这篇面向想读懂固定长度 KDA 示例的读者。先读「术语速查」和「三阶段 bundle 怎么执行」，再看标准任务、候选文件与验收边界；只要结论时，可直接读「当前结论」和文末两节。当前项目状态见 [AGENTS.md](../../AGENTS.md)。
+
 ## 术语速查
 
 本文的 **KDA** 是任务公式里的 **Kimi Delta Attention**，不是上游的 Kernel Design Agents 搜索流程。这个示例只讨论固定长度序列的候选切分与状态递推。
@@ -9,6 +11,7 @@
 | 术语 | 在本文里的意思 |
 | --- | --- |
 | `piece` | planner 从长度 `N` 切出的一段连续 token；至多 3 段 |
+| native64 Host Program | 候选自带的原生 64 位 C99 Host 侧程序；本例只按静态 `N` 切分，不是 harness 调度器 |
 | `stage` | 单独编码、按顺序 dispatch 的一个 Metal kernel；本例固定发射 3 个，但没有对应 piece 的 stage 会直接返回 |
 | `work_items` | 候选写入 OpSpec workspace 的 `[begin, count]` 工作表，不是 harness 的全局调度表 |
 | `handoff_states` | piece 边界传递的 fp32 递推状态；它是任务声明的 OpSpec workspace，**不是候选 scratch** |
@@ -17,7 +20,7 @@
 
 ## 三阶段 bundle 怎么执行
 
-这个示例是候选自己的三阶段管线，不是 harness 里的 KDA 调度器。Host 只根据静态 `N` 切分；device 按切分结果递推。下图描述的是源码里的数据流，不是一次 GPU 轨迹。同一份 planner 和 device 字节后来已在真实 Metal 上跑过正确性与 fresh 计时，见 [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md)；付费搜索仍未跑。
+这个示例是候选自己的三阶段管线，不是 harness 里的 KDA 调度器。Host 只根据静态 `N` 切分；device 按切分结果递推。下图描述的是源码里的数据流，不是一次 GPU 轨迹。同一份 planner 和 device 字节后来已在真实 Metal 上跑过正确性与 fresh 计时（用独立种子重新构建并复测），见 [seq-state-handoff-headroom.md](seq-state-handoff-headroom.md)；付费搜索仍未跑。
 
 `kda_fixed_planner.c` 取 `pieces = min(3, N)`，再做均衡切分：`base = N / pieces`，余数 `N % pieces` 分给前面的 piece，每个 piece 加 1。它只发布 `work_items`（每段一个 `[begin, count]`）和 `item_counts[0] = pieces`。`handoff_states` 由 device 写，Host 不写。
 

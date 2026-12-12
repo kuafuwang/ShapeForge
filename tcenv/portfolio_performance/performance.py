@@ -148,6 +148,8 @@ class PerformanceReport:
             if actual - expected:
                 failures.append(f"unexpected_shards:{sorted(actual - expected)}")
         verdicts: list[ShardVerdict] = []
+        # 先做逐 shard 否决，再计算任何聚合值；unknown、计时不可信、正确性或 dispatch 失败
+        # 都不能被其他 shard 的加速或 geomean 抵消。
         for row in rows:
             if not row.benchmark:
                 verdicts.append(ShardVerdict(row, "ignored_golden", None))
@@ -171,6 +173,8 @@ class PerformanceReport:
                 failures.append(f"{row.instance_key}:effective_ratio>{MAX_REGRESSION_RATIO:.2f}")
             if row.specialized_latency_ratio is not None and row.specialized_latency_ratio > MAX_REGRESSION_RATIO:
                 failures.append(f"{row.instance_key}:specialized_ratio>{MAX_REGRESSION_RATIO:.2f}")
+        # 两本账都保留逐 shard 回归门：specialized 只统计生成 variant，effective 则包含 fallback
+        # 的真实耗时；fallback 的正确性或速度不能冒充 variant 的命中收益。
         specialized = [row for row in benchmark if row.provider == "candidate" and not row.baseline_missing]
         if not specialized:
             failures.append("no_specialized_variant")

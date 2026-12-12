@@ -827,9 +827,10 @@ def _track_binding(run_dir: Path, result: dict, best_raw: bytes | None, winner_r
     @param winner_raw winner ``kernel.metal`` bytes, or None.
     @return ``(reason, delivery)``; ``reason`` is None when the record is usable.
     """
-    from tcenv.contract_errors import TaskContractError, UnsupportedContractCapability
+    from taic.backend_tracks import load_target_track_registry
+    from tcenv.contract_errors import TaskContractError
+    from tcenv.target import TargetError
     from tcenv.track.envelope import EnvelopeError, decode_envelope, is_candidate_envelope
-    from tcenv.track.registry import load_track_registry
 
     def envelope_track(raw: bytes | None) -> tuple[bool, str | None, bool]:
         """Return ``(is_envelope_shaped, decoded_track_id, decodable)``.
@@ -866,8 +867,8 @@ def _track_binding(run_dir: Path, result: dict, best_raw: bytes | None, winner_r
     if not isinstance(track_id, str) or not isinstance(delivery, str):
         return "track_mismatch", None
     try:
-        spec = load_track_registry().get(track_id, version=int(version))
-    except (UnsupportedContractCapability, TypeError, ValueError):
+        spec = load_target_track_registry(result.get("target_id")).get(track_id, version=int(version))
+    except (TaskContractError, TargetError, TypeError, ValueError):
         return "track_mismatch", None
     if delivery != spec.delivery:
         return "track_mismatch", None

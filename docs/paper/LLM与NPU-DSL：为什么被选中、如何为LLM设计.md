@@ -13,10 +13,14 @@
 - `[本地工程/文档]`：用于确认工程内容、接口形态或开源状态，不代表本文运行过它。
 - “本文建议”“教学例”“评分阈值”都是方法论或课堂练习，不冒充论文结论；无法核实的地方明确写“未验证”或“不可外推”。
 
-### 高频缩写先解释
+### 高频术语与缩写先解释
 
 | 写法 | 一句话意思 |
 | --- | --- |
+| DSL | 领域特定语言；本文指面向特定算子或硬件领域的编程表示，不等于短语法 |
+| IR | 中间表示；在意图与设备代码之间，用于分析、转换和检查的结构化形式 |
+| kernel | 在设备上执行一个算子或其中一部分的程序；本文中是被生成、检查和测量的候选 |
+| golden / golden reference | 独立管理的数值参考实现或结果，用于数值比较，不是性能基线 |
 | LLM | 大语言模型；本文中生成或修改候选，不掌握最终验收权 |
 | NPU / GPU | 神经网络处理器 / 图形处理器；不同设备的合法性与性能结论不能直接互搬 |
 | RMSNorm | 均方根归一化，本文贯穿示例的数学算子；教学参数不是某真实芯片合同 |
@@ -417,6 +421,8 @@ CANNBot-CAKE 是后一种“根据历史评测动态路由”的例子，而不�
 
 下表全部是**原论文口径**，题集、模型与指标不同，不能横向排名。
 
+初次阅读时先分清：下文的 `Comp@1` / `Pass@1` 是单个候选的编译 / 功能正确指标；更一般地，`pass@k` 指 k 个候选中至少一个满足所述指标，因此 k 也是预算的一部分。SFT 指监督微调，RAG 指检索增强生成。
+
 | 证据 | 观察到的现象 | 对设计的直接含义 |
 | --- | --- | --- |
 | **AscendKernelGen**：约 4,000 个 AscendC 失败中，API/重载 51.9%、dtype/转换 19.8%、作用域/生命周期 16.4%，语法/结构及宏/预处理等合计 3.7%；Qwen3-8B 零样本在 L2/L3 编译 1.39%、编译后的功能正确 0%（NPUKernelBench 158 算子） | 代码“像 C++”并不能补平台 API、类型和对象知识 | 优先提供签名、类型、作用域和可编译样例，而不是只训练语法（[本地 PDF](2601.07160_ascendkernelgen-a-systematic-study-of-llm-based-kernel-generation.pdf) Table 1、Figure 7） |
@@ -702,6 +708,8 @@ def build_candidate(intent, frozen_contract, retrieved_examples, budget):
 
 ## 8. 关键案例：把设计机制、证据和边界放在一起读
 
+这些案例不是排行榜。请按**机制 → 原论文证据 → 边界**阅读每一节；数字表用于核对主张的适用范围，不用于给不同系统排名。
+
 ### 8.0 先分清四个相近名字
 
 | 名称 | 它是什么 | 目标与主要材料 | 不能混写成什么 |
@@ -858,7 +866,7 @@ Conductor：按错误类型，把实现问题回 Coder，把结构问题回 Desi
 | --- | --- | --- | --- |
 | **① 换表示**：插入 DSL/IR | AscendCraft：52 核 Comp@1 98.1%、Pass@1 90.4%；Cake IR：小样本 clean-start 方向性证据 | 一次生成决定过多、性能承诺不可查、诊断难定位 | 要建 lowering、静态分析和测试；AscendCraft 排除 MatMul/Conv，Cake 每臂仅 3 次 |
 | **② 给上下文**：当前 API、硬约束、类别样例 | JAXBench：搜索算法不变，per-sample correctness 5.8%→37.3%；AgenticCANN 的 LayerNorm 知识阶梯 0%→40%→60%→80%→90% | 不知道平台事实、目标约束和常见结构 | 错版本会有害；文档不自动提供优化判断；90% 是单个 LayerNorm 轨迹，不是 54 题总率 |
-| **③ 训模型**：领域 SFT/RL | AscendKernelGen：SFT+RL 在 L2 的 Pass@10 CR/ER 为 95.49%/64.28%；全体 mean speedup 0.87× | 工具与知识已就位后，仍有领域生成能力缺口 | 要数据、训练和算力；pass@k 预算不能省；同源训练/评测与 held-out 问题要单独审查 |
+| **③ 训模型**：领域 SFT/RL | AscendKernelGen：SFT+RL 在 L2 的 Pass@10 编译率 / 执行率（CR/ER）为 95.49%/64.28%；全体 mean speedup 0.87× | 工具与知识已就位后，仍有领域生成能力缺口 | 要数据、训练和算力；pass@k 预算不能省；同源训练/评测与 held-out 问题要单独审查 |
 | **④ 挖经验**：从实测中形成可检索变换 | AscendOptimizer：101 算子、每次独立同预算 230 evaluations；Stage I 1.16×，去经验 1.09×，全系统 1.21× | 已能写对，但不知道针对瓶颈做哪种优化 | 经验有适用域与版本；该论文是 transductive autotuning，不是零样本泛化证明 |
 
 来源依次为 [AscendCraft](2601.22760_ascendcraft-automatic-ascend-npu-kernel-generation-via-dsl-guided.pdf)、[CAKE](../可信harness/papers/2608.12629_cake-compiler-agent-codesign.pdf)、[JAXBench](https://arxiv.org/abs/2607.20466)、[AgenticCANN](2607.26661_agenticcann-automated-ascend-c-operator-generation-via-knowledge-augment.pdf)、[AscendKernelGen](2601.07160_ascendkernelgen-a-systematic-study-of-llm-based-kernel-generation.pdf)、[AscendOptimizer](../可信harness/papers/2603.23566_ascendoptimizer.pdf)。各行题集与指标不同，**不可横向比较**。

@@ -33,7 +33,8 @@ def prepare_v2_resume(cli, args, **kwargs):
     config = json.loads(config_path.read_text()) if config_path.is_file() else {}
     if config.get("task_mode") == "v2":
         if kwargs.get("evaluate_fn") is not None and kwargs.get("evaluator") is None:
-            binding = bind_v2(config["task"], config["dtype"], config.get("size", "paper"))
+            target_id = str((config.get("target") or {}).get("id") or "apple-m4-max")
+            binding = bind_v2(config["task"], config["dtype"], config.get("size", "paper"), target_id=target_id)
             track = config.get("track") or {}
             if track:
                 binding = replace(binding, track_id=track["track_id"], track_version=track["track_version"])
@@ -44,6 +45,51 @@ def prepare_v2_resume(cli, args, **kwargs):
 
         prepared[0].agent_runner = agent_for_script(kwargs["client"].script, KERNEL)
     return prepared
+
+
+def install_resume_target(monkeypatch, root: Path, target_id: str):
+    """Install a second Metal-profile target through the test composition root only.
+
+    This is a CPU resume fixture, not a new production target or device claim.  The real backend
+    registry still resolves ``metal``; only the target profile and its prompt documents are scoped
+    to this test.  The production lowering guard is bypassed solely for this non-device fixture.
+    """
+    if target_id == "apple-m4-max":
+        from tcenv.target import load_target
+
+        return load_target(target_id)
+    from dataclasses import replace
+
+    import taic.target as taic_target
+    import taic.orchestrator as orchestrator
+    import tcenv.target as target_module
+
+    original_load = target_module.load_target
+    original_require_profile = orchestrator.require_target_profile
+    profile_root = root / "targets" / target_id
+    profile_root.mkdir(parents=True)
+    marker = f"CPU-only resume target: {target_id}\n"
+    (profile_root / "device.md").write_text(marker, encoding="utf-8")
+    (profile_root / "experience.md").write_text("simulated resume fixture; no device evidence\n", encoding="utf-8")
+    profile = replace(
+        original_load("apple-m4-max"), id=target_id, root=profile_root,
+        display_name=marker.strip(),
+    )
+
+    def load_for_test(requested=None):
+        if (requested or "apple-m4-max") == target_id:
+            return profile
+        return original_load(requested)
+
+    def require_profile_for_test(backend_id, requested_target):
+        if requested_target == target_id:
+            return ()
+        return original_require_profile(backend_id, requested_target)
+
+    monkeypatch.setattr(target_module, "load_target", load_for_test)
+    monkeypatch.setattr(taic_target, "load_target", load_for_test)
+    monkeypatch.setattr(orchestrator, "require_target_profile", require_profile_for_test)
+    return profile
 
 
 def script_for(counter: dict | None = None, usage=None):

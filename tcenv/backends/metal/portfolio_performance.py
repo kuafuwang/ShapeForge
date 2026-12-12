@@ -11,6 +11,7 @@ from tcenv.taskcontract.portfolio_runner import run_portfolio_task
 from .track_adapter import MetalTrackBuilder, MetalTrackEvaluator, msl_single_geometry_resolver
 
 
+# 证据投影和测量对象必须来自同一次完整 run；缺结果或评测记录时拒绝出证，不能用别的报告补齐。
 def shard_evidence_document(run: Any, measurement: ShardMeasurement) -> dict[str, Any]:
     """@brief 把一次真实 Metal portfolio 分片测量投成可逐字段独立复核的证据文档。
 
@@ -101,6 +102,7 @@ def measure_shard_with_evidence(
     if candidate_us is None:
         raise TaskContractError("a benchmark measurement has no candidate median")
     correctness = report.get("correctness") or {}
+    # dispatch parity、数值判决和计时噪声分别入账；缺少 evaluation_fingerprint 是 unknown，不等于身份匹配。
     dispatch_ok = run.evaluation.get("dispatch") == run.evaluation.get("expected_dispatch")
     measurement = ShardMeasurement(
         instance_key=request.instance_key,

@@ -254,6 +254,23 @@ def test_workspace_uses_must_be_declared_and_have_one_clearing_policy(tmp_path):
         resolve_geometry(conflicting, instance=instance, contract=contract, limits=limits)
 
 
+def test_workspace_zero_must_be_a_real_boolean(tmp_path):
+    """@brief ``bool("false") is True``；字符串 zero 会悄悄请求清盘，必须拒绝。"""
+    instance, contract, limits = _instance(tmp_path, workspace=True)
+    sneaky = ExecutionGeometry(
+        source="candidate",
+        stages=(_stage(kernel="stage_one", workspace=({"name": "scratch", "zero": "false"},)),),
+    )
+    with pytest.raises(GeometryError, match="zero must be a boolean"):
+        resolve_geometry(sneaky, instance=instance, contract=contract, limits=limits)
+    bad_name = ExecutionGeometry(
+        source="candidate",
+        stages=(_stage(kernel="stage_one", workspace=({"name": 7, "zero": True},)),),
+    )
+    with pytest.raises(GeometryError, match="name must be a string"):
+        resolve_geometry(bad_name, instance=instance, contract=contract, limits=limits)
+
+
 def test_grid_threads_and_threadgroup_memory_must_fit_the_target(tmp_path):
     """@brief 线程数、负值与 threadgroup 内存都按目标上限校验。"""
     instance, contract, limits = _instance(tmp_path)

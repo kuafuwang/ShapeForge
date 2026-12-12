@@ -251,6 +251,8 @@ def evaluation_input_digest(
         "cu_seqlens": boundaries,
     }
     if instance.is_capacity:
+        # L2 的域点只钉住容量 ABI；本次实际 batch 必须由边界字节、声明 profile 和解析形状共同闭合，
+        # 不能把同一容量档的另一次调用借作本次输入身份。
         # L2: the semantic identity only binds the capacity ABI, so the *declared workload profile* of
         # this case and the resolved shape of this call have to enter the input identity explicitly.
         # Without them two different runtime batches of one capacity instance could share a digest.
@@ -607,6 +609,8 @@ def require_authoritative_domain_plan(
     if not isinstance(spec, OpSpec):
         raise TaskContractError(f"{where}: needs the authoritative OpSpec")
     named = tuple(instances)
+    # 域计划自带的摘要不是信任根：每个实例和整个计划都要从权威 OpSpec/target 重算，
+    # 防止自洽但伪造的 opspec/ABI 身份进入后续 exact dispatch。
     for instance in named:
         if not isinstance(instance, SemanticInstanceV2):
             raise TaskContractError(f"{where}: needs v2 semantic instances")

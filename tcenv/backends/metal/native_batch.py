@@ -106,6 +106,7 @@ class NativeBatchExecutor:
         from .runtime import BufferArg, MetalRuntimeError
 
         stage = stages[0]
+        # 指针计划绑定参数组对象和冻结几何；retained 同时保住 Metal 资源寿命，不能让缓存里的裸指针悬空。
         key = (id(stages), id(arg_sets), tuple(grids), tuple(threads))
         plan = self._plans.get(key)
         if plan is None:
@@ -206,6 +207,7 @@ class NativeBatchExecutor:
 
         nstages = len(stages)
         nsets = len(arg_sets)
+        # 原生 ABI 分开扁平化 buffer 与 texture；两种资源使用各自的 Metal 槽位空间，不能合并编号。
         split_sets: list[list[tuple[list, list]]] = []
         for one_set in arg_sets:
             split_stages = []
@@ -359,6 +361,7 @@ def prepare_native_batch(context: Any) -> None:
     if not hasattr(context, "queue") or not hasattr(context, "device"):
         return
     try:
+        # 固定执行器在上下文准备期构建，不进入候选计时窗；每进程重编译也避免把同名缓存 dylib 当作可信输入。
         source = _SOURCE.read_bytes()
         digest = hashlib.sha256(source).hexdigest()
         cache = Path(os.environ.get("TMPDIR", "/tmp")) / f"taic-native-batch-{os.getuid()}"

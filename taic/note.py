@@ -121,6 +121,7 @@ def _row_simulated(row: dict) -> bool:
     return level == SIMULATED or declares_simulation(provenance)
 
 
+# 回复中的数字带来源与证据级别；能否复述一次测量和能否当作真实硬件证据是两个独立判断。
 def _numbers_from(row: dict, source: str, *, hardware_file: bool) -> dict:
     numbers = {key: row[key] for key in _NUMBER_KEYS if key in row and row[key] not in ("", None)}
     numbers["source"] = source
@@ -200,6 +201,7 @@ def _measurement_files(work: Path) -> list[tuple[Path, str, bool]]:
         files.append((self_check, "authority/self_checks.jsonl", False))
     from taic.paired_compare import host_evidence_path
 
+    # 只接受宿主持有的配对证据路径；工作区里的同名文件由 agent 可写，不能借此取得 host_evidence。
     authority = host_evidence_path(work / ".selfcheck")
     workspace_copy = work / ".selfcheck" / "host_paired_comparisons.jsonl"
     try:

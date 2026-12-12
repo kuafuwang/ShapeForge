@@ -80,6 +80,8 @@ _TILELANG_V3 = (
 
 
 def _profile(spec: TrackSpec) -> str:
+    # 这里只识别已发布的实现身份，不因 registry 出现新名字就获得实现；可用性仍由 Track 注册状态单独把关。
+    # 因而 TileLang /1 即使能匹配适配器轮廓，也仍是 interface_only，不能被当作真实设备执行能力。
     identity = _implementation_tuple(spec)
     if identity == _SINGLE:
         return "msl-single"
@@ -143,9 +145,17 @@ def adapter_for_track(spec: TrackSpec) -> LazyTrackAdapter:
     profile = _profile(spec)
 
     if profile == "tilelang-pipeline":
-        from .tilelang_adapter import adapter_services
+        from .tilelang_adapter import _unavailable, adapter_services
 
-        return LazyTrackAdapter(spec, adapter_services(spec))
+        services = dict(adapter_services(spec))
+        if spec.status == "interface_only":
+            # interface_only 的 Track 没有任何实测提交能力。MetalV2SubmissionOperations
+            # 恒报 measurement_kind="measured"、publication_allowed=True；把它绑给 /1 就是
+            # 一份伪造的实测身份，必须与 evaluator/confirmation 一样走 typed 拒绝。
+            services["v2_submission"] = lambda: _unavailable("v2_submission", spec)()
+        else:
+            services["v2_submission"] = lambda: _v2_submission(spec)
+        return LazyTrackAdapter(spec, services)
 
     def builder():
         from .track_adapter import MetalTrackBuilder
@@ -189,8 +199,15 @@ def adapter_for_track(spec: TrackSpec) -> LazyTrackAdapter:
             "validator": validator,
             "confirmation": lambda: _confirmation_identity(spec),
             "guidance": guidance,
+            "v2_submission": lambda: _v2_submission(spec),
         },
     )
+
+
+def _v2_submission(spec: TrackSpec):
+    from .v2_operations import MetalV2SubmissionOperations
+
+    return MetalV2SubmissionOperations(spec)
 
 
 __all__ = ["adapter_for_track"]

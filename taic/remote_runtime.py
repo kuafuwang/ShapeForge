@@ -262,6 +262,7 @@ class RemoteEvaluationConfig:
         from tcenv.remote import contracts
 
         required = self.required_features or DEFAULT_REQUIRED_FEATURES
+        # 授权提供器按用途分开选择，正式评测 grant 绝不能被 agent 自测通道静默复用。
         return grpc_evaluator_factory_from_config(
             endpoint=self.endpoint,
             token_provider=self.selfcheck_token_for_session if selfcheck else self.token_for_session,
@@ -363,6 +364,7 @@ class RemoteEvaluationConfig:
             try:
                 server.start()
             except Exception:
+                # 启动失败也立即回收 socket 与桥接 token，避免下一场会话误连残留端点。
                 server.stop()
                 raise
             return server, str(token_file)

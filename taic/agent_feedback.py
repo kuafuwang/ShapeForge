@@ -650,8 +650,10 @@ def _probe_roots(work: Path | None, repo: Path | None) -> list[Path]:
         roots.append(work)
         if work.parent.name == "agent_work":
             roots.append(work.parent)
-    if repo is not None:
-        roots.append(repo)
+    # 仓库根目录刻意不算：README.md、AGENTS.md 这类常驻文件会把任何
+    # “[已实测: README.md | …]” 的空洞前提直接抬成 verified；探针必须落在
+    # 会话工作目录或兄弟会话目录里。
+    del repo
     return roots
 
 

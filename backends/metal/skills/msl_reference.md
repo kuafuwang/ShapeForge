@@ -4,6 +4,8 @@ This is the equivalent of the PTX ISA documentation: facts about the target lang
 write correct, fast kernels. Every fenced block tagged `metal` is a complete kernel that was compiled with
 the real compiler on this machine; `metal-snippet` blocks are fragments.
 
+For a new kernel, read the thread-index, address-space and type sections first. Use the later matrix, scratch and atomics sections as needed by your design, and consult the compiler-error section when a build fails.
+
 The harness already provides `#include <metal_stdlib>`, `<metal_simdgroup>`, `<metal_simdgroup_matrix>` and
 `using namespace metal;` in the contract header. Do not include anything else.
 
@@ -233,7 +235,7 @@ The three initialization policies are:
 
 Every iteration redispatches all active stages and every rotation set owns its scratch. Do not compute an intermediate once in prepare, skip writes after seeing a sentinel, or read the previous iteration's result. Producer writes require the appropriate buffer/texture barrier before consumer reads. Coverage probes rewrite the whole region, and guards/read-only inputs are checked again after those probes.
 
-Measure the complete producer + fills + consumer + barrier path against recompute-U in the same runtime. A shared transform can win on a large shape and lose on a tiny shape where the second stage dominates. Split-K adds partial write/read traffic and a reduction stage; it is not automatically faster. Never use unordered floating-point atomics to hide that cost: their result is not deterministic.
+Measure the complete producer + fills + consumer + barrier path against `recompute-U` (recomputing the intermediate in the consumer) in the same runtime. A shared transform can win on a large shape and lose on a tiny shape where the second stage dominates. Split-K adds partial write/read traffic and a reduction stage; it is not automatically faster. Never use unordered floating-point atomics to hide that cost: their result is not deterministic.
 
 ## Atomics
 Keywords: atomic atomic_fetch_add_explicit atomic_float memory_order_relaxed nondeterminism

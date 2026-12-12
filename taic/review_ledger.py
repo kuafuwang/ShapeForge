@@ -55,6 +55,7 @@ def _canonical(payload: dict) -> str:
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+# 全局账本只保存自由文本摘要，原建议仍以 per-run feedback_review.json 为案源，避免复制不可信正文。
 def _project(event: dict, *, run_id: str, seq: int, digest: str) -> dict:
     """@brief 把一次复核事件投影成账本行。
 
@@ -117,6 +118,7 @@ def append_events(events: list[dict], *, run_id: str, path: Path | str | None = 
     target = ledger_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     hashes: list[str] = []
+    # 进程内锁与 flock 共同保护“读链尾—追加—更新链头”，防止并发写者从同一 prev_hash 分叉。
     with _LOCK:
         with target.open("a+", encoding="utf-8") as handle:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)

@@ -244,7 +244,7 @@ uv run pytest -q -m gpu -n 0                             # GPU 套件串行
 | --- | --- | --- |
 | `gpu` | 需要 Metal 设备；GPU 同时驱动显示器 | 排除 |
 | `llm` | 调用模型端点，会花钱 | 排除 |
-| `slow` | 长时间的检查 | 排除 |
+| `slow` | 长时间或负载敏感的墙钟检查；完整 CPU 套件仍执行 | 排除 |
 
 `tests/conftest.py` 给所有 `gpu` 用例加 `xdist_group("gpu")`。pytest-xdist 是默认开启的并行插件；这个标记配合
 `--dist loadgroup` 把 GPU 用例固定在同一个 worker 上：GPU 测量本来就要独占锁，
@@ -257,7 +257,7 @@ uv run pytest -q -m gpu -n 0                             # GPU 套件串行
 - 文件写 `tmp_path`，环境变量用 `monkeypatch`；
 - GPU 测试必须带 `@pytest.mark.gpu`；全局 GPU lock 会串行化真实测量；
 - LLM 测试必须带 `@pytest.mark.llm`；默认命令没有排除它，会照常收集，所以会花钱的用例只在明确许可下运行，AI 默认用上面的安全命令；
-- 需要独占资源时用锁或 `xdist_group`，不要假设“只有一个 worker”；
+- 需要独占资源时用锁或 `xdist_group`，不要假设“只有一个 worker”；真实 `runs/` 的临时写入与只读审计统一使用 `real_runs_corpus` 组；
 - 少数测试只读仓库里的 `runs/`（例如 `shared/test_observe_turns.py`），
   目录不在时 skip；全新 checkout 的 skip 不是失败。
 

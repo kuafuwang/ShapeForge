@@ -109,6 +109,7 @@ async def kernel_once(task: str, *, agents: Agents, envs: Envs, params: Params, 
     try:
         await assistant.run(task, session=session, env=env, budget=budget)
     except BudgetExceeded:
+        # 主会话耗尽预算后只做一次有界收尾；这不是新的搜索轮次，也不替外层判定候选合格。
         wrap = Budget(
             output_tokens=params.wrap_output_tokens,
             duration=timedelta(minutes=params.wrap_minutes),

@@ -710,6 +710,7 @@ def _rebuild_feedback(conn, run_id: str, directory: Path, *, reason: str = "feed
         item, claim_rows = built
         items.append(item)
         claims.extend(claim_rows)
+    # 这里只重建派生投影，不回写只追加日志；消失的 claim 通过墓石通知增量客户端。
     previous = {
         (int(row["seq"]), str(row["digest"])): dict(row)
         for row in conn.execute("SELECT * FROM feedback_claims WHERE run_id = ?", (run_id,))
@@ -909,6 +910,7 @@ def sync_run_index(conn, run_id: str, directory: Path) -> bool:
     info = safe_read.stat_leaf(path, anchor=directory)
     size = info.st_size if info is not None and stat.S_ISREG(info.st_mode) else 0
     tracked = _tracked_review_fp(directory)
+    # 解析器升级或日志缩短都会让旧字节游标失效；这两条路径必须全量重建，不能继续追加。
     if stored_parser != PARSER_VERSION or size < offset:
         reason = "parser changed" if stored_parser != PARSER_VERSION else "feedback log shortened"
         changed = _rebuild_feedback(conn, run_id, directory, reason=reason)
@@ -949,6 +951,7 @@ def _candidate_report(directory: Path, label: str) -> tuple[dict | None, str]:
         return None, ""
     from taic.artifacts import document_state
 
+    # 路径可用于定位旧报告，但只有 current 报告的数值可进入评审视图，旧格式不靠相似字段补齐。
     # Type-strict currentness (``document_state``): ``4.0 == 4`` in Python, so a plain ``!=`` would
     # accept a float version.  An older report is not current evidence: no build identity, no
     # comparable statistics.  The review row keeps the path it consulted but quotes no number.
@@ -2108,6 +2111,7 @@ def preview_reviews(run_dir: Path, rows: list[dict]) -> list[dict]:
         reason = rejection(body)
         if reason:
             raise ValueError(f"item {index}: {reason}")
+        # expected_status 是乐观并发边界：过期页面必须重读，不能覆盖其他评审者刚写入的状态。
         key = _review_key(seq, digest)
         previous = doc["claims"].get(key)
         previous_status = _claim_status_now(run_dir, seq, digest, previous if isinstance(previous, dict) else None)
@@ -2227,6 +2231,7 @@ def apply_reviews(
         doc["claims"][key] = stored
         stored_rows.append(stored)
         ledger_rows.append({**stored, "seq": seq, "digest": digest})
+    # 全部条目先完成校验，此处才开始落盘；任何前置错误都不会留下半批评审。
     control.write_json_atomic(path, doc)
     from taic.review_ledger import append_events
 

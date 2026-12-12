@@ -10,6 +10,8 @@ Editing repository files does not itself require GPU or model authorization. The
 
 The easiest mistake in ShapeForge is mixing "make this kernel faster" with "change how the harness evaluates it."
 
+A candidate is the kernel implementation being changed. The harness is the independent repository machinery that loads the task, checks safety and correctness, measures performance, and records evidence.
+
 | Work | What you change | Who accepts it |
 | --- | --- | --- |
 | Candidate work | Algorithm, fusion, tiling, Host Tiling, execution geometry, candidate source | The task contract, ABI, and the safety and measurement boundary |

@@ -110,6 +110,8 @@ class MetalHostProgram:
     audit_calls: int = 0
     _runtime: NativeHostRuntime | None = field(default=None, repr=False, compare=False)
     _zero_flags: Mapping[str, bool] = field(default_factory=dict, repr=False, compare=False)
+    # 这些 id(argset) 缓存都强引用原对象并用 is 复核，防止 id 复用后把旧地址或绑定套到新算例。
+    # 它们不缓存输入字节；每批真实输入仍由本次 ArgSet 提供。
     _address_cache: dict[int, tuple[Any, dict[str, int]]] = field(default_factory=dict, repr=False, compare=False)
     _workspace_address_cache: dict[int, tuple[Any, dict[str, int]]] = field(default_factory=dict, repr=False, compare=False)
     _packed_input_cache: dict[int, tuple[Any, Any]] = field(default_factory=dict, repr=False, compare=False)

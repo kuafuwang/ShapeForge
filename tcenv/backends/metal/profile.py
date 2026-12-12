@@ -111,6 +111,8 @@ def measure_peak_bandwidth(ctx: MetalContext | None = None, nbytes: int = 512 * 
         grid = (n4 // 256, 1, 1)
         args = [[(0, BufferArg(bx)), (1, BufferArg(by))]]
         ctx.run(k, args, grid, (256, 1, 1), iters=2)
+        # 多轮取最大值是在估计设备可达带宽上限，不是替候选挑选幸运读数。
+        # 候选性能仍由正式交错测量与确认门判定，不能由这份标定记录发布。
         best = 0.0
         for _ in range(5):
             tm = ctx.run(k, args, grid, (256, 1, 1), iters=iters)

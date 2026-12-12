@@ -37,7 +37,10 @@ def _tokens(work: Path) -> list[str]:
             clean = clean[4:]
         if not clean or clean.startswith("/"):
             continue
-        if Path(clean).parts and Path(clean).parts[0] in SKIP_TOP:
+        parts = Path(clean).parts
+        if not parts or ".." in parts:
+            continue
+        if parts[0] in SKIP_TOP:
             continue
         out.append(clean)
     return out
@@ -62,23 +65,48 @@ def _restore(run: Path, work: Path, token: str, apply: bool) -> dict | None:
     destination = target_work / member_name
     if destination.is_file():
         return None
+    # 目标必须留在会话目录内：member 名再像路径，也不许把字节写到 agent_work 之外。
+    try:
+        destination.resolve().relative_to(target_work.resolve())
+    except (OSError, ValueError):
+        return None
     candidates = sorted((run / "scratch").glob("*.tar.gz"))
-    for archive in candidates:
+
+    def find(*, exact: bool):
+        # 先在全部归档里找精确同名，再考虑 ``v/bench.py`` 这类后缀匹配；
+        # 否则排序在前的归档里的后缀命中会抢走后面归档里的精确同名文件。
+        for archive in candidates:
+            try:
+                with tarfile.open(archive, "r:gz") as tar:
+                    for member in tar.getmembers():
+                        if not member.isfile():
+                            continue
+                        name = member.name.lstrip("./")
+                        if name == member_name or (not exact and name.endswith("/" + member_name)):
+                            return archive, name
+            except (OSError, tarfile.TarError):
+                continue
+        return None
+
+    found = find(exact=True) or find(exact=False)
+    if found is None:
+        return None
+    archive, stored_name = found
+    if apply:
+        destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             with tarfile.open(archive, "r:gz") as tar:
-                member = next((m for m in tar.getmembers() if m.name.lstrip("./") == member_name or m.name.lstrip("./").endswith("/" + member_name)), None)
-                if member is None or not member.isfile():
-                    continue
-                if apply:
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    extracted = tar.extractfile(member)
-                    if extracted is None:
-                        continue
-                    destination.write_bytes(extracted.read())
-                return {"run": str(run), "token": token, "archive": str(archive), "dest": str(destination), "applied": apply}
+                member = next(
+                    (m for m in tar.getmembers() if m.isfile() and m.name.lstrip("./") == stored_name),
+                    None,
+                )
+                extracted = tar.extractfile(member) if member is not None else None
+                if extracted is None:
+                    return None
+                destination.write_bytes(extracted.read())
         except (OSError, tarfile.TarError):
-            continue
-    return None
+            return None
+    return {"run": str(run), "token": token, "archive": str(archive), "dest": str(destination), "applied": apply}
 
 
 def main(argv: list[str] | None = None) -> int:

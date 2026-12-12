@@ -112,6 +112,38 @@ def test_binary_with_nul_and_non_utf8_bytes_is_opaque(tmp_path):
     )
 
 
+def test_a_chunk_swapped_for_a_symlink_after_commit_cannot_be_read(tmp_path):
+    """``read_chunk`` must not follow a post-commit symlink out of the store."""
+    data = b"0123456789abcdef"
+    store = make_store(tmp_path / "blobs")
+    descriptor = upload(store, data, chunk_size=4)
+
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"OWNED" * 4)
+    chunk0 = tmp_path / "blobs" / "blobs" / descriptor["sha256"][:2] / descriptor["sha256"] / "chunks" / "00000000.chunk"
+    assert chunk0.is_file()
+    chunk0.unlink()
+    chunk0.symlink_to(outside)
+
+    with pytest.raises(BlobError, match="symbolic link"):
+        store.read_chunk(SCOPE, descriptor["content_id"], 0, 4)
+    # Bytes past the swapped chunk are still served from the real store.
+    assert store.read_chunk(SCOPE, descriptor["content_id"], 4, 4) == data[4:8]
+
+
+def test_a_chunk_swapped_for_an_oversized_file_is_refused(tmp_path):
+    """A same-name regular file larger than the declared chunk is not served either."""
+    data = b"0123456789abcdef"
+    store = make_store(tmp_path / "blobs")
+    descriptor = upload(store, data, chunk_size=4)
+
+    chunk0 = tmp_path / "blobs" / "blobs" / descriptor["sha256"][:2] / descriptor["sha256"] / "chunks" / "00000000.chunk"
+    chunk0.write_bytes(b"0123456789")  # 10 bytes > chunk_size 4
+
+    with pytest.raises(BlobError, match="exceeds its declared boundary"):
+        store.read_chunk(SCOPE, descriptor["content_id"], 0, 4)
+
+
 def test_reads_and_writes_are_bounded_by_the_declared_chunk(tmp_path):
     data = os.urandom(200)
     io = FaultIO()

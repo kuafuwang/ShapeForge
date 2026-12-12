@@ -733,6 +733,7 @@ class SshWorkspaceTransport:
         non-zero return code is returned to the caller, which decides whether it means a
         missing file, a refused command or a broken host.
         """
+        # SSH 只执行本模块拼出的固定命令；超时或断连是类型化错误，不能改走本地路径。
         self.commands.append(command)
         argv = self.runtime.argv(self.config.ssh_binary, command, connect_timeout_s=self.config.connect_timeout_s)
         timeout = float(timeout_s if timeout_s is not None else self.config.command_timeout_s)
@@ -1331,6 +1332,7 @@ def epic_for_session(
             for event in events
             if event.get("event") == "opened" and isinstance(event.get("session"), str)
         )
+        # 工作区、remote env 和开始时间都已匹配才归账；近似匹配不能借用另一会话的账单。
         binding = EpicBinding(
             epic=path.parent.name,
             workspace=workspace,

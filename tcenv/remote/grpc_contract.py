@@ -538,6 +538,7 @@ def reject_unknown_fields(message, name: str) -> None:
     silently ignored before durable acceptance.
     """
 
+    # Protobuf 会保留未知字段；必须在业务核心接受并持久化前拒绝，避免旧合同静默丢弃新版执行选项。
     if not hasattr(message, "SerializeToString") or not hasattr(message, "DiscardUnknownFields"):
         raise JobError("invalid_argument", f"{name} is not a Protobuf message")
     clone = message.__class__()
@@ -554,6 +555,8 @@ def request_from_proto(
     if not isinstance(message, pb.EvaluationRequest):
         raise JobError("invalid_argument", "request is not an EvaluationRequest message")
     reject_unknown_fields(message, "EvaluationRequest")
+    # dialect 决定字段存在性和 oneof 形状，不能靠客户端填了哪些非空字段来猜合同；
+    # 否则 legacy/NPU 的候选与设备身份可能在同一请求里被混用。
     if message.HasField("cases"):
         reject_unknown_fields(message.cases, "EvaluationRequest.cases")
     if message.HasField("candidate_digest") != dialect.npu_source or message.HasField("execution") != dialect.npu_source:
@@ -1066,6 +1069,8 @@ def result_from_proto(
     provenance = provenance_from_proto(message.provenance, require_attempt=True, dialect=selected)
     receipt = receipt_from_proto(message.receipt, dialect=selected)
     signature = signature_from_proto(message.signature)
+    # 这里只重建并校验签名载体的合同形状；report/evidence/provenance/receipt 必须先闭合，
+    # 签名真实性和证据可信度仍由上层独立验证，不能因 Protobuf 解码成功而提前承认。
     _result_document(report, evidence, provenance, receipt, dialect=selected)
     return (
         report[0], report[1],

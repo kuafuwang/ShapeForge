@@ -16,10 +16,12 @@ import statistics
 from pathlib import Path
 
 from .acceptance import digest, read_spec
+from taic.execution_manifest import ExecutionManifestError, read_execution_manifest
 
 SCHEMA_VERSION = 1
 METRICS = ("first_eligible_cost_usd", "first_eligible_elapsed_s", "tool_success_rate", "invalid_feedback_rate", "confirmed_speedup")
 GUARDRAILS = ("safety_regressions", "correctness_regressions", "agent_failures", "additional_review_cost_usd")
+EXECUTION_IDENTITY_KEYS = ("evaluation", "transport", "api_contract_id", "evidence_contract_id", "observed")
 
 
 class ExperimentError(ValueError):
@@ -87,9 +89,19 @@ def config_template(run_config: dict, *, budget_usd: float, base_commit: str = "
     committees = run_config.get("committees")
     if not isinstance(committees, list) or len(committees) != 2:
         raise ExperimentError("an experiment needs both recorded committees")
+    track = run_config.get("track")
+    if track is not None and (
+        not isinstance(track, dict)
+        or not isinstance(track.get("track_id"), str)
+        or not track["track_id"]
+        or isinstance(track.get("track_version"), bool)
+        or not isinstance(track.get("track_version"), int)
+        or track["track_version"] < 1
+    ):
+        raise ExperimentError("run_config track needs a track_id and integer track_version >= 1")
     shared_search = {key: value for key, value in search.items() if key not in {"harness_base_commit", "harness_experiment_id", "harness_experiment_arm", "harness_change_sha256", "harness_change_path", "eval_cache"}}
     shared_search.update({"budget_usd": float(budget_usd), "eval_cache": False})
-    return {
+    template = {
         "schema_version": 1, "run_config_schema_version": run_config.get("schema_version"), "task": run_config["task"], "dtype": run_config["dtype"], "size": run_config["size"],
         "target": {"id": target["id"], "backend": target.get("backend"), "backend_version": target.get("backend_version"), "display_name": target.get("display_name")},
         "llm": llm, "search": shared_search, "committees": committees,
@@ -99,6 +111,10 @@ def config_template(run_config: dict, *, budget_usd: float, base_commit: str = "
         "protocol_version": str(run_config.get("protocol_version") or ""),
         "treatment_guidance": run_config.get("treatment_guidance") or {},
     }
+    if track is not None:
+        # The selected Track is a shared experimental condition, not run identity to drop.
+        template["track"] = json.loads(json.dumps(track))
+    return template
 
 
 def arm_config(plan: dict, arm: str, seed: int) -> dict:
@@ -135,13 +151,17 @@ def materialize_arm(plan: dict, arm: str, seed: int) -> dict:
     raw = raw_arm_config(plan, arm)
     if seed not in plan["seeds"]:
         raise ExperimentError("cell seed is not in the paired plan")
+    run_args = {
+        "task": plan["config_template"]["task"], "dtype": plan["config_template"]["dtype"], "size": plan["config_template"]["size"],
+        "target_id": plan["scope"]["target_id"], "seed": seed, "budget": plan["budget_per_arm_usd"], "preset": None,
+        **raw["search"],
+    }
+    track = plan["config_template"].get("track")
+    if track is not None:
+        run_args.update({"track_id": track["track_id"], "track_version": track["track_version"]})
     return {
         "raw": raw,
-        "run_args": {
-            "task": plan["config_template"]["task"], "dtype": plan["config_template"]["dtype"], "size": plan["config_template"]["size"],
-            "target_id": plan["scope"]["target_id"], "seed": seed, "budget": plan["budget_per_arm_usd"], "preset": None,
-            **raw["search"],
-        },
+        "run_args": run_args,
         "input_config_sha256": digest(raw),
         "base_commit": plan.get("base_commit") or plan["config_template"].get("base_commit"),
         "change_sha256": plan[arm]["change_sha256"],
@@ -260,6 +280,7 @@ def make_plan(spec: dict, *, change_sha256: str, protocol_version: str, config_s
         raise ExperimentError("only a paired_required change may enter a search A/B plan")
     if spec.get("kind") == "hardware_premise":
         raise ExperimentError("hardware premise evidence stays in the probe/premise path")
+    # 新建计划固定为 dry_run，并把模型花费与 GPU 权限显式置假；后续授权必须生成新的计划身份。
     plan = {
         "schema_version": 2,
         "proposal_key": spec["proposal_key"], "spec_sha256": spec["spec_sha256"],
@@ -365,6 +386,7 @@ def read_plan(document: dict) -> dict:
     return document
 
 
+# 授权不是原地翻转布尔值：复制后重算 experiment_id，使执行批准与原 dry-run 证据可区分。
 def authorize_plan(plan: dict, *, allow_model_spend: bool, allow_gpu: bool, approved_by: str) -> dict:
     """Return a new plan; never mutate the dry-run artifact in place."""
     read_plan(plan)
@@ -447,13 +469,16 @@ def _experiment_feedback_records(run_dir: Path) -> list[dict]:
     path = Path(run_dir) / "feedback.jsonl"
     if not path.is_file():
         return records
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line_number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if not line.strip():
+            continue
         try:
             row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
-            records.append(row)
+        except json.JSONDecodeError as exc:
+            raise ExperimentError(f"feedback.jsonl line {line_number} is not valid JSON") from exc
+        if not isinstance(row, dict):
+            raise ExperimentError(f"feedback.jsonl line {line_number} is not an object")
+        records.append(row)
     return records
 
 
@@ -565,6 +590,19 @@ def _resolve_cell(plan: dict, seed, arm: str, *, pair_index, repetition, order, 
     return {"seed": chosen["seed"], "repetition": chosen["repetition"], "pair_index": chosen["pair_index"], "order": chosen["order"] if order is None else order, "arm": arm, "run_digest": run_digest}
 
 
+def _execution_identity(value, name: str) -> dict:
+    """Validate the complete placement/evaluator identity carried by one arm."""
+    if not isinstance(value, dict) or set(value) != set(EXECUTION_IDENTITY_KEYS):
+        raise ExperimentError(f"{name} needs exactly {', '.join(EXECUTION_IDENTITY_KEYS)}")
+    if not isinstance(value["evaluation"], str) or value["evaluation"] not in {"local", "remote"}:
+        raise ExperimentError(f"{name}.evaluation must be local or remote")
+    if any(not isinstance(value[key], str) for key in ("transport", "api_contract_id", "evidence_contract_id")):
+        raise ExperimentError(f"{name} transport and contract ids must be strings")
+    if not isinstance(value["observed"], dict) or not value["observed"]:
+        raise ExperimentError(f"{name}.observed must be a nonempty object")
+    return value
+
+
 def collect_arm(plan: dict, run_dir: Path, arm: str, *, pair_index: int | None = None, repetition: int | None = None, order: int | None = None) -> dict:
     """Extract one arm's metrics from host records; no model call and no GPU.
 
@@ -615,13 +653,27 @@ def collect_arm(plan: dict, run_dir: Path, arm: str, *, pair_index: int | None =
     eligible_trace = [row for row in trace if isinstance(row, dict) and row.get("status") == "ok"]
     if not eligible_trace:
         raise ExperimentError("the arm has no first eligible candidate, so first-eligible metrics are undefined")
+    try:
+        execution = read_execution_manifest(directory / "execution.json")
+    except ExecutionManifestError as exc:
+        raise ExperimentError(f"cannot read completed arm execution identity: {exc}") from exc
+    observed = execution.get("observed")
+    if not isinstance(observed, dict) or not observed:
+        raise ExperimentError("a completed eligible arm needs a nonempty execution.json observed identity")
+    execution_identity = _execution_identity({
+        "evaluation": execution["evaluation"],
+        "transport": execution.get("transport") or "",
+        "api_contract_id": execution.get("api_contract_id") or "",
+        "evidence_contract_id": execution.get("evidence_contract_id") or "",
+        "observed": observed,
+    }, "execution_identity")
     first_trace = min(eligible_trace, key=lambda row: int(row.get("idx", 2**63)))
     for field in ("cost_usd", "t_s"):
         if isinstance(first_trace.get(field), bool) or not isinstance(first_trace.get(field), (int, float)) or not math.isfinite(first_trace[field]) or first_trace[field] < 0:
             raise ExperimentError(f"the first eligible trace has no finite {field}")
     if float(first_trace["cost_usd"]) > spent + max(0.01, abs(spent) * 0.01):
         raise ExperimentError("the first eligible trace costs more than the whole run")
-    run_digest = digest({"run_config": run_cfg, "result": result})
+    run_digest = digest({"run_config": run_cfg, "result": result, "execution.json": execution})
     if result.get("harness_experiment_id") != plan["experiment_id"] or result.get("harness_experiment_arm") != arm:
         raise ExperimentError("arm does not bind this experiment and treatment role")
     recorded_base = run_cfg.get("base_commit") or run_cfg.get("git_commit")
@@ -644,8 +696,20 @@ def collect_arm(plan: dict, run_dir: Path, arm: str, *, pair_index: int | None =
     metrics = {
         "first_eligible_cost_usd": measured([first_trace["cost_usd"]], "usd"),
         "first_eligible_elapsed_s": measured([first_trace["t_s"]], "s"),
-        "invalid_feedback_rate": measured([sum(1 for row in records if row.get("outcome") == "agent_failed") / len(records) if records else 1.0], "ratio"),
     }
+    unavailable_metrics = []
+    if records:
+        # This is a session-outcome ratio, not a bill and not a structural-feedback parser score.
+        failed = sum(1 for row in records if row.get("outcome") == "agent_failed")
+        metrics["invalid_feedback_rate"] = measured([failed / len(records)], "ratio")
+    else:
+        # Missing evidence is not a 100% failure observation.  Keep it out of the paired samples
+        # and carry an explicit cell-bound reason into the result instead of inventing 1.0.
+        unavailable_metrics.append({
+            "metric": "invalid_feedback_rate",
+            "reason": "feedback.jsonl is missing or empty",
+            "cell": dict(cell),
+        })
     tools = []
     evidence = directory / "tool_evidence"
     if evidence.is_dir():
@@ -672,7 +736,7 @@ def collect_arm(plan: dict, run_dir: Path, arm: str, *, pair_index: int | None =
             raise ExperimentError("a harness review has no finite bill")
         review_cost += float(row["cost_usd"])
     guards["additional_review_cost_usd"] = measured([review_cost], "usd")
-    return {"config_sha256": config_digest, "protocol_version": plan["protocol_version"], "seeds": plan["seeds"], "repetitions": plan["repetitions"], "change_sha256": change_digest, "spent_usd": spent, "session_cost_usd": round(session_cost, 6), "non_session_cost_usd": round(non_session_usd, 6), "model_totals": model_totals, "run_digests": [run_digest], **metrics, **guards}
+    return {"config_sha256": config_digest, "protocol_version": plan["protocol_version"], "execution_identity": execution_identity, "seeds": plan["seeds"], "repetitions": plan["repetitions"], "change_sha256": change_digest, "spent_usd": spent, "session_cost_usd": round(session_cost, 6), "non_session_cost_usd": round(non_session_usd, 6), "model_totals": model_totals, "run_digests": [run_digest], "unavailable_metrics": unavailable_metrics, **metrics, **guards}
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -732,6 +796,7 @@ def paired_effect(document: dict) -> dict:
             continue
         by_pair.setdefault(cell["pair_index"], []).append(value)
     # One value per pair: repetitions are repeated measurements, not new independent pairs.
+    # 同一 seed 的重复测量先平均为一个独立对，避免 repetitions 被当成更多独立样本来放大置信度。
     pairs = [statistics.mean(values) for _, values in sorted(by_pair.items()) if len(values) == plan["repetitions"]]
     result = {
         "metric": metric, "transform": "log_ratio" if ratio_metric else "difference", "pairs": len(pairs),
@@ -792,6 +857,12 @@ def summarize_result(document: dict) -> dict:
     for key in ("control", "treatment"):
         if not isinstance(document.get(key), dict):
             raise ExperimentError(f"missing {key} measurements")
+    identities = {
+        arm: _execution_identity(document[arm].get("execution_identity"), f"{arm}.execution_identity")
+        for arm in ("control", "treatment")
+    }
+    if identities["control"] != identities["treatment"]:
+        raise ExperimentError("control and treatment execution_identity must match exactly")
     results = {}
     for metric in METRICS:
         if metric in document["control"] or metric in document["treatment"]:
@@ -818,6 +889,7 @@ def summarize_result(document: dict) -> dict:
     if required_guards - set(guards):
         raise ExperimentError("declared safety/correctness guardrails are missing")
     effect = paired_effect(document)
+    # supports_effect 只是冻结统计规则的结果；这里仍不落 effect_validated，推广需要另一次具名人工复核。
     return {
         "schema_version": 1, "event": "experiment_result", "experiment_id": plan["experiment_id"],
         "effect": effect,

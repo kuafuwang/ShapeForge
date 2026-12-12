@@ -93,6 +93,7 @@ def _cached_file(path: Path, parse):
     @param parse 收到路径、返回解析结果的可调用对象。
     @return 解析结果；文件缺失时返回 ``parse`` 对缺失路径的结果。
     """
+    # 缓存只是门迹解析的加速层；签名变了必须重读，不能把旧解析结果当作新的盘上事实。
     key = str(path)
     try:
         stat = path.stat()
@@ -460,6 +461,7 @@ def _sessions_after(
     """
     if not rows:
         return None
+    # active_from 属于 source_run 的会话序号；跨 run 时不能拿它过滤本地 seq，只能按送达 label 关联。
     if cross_run:
         if not delivered_labels:
             return None
@@ -820,6 +822,7 @@ def _session_rows(conn, run_id: str | None) -> dict[tuple[str, str], dict]:
             "provider_failed", "delivery_rejected", "cost_incomplete",
         )}
         item["unknown_outcomes"] = int(row["unknown"] or 0)
+        # 比例分母排除未知 outcome；覆盖率另报，避免把缺数据当成模型失败。
         known_sessions = item["sessions"] - item["unknown_outcomes"]
         item["known_outcomes"] = known_sessions
         item["no_submission_rate"] = (item["no_submission"] / known_sessions) if known_sessions else None

@@ -54,6 +54,7 @@ from .committees import committees_record, default_committees, handoff_for, orde
 from .parse import parse_plans
 from .redact import redact_stop_reason
 from .evaluation_outbox import CompletedEvaluationContext, EvaluationOutbox, bind_wire_digest
+from .execution_manifest import ExecutionManifestError, read_execution_manifest
 from .session_runtime import (
     HmzKernelSessionRunner,
     HmzSessionPlacement,
@@ -185,7 +186,10 @@ def _declares_workspace(contract: Any) -> bool:
     return any(getattr(tensor, "space", "") == "workspace" for tensor in getattr(instance, "tensors", ()))
 
 
-def _resolve_run_track(binding: Any, track_id: str | None, track_version: int | None = None) -> tuple[Any, str]:
+def _resolve_run_track(
+    binding: Any, track_id: str | None, track_version: int | None = None,
+    *, allow_simulated: bool = False,
+) -> tuple[Any, str]:
     """@brief 校验并返回本次运行唯一的交付机制。
 
     One run has one delivery mechanism, decided here and propagated down.  The registry refuses an
@@ -198,13 +202,19 @@ def _resolve_run_track(binding: Any, track_id: str | None, track_version: int | 
     @return ``(track_spec, track_id)``。
     @raises RunStartError track 未知/不可用，或 v1 任务被要求 bundle。
     """
-    from tcenv.contract_errors import UnsupportedContractCapability
-    from tcenv.track.registry import load_track_registry
+    from tcenv.backends.registry import load_backend
+    from tcenv.contract_errors import TaskContractError
+    from tcenv.target import load_target
+    from .backend_tracks import resolve_backend_track
 
-    requested = str(track_id or "msl-single")
+    backend = load_backend(load_target(getattr(binding, "target_id", None)).backend)
+    requested = str(track_id or backend.default_track_id)
     try:
-        track = load_track_registry().require_available(requested, version=track_version)
-    except UnsupportedContractCapability as exc:
+        track = resolve_backend_track(
+            backend, track_id, version=track_version,
+            require_available=not allow_simulated,
+        )
+    except TaskContractError as exc:
         where = f"{requested!r}" if track_version is None else f"{requested}/{track_version}"
         raise RunStartError(f"track {where} cannot be selected: {exc}") from exc
     if not getattr(binding, "is_v2", False) and track.track_id != "msl-single":
@@ -707,8 +717,9 @@ class Orchestrator:
         target_id: str = "apple-m4-max",
         from_catalog: bool = False,
         binding: Any = None,
-        track_id: str = "msl-single",
+        track_id: str | None = None,
         track_version: int | None = None,
+        allow_simulated: bool = False,
     ) -> None:
         """@brief 装配一次搜索的全部状态，并写出 ``run_config.json`` 与首份 ``state.json``。
 
@@ -744,8 +755,8 @@ class Orchestrator:
         @param target_id 目标设备 id。
         @param from_catalog 从 kernel catalog 取上一版内核。
         @param binding 已装配的任务绑定（调用方可注入；``track_id`` 仍会覆盖它的交付机制）。
-        @param track_id 本次运行的交付机制：``msl-single``（一个文件）或 ``msl-bundle``（多文件 envelope）。
-            一次运行只有一种；它由这里统一决定并向下传到题面、评测器、会话与运行记录。
+        @param track_id 本次运行的交付机制；None 时由 target 的 backend 选择其默认 Track。
+            Metal 默认仍为 ``msl-single``。一次运行只有一种；它由这里统一决定并向下传到题面、评测器、会话与运行记录。
         @param track_version 冻结的 Track 版本。续跑必须传入记录版本（``cli._recorded_track_version``），
             否则一次新版本发布会让旧 run 静默换实现；``None`` 只用于新 run。
         @raises RunStartError 目标不可用、委员会配置非法、``--seed`` 越界、目录已有文件、track 不可用/
@@ -760,6 +771,10 @@ class Orchestrator:
         from dataclasses import replace
         from tcenv.target import TargetError, require_active
 
+        if getattr(binding, "target_id", target_id) != target_id:
+            raise RunStartError(
+                f"the task binding is target {getattr(binding, 'target_id', None)!r}, but this run is target {target_id!r}"
+            )
         try:
             self.target = require_active(target_id)
         except TargetError as e:
@@ -767,7 +782,10 @@ class Orchestrator:
         self.target_id = self.target.id
         # The one delivery mechanism of this run.  It is resolved here, before anything renders a
         # prompt or constructs an evaluator, because both read the *local* binding below.
-        self.track, self.track_id = _resolve_run_track(binding, track_id, track_version)
+        self._allow_simulated = bool(allow_simulated)
+        self.track, self.track_id = _resolve_run_track(
+            binding, track_id, track_version, allow_simulated=self._allow_simulated,
+        )
         self.track_version = int(self.track.track_version)
         from tcenv.scratch import bundle_delivery_allowed
 
@@ -807,9 +825,21 @@ class Orchestrator:
 
         self.backend = load_backend(self.target.backend)
         if self._v2:
-            # Construction is resolved from the selected registered implementation.  An unknown
-            # renderer/build identity fails before any model session instead of falling into MSL.
-            self.backend.track_adapter(self.track)
+            # Construction is resolved from the selected registered implementation.  The same
+            # frozen backend/target/Track operation family drives prompt, evaluation and confirmation.
+            self._track_adapter = self.backend.track_adapter(self.track)
+            self.v2_operations = self._track_adapter.resolve("v2_submission")
+            if self._allow_simulated and (
+                self.v2_operations.measurement_kind != "simulated"
+                or self.v2_operations.publication_allowed
+            ):
+                raise RunStartError(
+                    "simulated test composition requires measurement_kind='simulated' and publication_allowed=False"
+                )
+            if not self._allow_simulated and self.v2_operations.measurement_kind != "measured":
+                raise RunStartError(
+                    "a simulated backend requires the explicit test-only simulated composition flag"
+                )
         try:
             self.committees = default_committees(llm_cfg) if committees is None else order_committees(list(committees))
         except LLMError as e:
@@ -834,7 +864,9 @@ class Orchestrator:
                 # may reconstruct the identical /2 prompt without opening a new generation epoch.
                 # The run binding/evaluator stays /3; new /3 generation still needs its own prompt epoch.
                 prompt_binding = replace(binding, track_version=2)
-            self.system = prompts.system_prompt_v2(prompt_binding, use_tools=llm_cfg.use_tools, target_id=self.target_id)
+            self.system = self.v2_operations.system_prompt(
+                prompt_binding, use_tools=llm_cfg.use_tools, target_id=self.target_id,
+            )
         else:
             self.system = prompts.system_prompt(self.task, use_tools=llm_cfg.use_tools, profiler_evidence=search.profile_poor, hw_feedback=hw_feedback, target_id=self.target_id)
         self._confirmation_guidance_digest = None
@@ -846,10 +878,8 @@ class Orchestrator:
             if self._confirmation_guidance_digest is not None and not is_hex64(self._confirmation_guidance_digest):
                 raise RunStartError("run_config confirmation_guidance_digest is not a lowercase sha256 digest")
         elif self._v2:
-            from tcenv.backends.metal.search_candidate import guidance_fingerprint
-
-            self._confirmation_guidance_digest = guidance_fingerprint(
-                self.system, self.binding.presentation().statement
+            self._confirmation_guidance_digest = self.v2_operations.guidance_fingerprint(
+                self.system, self.v2_operations.presentation(self.binding).statement
             )
         self.from_run = Path(from_run) if from_run else None
         self.from_catalog = from_catalog
@@ -900,6 +930,7 @@ class Orchestrator:
             evaluator = V2LocalEvaluator(
                 binding,
                 batch_submission=getattr(self.search, "batch_submission", "single_buffer"),
+                operations=self.v2_operations,
             )
         if self._v2:
             from .v2_evaluation import V2LocalEvaluator
@@ -909,6 +940,11 @@ class Orchestrator:
         if binding.is_v2 and getattr(getattr(evaluator, "binding", None), "track_id", None) is not None:
             # An injected evaluator (test or remote) must deliver the same mechanism the prompt
             # describes; otherwise the session is told "bundle" while the evaluator answers "single".
+            found_target = getattr(evaluator.binding, "target_id", self.target_id)
+            if found_target != self.target_id:
+                raise RunStartError(
+                    f"the injected evaluator is target {found_target!r}, but this run is target {self.target_id!r}"
+                )
             found = str(evaluator.binding.track_id)
             if found != self.track_id:
                 raise RunStartError(
@@ -922,6 +958,22 @@ class Orchestrator:
                 raise RunStartError(
                     f"the injected evaluator selects {found}/{found_version} but this run is frozen to "
                     f"{self.track_id}/{self.track_version}; a resume never silently upgrades a Track version"
+                )
+            operations = evaluator.v2_operations
+            operation_backend = str(
+                getattr(operations, "backend_id", getattr(getattr(operations, "backend", None), "id", ""))
+            )
+            if operation_backend != self.target.backend:
+                raise RunStartError(
+                    f"the injected evaluator operations belong to backend {operation_backend!r}, "
+                    f"but this run is backend {self.target.backend!r}"
+                )
+            operation_track = str(getattr(operations, "track_id", ""))
+            operation_version = int(getattr(operations, "track_version", 0))
+            if (operation_track, operation_version) != (self.track_id, self.track_version):
+                raise RunStartError(
+                    f"the injected evaluator operations select {operation_track}/{operation_version}, "
+                    f"but this run is frozen to {self.track_id}/{self.track_version}"
                 )
         self.evaluator: EvaluationExecutor = evaluator
         self._local_evaluator = self._v2
@@ -1010,6 +1062,8 @@ class Orchestrator:
             "observed": {},
         }
         execution_document.update(self._evaluator_contract_metadata())
+        if self._allow_simulated:
+            execution_document["simulated"] = True
         if self._workspace_config is not None:
             resolved = {
                 "harness": self._workspace_config.harness,
@@ -1034,20 +1088,25 @@ class Orchestrator:
                 "resolved": resolved,
             }
         execution_path = self.run_dir / "execution.json"
+        # 续跑也固定执行位置、传输、协议与发布白名单；任何身份变化都必须拒绝，不能把旧证据接到新环境上。
         if not resuming:
             try:
                 control.write_json_atomic(execution_path, execution_document)
             except OSError as exc:
                 raise RunStartError(f"cannot start: execution.json was not written ({exc})") from exc
-        elif execution_path.is_file():
+        elif execution_path.is_file() or (
+            self._v2 and (control.read_json(self.run_dir / control.CONFIG_FILE) or {}).get("task_mode") == "v2"
+        ):
+            # A current v2 run must fail closed even when the file is absent.  Only historical
+            # pre-manifest constructors may retain the old missing-file behaviour.
             try:
-                previous_execution = json.loads(execution_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as exc:
-                raise RunStartError(f"cannot resume: execution.json is unreadable ({exc})") from exc
-            if not isinstance(previous_execution, dict) or previous_execution.get("evaluation") not in {"local", "remote"}:
-                raise RunStartError("cannot resume: execution.json has no valid evaluation mode")
+                previous_execution = read_execution_manifest(execution_path)
+            except ExecutionManifestError as exc:
+                raise RunStartError(f"cannot resume: {exc}") from exc
             if previous_execution["evaluation"] != execution_document["evaluation"]:
                 raise RunStartError("cannot resume with a different evaluator placement")
+            if bool(previous_execution.get("simulated", False)) != self._allow_simulated:
+                raise RunStartError("cannot resume across the simulated/measured execution boundary")
             if set(previous_execution.get("publishable_site_ids") or []) != set(execution_document["publishable_site_ids"]):
                 raise RunStartError("cannot resume with a different publication site allowlist")
             previous_epochs = previous_execution.get("publishable_epochs")
@@ -1254,7 +1313,7 @@ class Orchestrator:
         """
         llm = {k: v for k, v in asdict(self.cfg).items() if k not in ("api_key", "base_url")}
         if self._v2:
-            presentation = self.binding.presentation()
+            presentation = self.v2_operations.presentation(self.binding)
             contract_text = presentation.statement + "\n\n" + json.dumps(presentation.abi_document, indent=2, sort_keys=True)
             triton_text = ""
         else:
@@ -1280,7 +1339,7 @@ class Orchestrator:
                 "task_mode": self.binding.mode,
                 "track": _track_document(self.track) if self._v2 else None,
                 "task_pack_digest": self.binding.task_pack_digest,
-                "presentation_sha256": self.binding.presentation_sha256() if self._v2 else None,
+                "presentation_sha256": self.binding.presentation_sha256(presentation=presentation) if self._v2 else None,
                 **({"confirmation_guidance_digest": self._confirmation_guidance_digest} if self._v2 else {}),
                 "effective_correctness_only": (
                     not bool(self.contract.baselines) if self._v2 else not bool(getattr(self.task, "baselines", ()))
@@ -1419,6 +1478,14 @@ class Orchestrator:
             self.log("  " + ", ".join(notes) + f" (requested by {doc.get('who') or 'dashboard'})")
             self._publish_state()
 
+    def _recorded_candidate_speedup(self, candidate: Candidate | None) -> float | None:
+        """Return a report value suitable for evidence, never a simulated policy placeholder."""
+        if candidate is None:
+            return None
+        if self._allow_simulated:
+            return candidate.report.speedup if candidate.report is not None else None
+        return candidate.speedup
+
     # 给外部看板写 state.json。写失败被吞掉，搜索不能因为看板上的一次 IO 错误停下来。
     def _publish_state(self, phase: str | None = None, *, inflight: str | None = None, stop_reason: str = "") -> None:
         """@brief 重写 ``state.json`` 给外部看板。
@@ -1458,10 +1525,10 @@ class Orchestrator:
                 "stagnant": self._stagnant,
                 "history": self.history,
                 "round_plans": self._round_plans,
-                "best_speedup": self.best.speedup if self.best else None,
+                "best_speedup": self._recorded_candidate_speedup(self.best),
                 "best_label": self.best.label if self.best else None,
                 "search_seed_label": self._search_seed.label if self._search_seed else (self.best.label if self.best else None),
-                "search_seed_speedup": self._search_seed.speedup if self._search_seed else (self.best.speedup if self.best else None),
+                "search_seed_speedup": self._recorded_candidate_speedup(self._search_seed or self.best),
                 "confirm_winner_label": self._confirm_winner.label if self._confirm_winner else None,
                 "agent_failures": self._agent_failures,
                 "provider_attempts": dict(self._provider_attempts),
@@ -1588,9 +1655,15 @@ class Orchestrator:
                              evaluation_context_projection=dict(c.get("evaluation_context") or {}) or None)
             self.candidates.append(cand)
             # 与 _eval 相同：超时和 worker 崩溃是环境故障，不能当成这颗内核的永久判决。
-            if cand.report is not None and cand.report.status not in ("timeout", "crash") and self._cache_this(cand.source):
+            if (
+                not self._allow_simulated
+                and cand.report is not None and cand.report.status not in ("timeout", "crash")
+                and self._cache_this(cand.source)
+            ):
                 self.cache.setdefault(_sha(cand.source), cand.report)
-        self.best = self._by_label(snap.best_label)
+        # A persisted simulator report is audit history, never a resumed seed or reusable
+        # measured report.  Dry-run still restores the frozen target/Track/prompt/evaluator.
+        self.best = None if self._allow_simulated else self._by_label(snap.best_label)
         if self.best:
             self.best.is_best = True
         self.trace = [dict(t) for t in snap.trace]
@@ -1648,10 +1721,10 @@ class Orchestrator:
 
     def _restore_confirmation_guidance(self, snapshot_system: str | None) -> None:
         """Bind resume confirmation to the recorded/snapshot guidance, never today's prompt by default."""
-        from tcenv.backends.metal.search_candidate import guidance_fingerprint
-
         if snapshot_system:
-            recomputed = guidance_fingerprint(snapshot_system, self.binding.presentation().statement)
+            recomputed = self.v2_operations.guidance_fingerprint(
+                snapshot_system, self.v2_operations.presentation(self.binding).statement
+            )
             if self._confirmation_guidance_digest is not None and self._confirmation_guidance_digest != recomputed:
                 raise NeedsInspection(
                     "run_config confirmation_guidance_digest does not match the snapshot system prompt"
@@ -1660,8 +1733,8 @@ class Orchestrator:
         elif self._confirmation_guidance_digest is None:
             # Pre-MT1a runs have no recorded digest. Preserve the previous behavior by deriving
             # from the restored (or legacy current) system text instead of inventing a new identity.
-            self._confirmation_guidance_digest = guidance_fingerprint(
-                self.system, self.binding.presentation().statement
+            self._confirmation_guidance_digest = self.v2_operations.guidance_fingerprint(
+                self.system, self.v2_operations.presentation(self.binding).statement
             )
 
     # ------------------------------------------------------------------ evaluation
@@ -1819,8 +1892,8 @@ class Orchestrator:
             facts["transport"] = "grpc"
         path = self.run_dir / "execution.json"
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+            document = read_execution_manifest(path)
+        except ExecutionManifestError as exc:
             raise EvaluationUnavailable("execution_manifest_error", f"cannot read execution manifest: {exc}") from exc
         previous = document.get("observed") or {}
         if previous and previous != facts:
@@ -1901,6 +1974,7 @@ class Orchestrator:
             replayed_from_outbox = False
             resume_interrupted = False
             if self._outbox is not None:
+                # 远程请求先由 begin 固定持久身份，再选择重放、恢复或提交；全部结果校验通过后才允许 complete。
                 result = self._outbox.begin(request, epoch=current_epoch)
                 # A completed outbox row already owns a durable result envelope;
                 # rewriting it is neither needed nor allowed.
@@ -2221,11 +2295,24 @@ class Orchestrator:
         """@brief 把两份源码写到候选目录旁边，供绑定器或有界 worker 读取。"""
         folder = self.run_dir / "paired-sources"
         folder.mkdir(parents=True, exist_ok=True)
-        path_a = folder / f"{cand.label}-a.metal"
-        path_b = folder / f"{getattr(best, 'label', 'seed')}-b.metal"
+        extension = getattr(self.target, "file_ext", ".metal") or ".metal"
+        path_a = folder / f"{cand.label}-a{extension}"
+        path_b = folder / f"{getattr(best, 'label', 'seed')}-b{extension}"
         path_a.write_text(cand.source, encoding="utf-8")
         path_b.write_text(best.source, encoding="utf-8")
         return path_a, path_b
+
+    def _paired_capability(self) -> dict:
+        """Refuse target/backend drift instead of falling back to the bound Metal operation."""
+        bound = str(getattr(self.backend, "id", ""))
+        current = str(getattr(self.target, "backend", ""))
+        if current != bound:
+            return {
+                "backend": current,
+                "supported": False,
+                "reason": f"backend {current!r} does not support paired comparison: it differs from the frozen backend {bound!r}",
+            }
+        return self.v2_operations.paired_capability()
 
     def _paired_seed_observation(self, cand, best) -> dict:
         """@brief 把候选和当前种子配成一对并记录。不改种子，不上远端。
@@ -2238,8 +2325,6 @@ class Orchestrator:
         @param best 比较前的当前种子。没有种子时不比较。
         @return 配对记录。``changes_seed`` 恒为 false。
         """
-        from taic.paired_compare import backend_capability
-
         sha_a = hashlib.sha256(cand.source.encode("utf-8")).hexdigest()
         base = {
             "schema": "taic.paired_comparison.1",
@@ -2256,30 +2341,32 @@ class Orchestrator:
             base["reason"] = "no current seed to pair with"
             return base
         base["sha_b"] = hashlib.sha256(best.source.encode("utf-8")).hexdigest()
-        info = backend_capability(getattr(getattr(self, "target", None), "backend", ""))
+        info = self._paired_capability()
         if not info["supported"]:
             base["supported"] = False
             base["backend"] = info["backend"]
             base["reason"] = info["reason"]
             return base
-        from tcenv.backends.metal.paired_compare import compare_for_backend, compare_runners
-
         seed = 7 if self._v2 else 0
         injected = getattr(self, "_paired_runners", None)
         binder = getattr(self, "_paired_runner_binder", None)
         if injected is not None:
             runner_a, runner_b = injected(cand, best)
-            document = compare_runners(runner_a, runner_b, sha_a=sha_a, sha_b=base["sha_b"], seed=seed, reps=4)
+            document = self.v2_operations.compare_runners(
+                runner_a, runner_b, sha_a=sha_a, sha_b=base["sha_b"], seed=seed, reps=4,
+            )
         else:
             path_a, path_b = self._write_pair_sources(cand, best)
             if binder is not None:
                 runner_a, runner_b = binder(path_a, path_b)
-                document = compare_runners(runner_a, runner_b, sha_a=sha_a, sha_b=base["sha_b"], seed=seed, reps=4)
+                document = self.v2_operations.compare_runners(
+                    runner_a, runner_b, sha_a=sha_a, sha_b=base["sha_b"], seed=seed, reps=4,
+                )
             else:
-                document = compare_for_backend(
-                    str(self.target.backend), path_a=path_a, path_b=path_b, sha_a=sha_a, sha_b=base["sha_b"],
-                    seed=seed, reps=4, task=self.task_name, dtype=self.dtype, size=self.size,
-                    track_id=getattr(self, "track_id", "msl-single"),
+                document = self.v2_operations.compare_sources(
+                    target=self.target, path_a=path_a, path_b=path_b,
+                    sha_a=sha_a, sha_b=base["sha_b"], seed=seed, reps=4,
+                    task=self.task_name, dtype=self.dtype, size=self.size,
                 )
         document["changes_seed"] = False
         if document.get("applied"):
@@ -2299,9 +2386,7 @@ class Orchestrator:
         remote = self._remote_paired_block()
         if remote is not None:
             return [remote]
-        from taic.paired_compare import backend_capability
-
-        info = backend_capability(getattr(getattr(self, "target", None), "backend", ""))
+        info = self._paired_capability()
         if not info["supported"]:
             return [{
                 "applied": False,
@@ -2311,15 +2396,14 @@ class Orchestrator:
                 "changes_seed": False,
                 "reason": info["reason"],
             }]
-        from tcenv.backends.metal.paired_compare import compare_paths
-
         binder = getattr(self, "_paired_runner_binder", None)
         documents = []
         for item in selected:
             documents.append(
-                compare_paths(
-                    item.get("path_a"),
-                    item.get("path_b"),
+                self.v2_operations.compare_paths(
+                    target=self.target,
+                    path_a=item.get("path_a"),
+                    path_b=item.get("path_b"),
                     sha_a=item.get("sha_a") or item["sha_pair"][0],
                     sha_b=item.get("sha_b") or item["sha_pair"][1],
                     seed=7 if self._v2 else 0,
@@ -2327,7 +2411,6 @@ class Orchestrator:
                     task=self.task_name,
                     dtype=self.dtype,
                     size=self.size,
-                    track_id=getattr(self, "track_id", "msl-single"),
                 )
             )
         return documents
@@ -2929,17 +3012,13 @@ class Orchestrator:
         from tcenv.track.envelope import is_candidate_envelope
 
         envelope = is_candidate_envelope(text)
-        if not envelope and not _KERNEL_DECL.search(text):
+        if not envelope and not self.v2_operations.has_candidate_declaration(text):
             # A kill between truncate and write leaves an empty/partial winner.  Re-evaluating it would
             # spend a GPU evaluation on text that cannot compile.
             self.log(f"-- {metal.name} is empty or has no kernel declaration; writing the first version from scratch")
             return None
         if self._v2:
-            from tcenv.backends.metal.search_candidate import preflight_submission
-
-            outcome = preflight_submission(
-                self.contract, text, target=self.target, track_id=self.binding.track_id
-            )
+            outcome = self.v2_operations.preflight(self.contract, text, target=self.target)
             if not outcome.ok:
                 raise RunStartError(
                     f"the prior kernel {metal} is not a legal {self.binding.track_id} candidate "
@@ -3404,6 +3483,7 @@ class Orchestrator:
             exit_kind = "normal"
             return outcome
         finally:
+            # 正常、异常与熔断共用这条收尾链：保存反馈、停止桥接、结算宿主配对，最后处理路线 M。
             try:
                 self._record_feedback(tag, member, work, parsed, outcome, cand, exit_kind, seed_label, started=started)
             except OSError:
@@ -3969,7 +4049,7 @@ class Orchestrator:
 
         backend = load_backend(self.target.backend)
         if self._v2:
-            presentation = self.binding.presentation()
+            presentation = self.v2_operations.presentation(self.binding)
             kernel_name = f"{self.contract.op_name}_kernel"
             triton_source = ""
             description = presentation.statement
@@ -4153,6 +4233,15 @@ class Orchestrator:
         """
         snap = self._resume
         res.rounds = snap.rounds_done
+        if not self.best and self._allow_simulated:
+            # 模拟组合在 restore 时已丢掉持久化的模拟报告（审计历史，不是可续种子），
+            # 续跑注定没有实测种子；再开一场生成会话只会先计费、随后被评测以
+            # simulated_result 拒绝。不开模型会话，直接按当前阶段收尾。
+            if snap.search_finished:
+                res.stop_reason = "max_rounds" if snap.next_round >= self.search.max_rounds else "resumed_for_confirmation"
+            else:
+                res.stop_reason = "no_valid_initial_kernel"
+            return
         if not self.best:
             await self._initial_generation()
         if not self.best:
@@ -4303,12 +4392,14 @@ class Orchestrator:
         """
         if not self.best or self.hangs >= self.search.max_hangs or self.search.correctness_only:
             return
-        from tcenv.backends.metal.search_candidate import confirm_candidate, usage_for
-
-        if usage_for(self.contract) != "benchmark" or not self.contract.baselines:
+        if self.v2_operations.usage_for(self.contract) != "benchmark" or not self.contract.baselines:
             self.log("-- v2 run has no benchmark baseline to confirm; publishing correctness only")
             return
-        entry: dict[str, Any] = {"label": self.best.label, "search_speedup": self.best.speedup, "failed_batches": 0}
+        search_speedup = (
+            self.best.speedup if self.v2_operations.measurement_kind == "measured"
+            else (self.best.report.speedup if self.best.report is not None else None)
+        )
+        entry: dict[str, Any] = {"label": self.best.label, "search_speedup": search_speedup, "failed_batches": 0}
         res.confirmations.append(entry)
         self._confirmations = res.confirmations
         self._publish_state("confirm", inflight=self.best.label)
@@ -4318,9 +4409,8 @@ class Orchestrator:
         master_key = confirmation_master_seed(self.run_seed)
         async with self.gpu_lock:
             document = await asyncio.to_thread(
-                confirm_candidate, self.locator, self.best.source,
+                self.v2_operations.confirm, self.locator, self.best.source,
                 target=self.target, guidance_digest=guidance, master_seed=master_key,
-                track_id=self.binding.track_id, track_version=self.binding.track_version,
                 batch_submission=getattr(self.search, "batch_submission", "single_buffer"),
             )
         folder = self.run_dir / "confirmations"
@@ -4335,14 +4425,28 @@ class Orchestrator:
         entry["coverage_kind"] = document.get("coverage_kind")
         entry["confirmation_seed"] = document.get("confirmation_seed")
         entry["status"] = "ok" if status == "confirmed" else str(reason or status or "not_confirmed")
+        # search_speedup 只保留为搜索背景；只有 fresh 确认成功才写确认加速比与确认胜者，不能用搜索最佳补发布空缺。
         if status == "confirmed":
             speedup = confirmation_report.get("speedup")
-            res.confirmed_status = "ok"
-            res.confirmed_speedup = float(speedup) if isinstance(speedup, (int, float)) else None
-            res.confirmed_values = [res.confirmed_speedup] if res.confirmed_speedup is not None else []
-            res.candidate_us = confirmation_report.get("candidate_us")
-            res.baseline_us = confirmation_report.get("baseline_us") or {}
-            self._confirm_winner = self.best
+            if (
+                isinstance(speedup, (int, float))
+                and not isinstance(speedup, bool)
+                and math.isfinite(speedup)
+                and speedup > 0
+            ):
+                res.confirmed_status = "ok"
+                res.confirmed_speedup = float(speedup)
+                res.confirmed_values = [res.confirmed_speedup]
+                res.candidate_us = confirmation_report.get("candidate_us")
+                res.baseline_us = confirmation_report.get("baseline_us") or {}
+                self._confirm_winner = self.best
+            else:
+                # sidecar 说 confirmed 却拿不出有限正数的确认加速比：没有可发布的计时结论。
+                # 若照样写 confirmed_status="ok"，confirmed_speedup 为 None 会让收尾日志的
+                # 格式化崩溃，且 confirmed_values 为空时发布门本来就拒。
+                entry["status"] = "timing_uncertain"
+                res.confirmed_status = "timing_uncertain"
+                self.log("-- v2 confirmation did not publish: confirmed without a finite positive speedup")
         else:
             res.confirmed_status = entry["status"]
             self.log(f"-- v2 confirmation did not publish: {entry['status']}")
@@ -4500,19 +4604,29 @@ class Orchestrator:
         res.evaluations = self.evaluations
         res.hangs = self.hangs
         res.trace = self.trace
-        res.candidates = [c.brief() for c in self.candidates]
+        res.candidates = []
+        for candidate in self.candidates:
+            brief = candidate.brief()
+            if self._allow_simulated:
+                # Candidate.speedup is a search-policy 0/1 placeholder when no timing exists.
+                # It is not a measurement and must never become simulated run evidence.
+                brief["speedup"] = candidate.report.speedup if candidate.report is not None else None
+            res.candidates.append(brief)
         res.ledger = self.ledger.summary()
         from .modelcost import from_path as model_totals_from_path
         res.model_totals = model_totals_from_path(self.run_dir / "transcript.jsonl")
         res.profiles = self.profiles
         if self._search_seed:
-            res.search_seed_label, res.search_seed_speedup = self._search_seed.label, self._search_seed.speedup
+            res.search_seed_label = self._search_seed.label
+            res.search_seed_speedup = self._recorded_candidate_speedup(self._search_seed)
         if self._confirm_winner:
+            # 搜索最佳与 fresh 确认始终分字段保存；确认源码 SHA 只在确认成功时绑定，搜索值不能填补发布门空缺。
             res.confirm_winner_label = self._confirm_winner.label
             if res.confirmed_status == "ok":
                 res.confirmation_source_sha256 = hashlib.sha256(self._confirm_winner.source.encode("utf-8")).hexdigest()
         if self.best:
-            res.best_label, res.best_speedup = self.best.label, self.best.speedup
+            res.best_label = self.best.label
+            res.best_speedup = self._recorded_candidate_speedup(self.best)
             best_origin = getattr(self.best, "origin", {}) or {}
             res.best_origin = best_origin.get("origin")
             res.best_provider = best_origin.get("provider")

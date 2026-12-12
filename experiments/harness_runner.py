@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import subprocess
 import time
 from pathlib import Path
@@ -89,7 +90,18 @@ def _live_run_one(task, dtype, size, run_dir, *, config_path, worktree: Path, **
     from tcenv.children import forget, kill_group, popen_group
     from types import SimpleNamespace
 
-    request = {"task": task, "dtype": dtype, "size": size, "run_dir": str(run_dir), "config": config_path, "target_id": kwargs.get("target_id") or "apple-m4-max", "seed": kwargs["seed"], "overrides": {key: value for key, value in kwargs.items() if key in {"budget", "branches", "max_rounds"}}}
+    request = {
+        "task": task,
+        "dtype": dtype,
+        "size": size,
+        "run_dir": str(run_dir),
+        "config": config_path,
+        "target_id": kwargs.get("target_id") or "apple-m4-max",
+        "seed": kwargs["seed"],
+        "track_id": kwargs.get("track_id") or "msl-single",
+        "track_version": kwargs.get("track_version"),
+        "overrides": {key: value for key, value in kwargs.items() if key in {"budget", "branches", "max_rounds"}},
+    }
     request_path = Path(run_dir).parent / "requests" / f"{Path(run_dir).name}.json"
     request_path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(request_path, request)
@@ -121,6 +133,53 @@ def _decisions_dir(plan: dict, out_dir: Path, repo: Path) -> Path:
     return target
 
 
+def _recovered_cell_spend(plan: dict, cell: dict) -> float | int | None:
+    """Validate a completed child left behind by an interrupted outer process.
+
+    ``None`` means that the cell has no output and is safe to start.  Any non-empty
+    directory that cannot be validated needs human inspection; in particular, this
+    function never removes output or falls back to launching the cell again.
+    """
+    run_dir = Path(cell["run_dir"])
+    try:
+        if not run_dir.exists():
+            return None
+        if not run_dir.is_dir():
+            raise ExperimentError("run_dir is not a directory")
+        if not any(run_dir.iterdir()):
+            return None
+        result_path = run_dir / "result.json"
+        cell_result_path = run_dir / "cell_result.json"
+        if not result_path.is_file() or not cell_result_path.is_file():
+            raise ExperimentError("partial child artifacts: result.json and cell_result.json are both required")
+        collected = collect_arm(
+            plan,
+            run_dir,
+            cell["arm"],
+            pair_index=cell.get("pair_index"),
+            repetition=cell.get("repetition"),
+            order=cell.get("order"),
+        )
+        payload = json.loads(cell_result_path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ExperimentError("cell_result.json must be an object")
+        spent = payload.get("spent_usd")
+        collected_spent = collected.get("spent_usd") if isinstance(collected, dict) else None
+        for label, value in (("cell_result", spent), ("collected arm", collected_spent)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ExperimentError(f"{label} has no finite nonnegative spent_usd")
+        tolerance = max(0.01, abs(float(collected_spent)) * 0.01)
+        if abs(float(spent) - float(collected_spent)) > tolerance:
+            raise ExperimentError("cell_result spent_usd does not match the collected arm")
+        run_seed = payload.get("run_seed")
+        if isinstance(run_seed, bool) or run_seed != cell["seed"]:
+            raise ExperimentError("cell_result run_seed differs from the planned seed")
+        return spent
+    except Exception as exc:  # noqa: BLE001 - all damaged prior output fails closed
+        detail = f"{type(exc).__name__}: {exc}"[:1000]
+        raise ExperimentError(f"needs-inspection: cannot recover experiment cell {cell['cell']}: {detail}") from exc
+
+
 def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = False, allow_gpu: bool = False, approved_by: str = "", runner=None) -> dict:
     """Run only an explicitly authorized plan. The default dry-run never reaches this function."""
     plan = read_plan(plan)
@@ -136,8 +195,31 @@ def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = F
         old = json.loads(previous.read_text(encoding="utf-8"))
         if old.get("experiment_id") == plan["experiment_id"]:
             previous_rows = [row for row in old.get("cells", []) if isinstance(row, dict)]
-    records = [row for row in previous_rows if row.get("status") == "completed"]
-    done = {row["cell"] for row in records}
+    records = []
+    for row in previous_rows:
+        if row.get("status") != "completed":
+            continue
+        try:
+            # 旧 runner 会把跑完但汇总不出本臂证据的 cell（例如 no_valid_initial_kernel）
+            # 标成 completed；resume 若照单全收，聚合阶段才发现，而这行又会被跳过永远不重跑。
+            # 加载时重新收集一次，收不出来就降级为 failed，交由下方的 fail-closed 恢复路径处理。
+            collect_arm(
+                plan,
+                Path(row["run_dir"]),
+                row["arm"],
+                pair_index=row.get("pair_index"),
+                repetition=row.get("repetition"),
+                order=row.get("order"),
+            )
+        except Exception as exc:  # noqa: BLE001 - 任何校验失败都不能继续当 completed
+            records.append({**row, "status": "failed", "error": f"previously completed cell is not collectable: {type(exc).__name__}: {exc}"[:2000]})
+        else:
+            records.append(row)
+    done = {row["cell"] for row in records if row.get("status") == "completed"}
+
+    def persist_execution() -> None:
+        write_json_atomic(previous, {"schema_version": 1, "experiment_id": plan["experiment_id"], "cells": records})
+
     for cell in cells:
         if cell["cell"] in done:
             continue
@@ -149,18 +231,45 @@ def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = F
         commitment = experiment_commitment(out_dir)
         if not fits_cap(commitment, plan["budget_per_arm_usd"], plan["max_total_budget_usd"]):
             records.append({**base, "status": "over_cap"})
+            persist_execution()
+            continue
+        recovered_spent = _recovered_cell_spend(plan, cell)
+        if recovered_spent is not None:
+            records.append({**base, "status": "completed", "spent_usd": recovered_spent, "recovered": True})
+            persist_execution()
             continue
         raw_path = Path(cell["config"])
-        if not Path(cell["run_dir"]).exists():
-            Path(cell["run_dir"]).mkdir(parents=True)
+        run_dir = Path(cell["run_dir"])
+        if not run_dir.exists():
+            run_dir.mkdir(parents=True)
+        record_index = len(records)
+        records.append({**base, "status": "running"})
+        persist_execution()
         try:
             args = dict(cell["run_args"])
             task, dtype, size = args.pop("task"), args.pop("dtype"), args.pop("size")
-            result = runner(task, dtype, size, Path(cell["run_dir"]), config_path=str(raw_path), log=lambda _message: None, worktree=Path(cell["worktree"]), **args)
-            records.append({**base, "status": "completed", "spent_usd": result.spent_usd})
+            result = runner(task, dtype, size, run_dir, config_path=str(raw_path), log=lambda _message: None, worktree=Path(cell["worktree"]), **args)
         except Exception as exc:  # noqa: BLE001 - keep the failed cell for inspection and resume
-            records.append({**base, "status": "failed", "error": f"{type(exc).__name__}: {exc}"})
-        write_json_atomic(out_dir / "execution.json", {"schema_version": 1, "experiment_id": plan["experiment_id"], "cells": records})
+            records[record_index] = {**base, "status": "failed", "error": f"{type(exc).__name__}: {exc}"[:2000]}
+        else:
+            try:
+                # completed 必须意味着“本臂证据可汇总”。cell 进程退出码为 0 只代表
+                # RunResult 落盘；像 no_valid_initial_kernel 这样的 run 收不出证据，
+                # 这里直接标 failed，而不是留到聚合阶段才炸、还因 completed 被跳过。
+                collect_arm(
+                    plan,
+                    run_dir,
+                    cell["arm"],
+                    pair_index=cell.get("pair_index"),
+                    repetition=cell.get("repetition"),
+                    order=cell.get("order"),
+                )
+            except Exception as exc:  # noqa: BLE001 - keep the failed cell for inspection and resume
+                records[record_index] = {**base, "status": "failed", "error": f"uncollectable arm: {type(exc).__name__}: {exc}"[:2000]}
+            else:
+                records[record_index] = {**base, "status": "completed", "spent_usd": result.spent_usd}
+        # BaseException bypasses the failed-cell path, leaving the durable running row.
+        persist_execution()
     grouped = {}
     for cell in records:
         grouped.setdefault(cell["arm"], []).append(cell)
@@ -169,9 +278,16 @@ def execute_plan(plan: dict, *, out_dir: Path, repo: Path, allow_spend: bool = F
     result = {"schema_version": 1, "plan": plan}
     for arm, items in grouped.items():
         measurements = [collect_arm(plan, Path(cell["run_dir"]), arm, pair_index=cell.get("pair_index"), repetition=cell.get("repetition"), order=cell.get("order")) for cell in items]
+        # Combining must not take the first cell's identity and hide drift in a later cell.
+        first_identity = measurements[0].get("execution_identity")
+        if any(item.get("execution_identity") != first_identity for item in measurements[1:]):
+            raise ExperimentError(f"{arm} cells do not share one execution_identity")
         combined = {key: value for key, value in measurements[0].items() if key not in {"seeds", "repetitions"} and not (isinstance(value, dict) and "samples" in value)}
         combined["seeds"] = plan["seeds"]
         combined["repetitions"] = plan["repetitions"]
+        combined["unavailable_metrics"] = [
+            entry for item in measurements for entry in item.get("unavailable_metrics", [])
+        ]
         combined["spent_usd"] = sum(row["spent_usd"] for row in measurements)
         combined["session_cost_usd"] = round(sum(float(row.get("session_cost_usd") or 0.0) for row in measurements), 6)
         combined["non_session_cost_usd"] = round(sum(float(row.get("non_session_cost_usd") or 0.0) for row in measurements), 6)

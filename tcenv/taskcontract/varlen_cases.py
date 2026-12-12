@@ -153,6 +153,7 @@ def case_realization(case: str, lengths: tuple[int, ...], canonical: tuple[int, 
     if len(lengths) != len(canonical) or sum(lengths) != sum(canonical) or not canonical:
         raise ValueError(f"case {case!r}: {lengths} is not a legal reshaping of canonical {canonical}")
     total, count = sum(lengths), len(lengths)
+    # 覆盖判断只看实际边界向量；用例名字或 correctness 通过本身不能证明目标 shape 真的出现。
 
     if case == "canonical":
         if lengths == canonical:
@@ -273,6 +274,7 @@ def case_realization(case: str, lengths: tuple[int, ...], canonical: tuple[int, 
     if case == "chunk_boundary":
         # 按实际分段全集核算：末段余量同样可能正好是一个 BT 目标（BT / BT+1 / 2BT+1），
         # 不能因为它不是 planner 的“planned slot”就从证据里删掉。
+        # realized 与 missing 都按闭集目标列表生成，partial 不会因部分命中被聚合成完整覆盖。
         present = set(lengths)
         realized = [target for target in VARLEN_CHUNK_TARGETS if target in present]
         missing = [target for target in VARLEN_CHUNK_TARGETS if target not in present]
@@ -345,6 +347,7 @@ def case_realization(case: str, lengths: tuple[int, ...], canonical: tuple[int, 
             )
         return _record(case, DEVIATES, lengths, reason="the fresh draw replayed the canonical profile")
 
+    # 未登记的用例不计入完整覆盖，不能用未知标签填充证据。
     return _record(
         case,
         UNCLASSIFIED,

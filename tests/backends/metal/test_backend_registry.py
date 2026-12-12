@@ -9,7 +9,9 @@ from pathlib import Path
 import pytest
 
 from tcenv.backends.registry import load_backend
+from taic.backend_tracks import load_backend_track_registry, resolve_backend_track
 from tcenv.target import TargetError, load_target
+from tcenv.track.registry import METAL_TRACKS_PATH, load_track_registry
 
 
 def test_metal_is_loaded_from_backend_toml():
@@ -25,6 +27,39 @@ def test_metal_is_loaded_from_backend_toml():
     assert backend.capabilities.supports_launch_spec
     assert backend.capabilities.supports_validation
     assert load_target("apple-m4-max").backend == "metal"
+
+
+def test_metal_owns_its_registry_and_default_track_without_identity_drift():
+    """The backend-owned entry returns the same Metal registry and msl-single/1 selection."""
+    backend = load_backend("metal")
+    assert backend.track_registry_path() == METAL_TRACKS_PATH
+    assert backend.default_track_id == "msl-single"
+    registry = load_backend_track_registry(backend)
+    assert registry.document() == load_track_registry(METAL_TRACKS_PATH).document()
+    selected = resolve_backend_track(backend, require_available=True)
+    assert (selected.track_id, selected.track_version) == ("msl-single", 1)
+    assert registry.get("tilelang-pipeline", version=3).track_version == 3
+
+
+def test_an_injected_evaluator_cannot_hide_another_track_operation(tmp_path):
+    """Binding metadata and the executable operation must both match the frozen run Track."""
+    from taic.orchestrator import RunStartError
+    from taic.v2_evaluation import V2LocalEvaluator
+    from tcenv.backends.metal.v2_operations import MetalV2SubmissionOperations
+    from tests.support.orchestrator import code, llm_script, make_orch
+    from tests.support.v2_specimen import V2_TASK, bind_v2
+
+    backend = load_backend("metal")
+    binding = bind_v2(V2_TASK, "fp16", "small")
+    bundle = resolve_backend_track(backend, "msl-bundle", version=1)
+    wrong_operations = MetalV2SubmissionOperations(bundle)
+    evaluator = V2LocalEvaluator(binding, operations=wrong_operations)
+
+    with pytest.raises(RunStartError, match="operations select msl-bundle/1"):
+        make_orch(
+            tmp_path, llm_script(code("speed=1.0")), [],
+            binding=binding, evaluator=evaluator,
+        )
 
 
 def test_an_unknown_backend_is_refused():

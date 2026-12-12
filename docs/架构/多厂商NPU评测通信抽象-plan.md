@@ -11,6 +11,9 @@
 > 始终 `simulated=true`、`publication_allowed=false`；真实清微设备验收 **NPU-P0 仍 blocked**。
 > 本文 §8 的 P0 是 fake vendor 的 source-only 协议闭环，不是 NPU-P0；本文 P4 指“第二家真实厂商与多机扩展”，
 > 也不是 shape-portfolio 已完成的离线模拟 P4。当前总状态见 [shape-portfolio实施计划.md](shape-portfolio实施计划.md)。
+> TAIC 后端解耦、真机能力分级与独立设备并行的增量实施顺序见 [GPU 与 NPU 多设备支持实施计划](GPU与NPU多设备支持实施计划.md)；本文继续拥有通信、工件与设备生命周期合同。
+
+阅读入口：先读 §0，弄清控制面、设备执行面和 blob 数据面的分工；要查已经落地的离线模拟证据，按阶段读 §8。§1–§7 是厂商资料、目标模型与部署设计，§9–§11 则回答真实厂商接入前还要验什么、不能承诺什么，不要把设计段落读成当前设备能力。
 
 ## 0. 核心结论
 

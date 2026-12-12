@@ -37,6 +37,11 @@
 | KDA | NVIDIA Kernel Design Agents；这里主要审查其公开 KDA kernel 的 CUDA 调用与准备生命周期 | `prepare/run`、work item、CUDA Graph |
 | CAKE2 / CANN | CAKE2 指昇腾 CANNBot-CAKE；CANN 是昇腾软件栈 | `TilingData`、`TilingKey`、原生算子工程 |
 | Host / Device | Host 是 CPU 侧准备与调度；Device 是 GPU/NPU 上的实际计算 | 分清楚谁切分、谁计算、谁计时 |
+| varlen | 可变长度序列；本文用 `cu_seqlens` 表示各序列边界 | KDA 输入切分与 ShapeForge 变长任务 |
+| CTA | CUDA 的协作线程块，是 KDA 示例中的调度工作单位 | work item 分配与内部 handoff |
+| LPT | Longest Processing Time，优先处理长工作项的负载均衡启发式 | KDA Host 工作分配，不是 ShapeForge 固定策略 |
+| E2E | End to End，端到端；包含合同要求计入的 Host 与 Device 工作 | 计时边界，不等同纯 kernel 时间 |
+| MSL | Metal Shading Language，Apple GPU 的着色语言 | ShapeForge Metal Track 与 Device kernel |
 | Track | 候选的交付、校验、构建、执行和留证路线 | ShapeForge 的四条可用 Metal Track 与一个 `interface_only` 版本 |
 | native64 C99 Host Program | 当前候选在受限 worker 中运行的本机 64 位 C99 调度程序 | 已替代历史 Wasm，不是解释执行虚拟机 |
 
@@ -663,7 +668,7 @@ Python  dict/JSON 的字段顺序
 
 那么 Host 写入的字段可能被 Device 或另一段 C 代码在不同位置读取。
 
-**让编译器拥有布局，是消除一类整层的隐蔽 ABI bug。**
+**让编译器拥有布局，可以消除一整类隐蔽的 ABI bug。**
 
 ### 6.6 输入 ABI：小输入映射，大输入 typed read
 

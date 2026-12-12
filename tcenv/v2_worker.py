@@ -196,6 +196,8 @@ def _lifecycle_from_document(document: Mapping[str, Any]) -> Any:
     )
 
 
+# worker 只从请求携带的 staged pack、候选 entries 和冻结 Track/几何文档重建执行输入。
+# 任务代码的 import root 指向 worker 自带仓库，控制机任务路径和默认注册表都不会成为隐式输入。
 def decode_request(payload: Mapping[str, Any]) -> dict[str, Any]:
     """@brief 在 worker 内重建任务、候选与生命周期（不读取控制机路径）。"""
     if not isinstance(payload, Mapping) or payload.get("schema_version") != REQUEST_SCHEMA:
@@ -426,6 +428,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     request = json.loads(Path(args[0]).read_text(encoding="utf-8"))
     out = Path(request["out"])
+    # 宽捕获只用于把 worker 内异常写成机器可读 crash；段错误和 SIGKILL 无法捕获，由父进程补结果。
     try:
         _install_heartbeat(str(request["heartbeat"]), str(request["target_id"]))
         if request.get("stage"):

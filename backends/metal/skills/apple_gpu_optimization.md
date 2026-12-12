@@ -2,6 +2,8 @@
 
 General principles for writing fast Metal kernels, written for an engineer who knows CUDA/Triton. Peaks for the chip you are on are in `device.md` in the working directory, and on the scorecard roofline. Where Apple differs from NVIDIA this says so.
 
+Here, the scorecard is the task's measured performance summary. Its roofline is a lower-bound comparison built from this chip's measured bandwidth and compute peaks, not a vendor data-sheet target.
+
 ## Machine model
 Keywords: simd width threadgroup size registers occupancy unified memory slc cache bandwidth peak
 

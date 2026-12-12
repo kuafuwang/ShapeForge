@@ -136,6 +136,8 @@ def _constant_true(cond: str) -> bool:
     did not see them. Evaluation is restricted to literals and arithmetic/comparison operators;
     anything with a name or call is not constant here and is not rejected by this rule.
     """
+    # 返回 False 只表示无法在受限求值中证明“恒真”，并不证明循环会终止。
+    # 无法识别的构造交给编译与外部 watchdog；静态筛查不是可终止性证明。
     py = cond.replace("&&", " and ").replace("||", " or ")
     py = re.sub(r"!(?!=)", " not ", py)
     py = re.sub(r"\btrue\b", "True", py, flags=re.I)

@@ -6,6 +6,8 @@
 
 These phases are all complete: P0, P1, P2-0, the main body of P2, P3, and P4. P4 is only Qingwei's offline simulation. Real Qingwei device acceptance (NPU-P0) is still blocked.
 
+For follow-on device work, see the Chinese [GPU/NPU multi-device implementation plan](GPU与NPU多设备支持实施计划.md). It is a delta plan for TAIC backend integration, staged real-NPU bring-up and independent-device concurrency; it changes neither the completed phases above nor the NPU communication contracts.
+
 A few words used later are explained once here:
 
 | Word | Meaning |

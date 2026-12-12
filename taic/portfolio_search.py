@@ -34,6 +34,7 @@ class PortfolioSearchStart(Exception):
     """@brief 搜索还没开会话就拒绝启动。"""
 
 
+# 组装代理只能原样引用驱动摆入的分片产物；逐文件摘要会拒绝额外变体、改写核或伪造 fallback。
 def staged_problems(entries, staged: dict[str, dict[str, str]]) -> tuple[str, ...]:
     """@brief 交卷里的变体字节必须等于驱动摆进去的某一档。
 
@@ -342,6 +343,7 @@ def _run_shards(run_dir: Path, opened: _Opened, run_seed: int, runners: _Runners
         }
         state["shards"][size] = record
         result_path = shard_dir / "result.json"
+        # 非空但没有 result.json 的分片是不完整现场，必须停下等待检查，不能静默重跑覆盖。
         if shard_dir.is_dir() and any(shard_dir.iterdir()) and not result_path.is_file():
             record["stop_reason"] = f"shard_incomplete:{size}"
             state["stop_reason"] = record["stop_reason"]
@@ -484,6 +486,7 @@ def _assemble(run_dir: Path, opened: _Opened, runners: _Runners, state: dict, sh
     _write_state(run_dir, state)
 
 
+# timing_uncertain 只允许同一份父包原样复测一次，不靠再开模型会话换一个幸运结果。
 def _evaluate_until_settled(run_dir, opened, runners, state, entries, source: str, task_text: str) -> str:
     """@brief 评测一次。``timing_uncertain`` 时原样再评一次，不再开会话。
 
@@ -528,6 +531,7 @@ def _evaluate_until_settled(run_dir, opened, runners, state, entries, source: st
     return "rejected"
 
 
+# fresh 确认只形成证据，不生成 DispatchManifest 或激活指针，因此 confirmed 也不等于已发布。
 def _record_confirmation(run_dir, opened, runners, state, entries, task_text: str) -> str:
     """@brief 评测 ``ok`` 之后做 fresh 确认。结果只写进状态和 ``confirmations/``。
 

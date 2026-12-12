@@ -208,6 +208,8 @@ class NativeHostRuntime:
         self._capture_contract(self.expected_contract_address)
         self._contract_ready = True
 
+    # 默认参数固定每次迭代的 dtype、元素宽度和 import 名，避免闭包晚绑定串用其他 callback 的合同。
+    # 同时保留 CFUNCTYPE Python 对象的生命周期，避免 C 保存函数指针后回调被垃圾回收。
     def _install_read_callbacks(self) -> None:
         for index, (import_name, dtype) in enumerate(INPUT_READ_IMPORTS):
             elem_nbytes = struct.calcsize(_IMPORT_FORMATS[dtype])
@@ -452,6 +454,8 @@ class NativeHostRuntime:
                     "and resolved scalar from this call is discarded"
                 )
 
+    # 候选返回后先复核合同、guard 与 resolved，再进入唯一的 span 收集或直接提交分支。
+    # 直接提交并不绕过检查：C 先验证全部 span 再复制，Python 不向控制进程传 native 指针。
     def execute(
         self,
         read: ImportReader,
