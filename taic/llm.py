@@ -643,7 +643,8 @@ class CostLedger:
         @param requests 上一条会话的请求记录，逐条拷贝，调用方的列表不被改动
         """
         self.requests = [dict(r) for r in requests]
-        self.total_usd = float(self.requests[-1]["total_usd"]) if self.requests else 0.0
+        # 恢复的累计值必须过同一道 finite 校验：NaN 会让 ``total_usd >= budget`` 恒为 False，预算门被静默关闭。
+        self.total_usd = _finite_cost(self.requests[-1]["total_usd"]) if self.requests else 0.0
         self.in_tokens_hit = sum(int(r.get("hit", 0)) for r in self.requests)
         self.in_tokens_miss = sum(int(r.get("miss", 0)) for r in self.requests)
         self.in_tokens_write = sum(int(r.get("write", 0)) for r in self.requests)
