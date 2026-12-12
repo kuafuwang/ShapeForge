@@ -1398,11 +1398,14 @@ def prune_work(work: Path, *, label: str, keep: set[str] | None = None, max_byte
             "label": label, "reason": reason, "bytes": total,
             "entries": [{"name": path.name, "bytes": size_of(path)} for path in entries],
         }, indent=1), encoding="utf-8")
-    for path in entries:
-        if path.is_dir():
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            path.unlink(missing_ok=True)
+    # 压缩失败时压缩包已被删掉，源文件是唯一的拷贝；只有“超过硬上限”这条有文档的
+    # 路径（留了 JSON 清单）才允许继续删源文件。
+    if not reason.startswith("archive failed"):
+        for path in entries:
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
     return {
         "archived": archived,
         "archive": str(archive) if archive.is_file() else None,

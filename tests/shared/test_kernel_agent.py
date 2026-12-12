@@ -419,6 +419,46 @@ def test_prune_archives_scratch_and_keeps_the_files_the_search_reads(tmp_path):
     assert "v" in out["archived"] and "probe.py" in out["archived"]
 
 
+def test_a_failed_archive_keeps_the_sources(tmp_path, monkeypatch):
+    """@brief 压缩失败时压缩包已被删掉，源文件是唯一拷贝，必须留在原地。
+
+    @param tmp_path pytest 提供的临时目录。
+    @param monkeypatch pytest 的替换工具，用来让 tarfile 抛错。
+    """
+    import tarfile as _tarfile
+
+    work = tmp_path / "run" / "agent_work" / "r1"
+    work.mkdir(parents=True)
+    (work / "probe.py").write_text("print(1)\n")
+    (work / "NOTES.md").write_text("notes\n")
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(_tarfile, "open", broken)
+    out = prune_work(work, label="r1")
+    assert out["reason"].startswith("archive failed")
+    assert out["archive"] is None
+    assert (work / "probe.py").is_file()
+    manifest = tmp_path / "run" / "scratch" / "r1.json"
+    assert manifest.is_file() and "probe.py" in manifest.read_text(encoding="utf-8")
+
+
+def test_an_oversized_archive_still_deletes_with_a_manifest(tmp_path):
+    """@brief 超过硬上限是有文档的删除路径：丢压缩包、留 JSON 清单、删源文件。
+
+    @param tmp_path pytest 提供的临时目录。
+    """
+    work = tmp_path / "run" / "agent_work" / "r1"
+    work.mkdir(parents=True)
+    (work / "probe.py").write_text("x" * 2000)
+    (work / "NOTES.md").write_text("notes\n")
+    out = prune_work(work, label="r1", max_bytes=1)
+    assert out["reason"].startswith("archive over")
+    assert not (work / "probe.py").exists()
+    assert (tmp_path / "run" / "scratch" / "r1.json").is_file()
+
+
 def _real_brief(tmp_path, task_name: str) -> SessionBrief:
     """@brief 用真实 v2 的 OpSpec 题面、ABI 与只读 reference 构造会话简报。
 
