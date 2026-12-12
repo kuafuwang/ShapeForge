@@ -476,7 +476,7 @@ def test_render_only_and_execute_gates_do_not_start_a_search(tmp_path, monkeypat
         assert manifest["paid_search"] == "未授权/未执行"
         assert manifest["injection_ready"] is True
         assert [cell["overlay_copies"] for cell in manifest["cells"]] == [0, 1, 1, 0]
-        treatment_run = rendered / "render-only" / "treatment" / "gemm_silu_small_rep1"
+        treatment_run = rendered / "render-only" / "treatment" / "gemm_silu_fp16_small_rep1"
         assert (treatment_run / "experience_overlay.json").is_file()
         assert not (treatment_run / "run_config.json").exists()
         assert len({cell["normalized_task_sha256"] for cell in manifest["cells"]}) == 1
@@ -599,6 +599,7 @@ def test_prepare_session_rejects_a_tampered_rendered_sha_before_writing(tmp_path
 def _paired_result(eval_value: int, run_seed: int, speed: float) -> dict:
     return {
         "confirmed_status": "ok",
+        "dtype": "fp16",
         "confirmed_speedup": speed,
         "confirmation_source_sha256": "ab" * 32,
         "best_speedup": speed,

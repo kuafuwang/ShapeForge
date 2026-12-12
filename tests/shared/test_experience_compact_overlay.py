@@ -114,7 +114,7 @@ def _retarget(plan: dict, *, task: str, dtype: str, size: str) -> dict:
         cell["task"] = task
         cell["dtype"] = dtype
         cell["size"] = size
-        cell["directory"] = f"{cell['arm']}/{task}_{size}_rep{cell['rep']}"
+        cell["directory"] = f"{cell['arm']}/{task}_{dtype}_{size}_rep{cell['rep']}"
     return cloned
 
 
@@ -460,9 +460,9 @@ def test_shared_cli_rejects_the_wrong_task_and_compact_execute(tmp_path, monkeyp
         assert treatment["experience_bytes"] == 14389
         assert treatment["experience_overlay"]["overlay_path"] == COMPACT_REL
         assert treatment["experience_overlay"]["overlay_sha256"] == _digest(COMPACT)
-        session = rendered / "render-only" / "treatment" / "gemm_silu_small_rep1" / "agent_work" / "init" / "experience.md"
+        session = rendered / "render-only" / "treatment" / "gemm_silu_fp16_small_rep1" / "agent_work" / "init" / "experience.md"
         assert session.read_text(encoding="utf-8").count("overlay_kind: compact") == 1
-        control_session = rendered / "render-only" / "control" / "gemm_silu_small_rep1" / "agent_work" / "init" / "experience.md"
+        control_session = rendered / "render-only" / "control" / "gemm_silu_fp16_small_rep1" / "agent_work" / "init" / "experience.md"
         assert "overlay_kind: compact" not in control_session.read_text(encoding="utf-8")
         assert list(rendered.rglob("result.json")) == []
         assert calls == []

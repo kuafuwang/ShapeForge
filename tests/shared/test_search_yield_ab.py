@@ -198,6 +198,32 @@ def test_summarize_computes_exact_paired_median_and_never_falls_back_to_best_spe
         shutil.rmtree(out, ignore_errors=True)
 
 
+def test_a_result_from_another_dtype_is_excluded_from_the_pair(tmp_path):
+    """@brief cell 目录带 dtype；分析还要求 result.json 的 dtype 等于计划 dtype。
+
+    另一个 dtype 的实验留在同名目录里的 result.json 不能充当这一对的腿。
+    """
+    out = _scratch()
+    try:
+        plan = build_plan(tasks=("conv2d",), pairs=1)
+        write_plan(out, plan)
+        for cell in plan["cells"]:
+            assert cell["directory"].endswith(f"conv2d_{plan['dtype']}_paper_rep1")
+            _fill(out, cell, confirmed=1.4, best=2.0, spent=2.0, checks=1, unchanged=0)
+        treatment = next(cell for cell in plan["cells"] if cell["arm"] == "treatment")
+        document = json.loads((out / treatment["directory"] / "result.json").read_text(encoding="utf-8"))
+        document["dtype"] = "bf16"
+        (out / treatment["directory"] / "result.json").write_text(json.dumps(document), encoding="utf-8")
+        summary = summarize_experiment(out, delta=0.1)
+        assert summary["complete_pairs"] == 0
+        assert summary["verdict"] == "inconclusive"
+        assert len(summary["excluded_pairs"]) == 1
+        assert "bf16" in summary["excluded_pairs"][0]["reason"]
+        assert "treatment" in summary["excluded_pairs"][0]["reason"]
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
 def test_non_finite_or_non_positive_confirmed_speedup_is_excluded_and_cannot_win():
     """@brief NaN、inf、负数和 0 进排除名单，不能靠 inf 差判成 treatment_wins。"""
     out = _scratch()
@@ -286,8 +312,8 @@ def test_execute_stops_at_max_total_usd_and_skips_occupied_cells():
 
         notes = execute_plan(out, plan, runner=runner)
         assert notes[0]["skipped"] == "occupied"
-        assert calls == ["conv2d_paper_rep1", "conv2d_paper_rep2"]
-        assert "conv2d_paper_rep1" == Path(plan["cells"][1]["directory"]).name
+        assert calls == ["conv2d_fp16_paper_rep1", "conv2d_fp16_paper_rep2"]
+        assert "conv2d_fp16_paper_rep1" == Path(plan["cells"][1]["directory"]).name
         assert all(note["directory"] != plan["cells"][3]["directory"] or note.get("skipped") for note in notes[1:])
         assert not (out / plan["cells"][3]["directory"]).exists()
     finally:

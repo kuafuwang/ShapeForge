@@ -73,7 +73,7 @@ def build_plan(
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{size}_rep{rep}",
+                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
                     "budget_usd": float(budget_usd),
                     "overrides": overrides,
                 })
@@ -134,7 +134,7 @@ def build_experience_plan(
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{size}_rep{rep}",
+                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
                     "budget_usd": float(budget_usd),
                     "overrides": dict(CONTROL_OVERRIDES),
                     "experience_overlay_sha256": overlay_sha256 if arm == "treatment" else None,
@@ -306,7 +306,7 @@ def summarize_experiment(
     grouped: dict[tuple, dict[str, dict]] = {}
     order: list[tuple] = []
     for cell in plan["cells"]:
-        key = (cell["task"], cell["size"], int(cell["rep"]))
+        key = (cell["task"], cell.get("dtype"), cell["size"], int(cell["rep"]))
         if key not in grouped:
             grouped[key] = {}
             order.append(key)
@@ -317,13 +317,18 @@ def summarize_experiment(
     differences: list[float] = []
     excluded: list[dict[str, Any]] = []
     expected_run_seed = _experience_run_seed(plan) if plan.get("factor") == EXPERIENCE_FACTOR else None
+    expected_dtype = plan.get("dtype")
     for key in order:
         arms = grouped[key]
         control = arms.get("control_present")
         treatment = arms.get("treatment_present")
-        reason = _pair_reason(control, treatment, expected_run_seed=expected_run_seed)
+        reason = _pair_reason(
+            control, treatment,
+            expected_run_seed=expected_run_seed,
+            expected_dtype=expected_dtype if isinstance(expected_dtype, str) else None,
+        )
         if reason is not None:
-            excluded.append({"task": key[0], "size": key[1], "rep": key[2], "reason": reason})
+            excluded.append({"task": key[0], "dtype": key[1], "size": key[2], "rep": key[3], "reason": reason})
             continue
         differences.append(float(treatment["confirmed_speedup"]) - float(control["confirmed_speedup"]))
     expected = int(plan.get("expected_pairs") or 0)
@@ -391,7 +396,7 @@ def _expected_experience_cells(plan: dict[str, Any]) -> list[dict[str, Any]]:
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{size}_rep{rep}",
+                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
                     "budget_usd": budget,
                     "overrides": switches,
                     "experience_overlay_sha256": overlay_sha256 if arm == "treatment" else None,
@@ -760,17 +765,22 @@ def _pair_reason(
     treatment: dict | None,
     *,
     expected_run_seed: int | None = None,
+    expected_dtype: str | None = None,
 ) -> str | None:
     """@brief 一对不能进入中位数的原因。两边都合格时返回 None。
 
     搜索期 ``eval_seed`` 必须是 v2 的字面量 7。经验计划另外要求两边 ``run_seed``
     都等于冻结值。四开关计划不传 ``expected_run_seed``，不读 ``run_seed``。
+    传了 ``expected_dtype`` 时，两边 ``result.json`` 的 dtype 必须等于计划 dtype——
+    否则另一个 dtype 的实验留在同一目录的 result.json 会被当成这一对的腿。
     """
     if not control:
         return "control result.json is missing or unreadable"
     if not treatment:
         return "treatment result.json is missing or unreadable"
     for arm, document in (("control", control), ("treatment", treatment)):
+        if expected_dtype is not None and document.get("dtype") != expected_dtype:
+            return f"{arm} dtype is {document.get('dtype')!r}, not the plan's {expected_dtype!r}"
         if _search_seed(document) != V2_SEARCH_SEED:
             return f"{arm} did not record v2 search evaluation seed {V2_SEARCH_SEED}"
         if expected_run_seed is not None:
