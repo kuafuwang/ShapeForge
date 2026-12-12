@@ -124,6 +124,13 @@ def _performance_lines(rep: EvalReport) -> list[str]:
         lines.append(f"  note: the machine was busy during this measurement (cv up to {b['noise_cv']:.0%} after {b['attempts']} attempts); differences of a few percent are not meaningful")
     for n, s in b.get("baselines", {}).items():
         sp = rep.speedups.get(n)
+        if sp is None:
+            # A mixture median is not like-for-like with a single-shape baseline: the
+            # evaluation withheld the ratio (``speedup_withheld``), so there is nothing
+            # to print here — and ``None`` must never reach the ``:.3f`` below.
+            why = b.get("speedup_withheld")
+            lines.append(f"  {n:<10s}: {s['median_us']:.2f} us   -> speedup withheld" + (f": {why}" if isinstance(why, str) and why else ""))
+            continue
         lines.append(f"  {n:<10s}: {s['median_us']:.2f} us   -> candidate is {sp:.3f}x {'FASTER' if sp and sp > 1 else 'slower'} than this baseline")
     if rep.speedup is not None:
         lines.append(f"  speedup vs best baseline ({b.get('best_baseline')}): {rep.speedup:.3f}x")

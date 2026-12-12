@@ -64,6 +64,55 @@ def test_scorecard_puts_speedup_ahead_of_a_long_pass_list():
     assert "cases PASS" not in failed_card
 
 
+def test_withheld_speedup_renders_instead_of_crashing():
+    """@brief L2 混合计时扣下加速比后，基线行仍在，``speedups`` 为空：两个格式化器都不能抛 TypeError。"""
+    bench = _bench()
+    bench["baselines"]["torch"] = {"median_us": 30.0}
+    bench["speedup_withheld"] = "mixture/baseline ratio is not like-for-like"
+    bench.pop("best_baseline", None)
+    rep = _report(benchmark=bench)
+    feedback = format_feedback(rep)
+    card = format_scorecard(rep)
+    for text in (feedback, card):
+        assert "speedup withheld" in text
+        assert "mlx" in text and "torch" in text
+    assert "None" not in card.split("Performance", 1)[1].split("\n", 4)[1]
+
+
+def test_mixture_roofline_drops_inflated_achieved_fields():
+    """@brief 混合批次的中位数不配容量档字节数：达成率与超下界倍数置空，机器峰值与 scope 保留。"""
+    from tcenv.evaluate import _roofline_fields
+
+    class _Task:
+        min_bytes = 1 << 20
+        flops = 1 << 22
+        dtype = "fp16"
+
+    class _Backend:
+        def calibration(self, target_id):
+            return {}
+
+        def roofline(self, task, time_s, calibration):
+            return {
+                "bound": "memory", "achieved_gbps": 900.0, "bandwidth_fraction": 0.9,
+                "achieved_tflops": 40.0, "compute_fraction": 0.5, "time_over_lower_bound": 1.1,
+                "lower_bound_us": 5.0, "peak_gbps_measured": 800.0,
+            }
+
+    single = _roofline_fields(_Backend(), _Task(), 0.001, "apple-m4-max", "single_shape")
+    assert single["achieved_gbps"] == 900.0
+    mixture = _roofline_fields(_Backend(), _Task(), 0.001, "apple-m4-max", "continuous_batching_mixture")
+    assert mixture["measurement_scope"] == "continuous_batching_mixture"
+    for key in ("achieved_gbps", "bandwidth_fraction", "achieved_tflops", "compute_fraction", "time_over_lower_bound"):
+        assert mixture[key] is None
+    assert mixture["peak_gbps_measured"] == 800.0
+    from tcenv.report import _roofline_lines
+
+    rep = _report(roofline=mixture)
+    lines = _roofline_lines(rep)
+    assert not any("achieved" in line for line in lines)
+
+
 def test_every_v2_task_renders_three_styles_with_the_scorecard_line():
     """@brief 每道已发现的 v2 题、三种交付，成绩单那一行都在；历史和 NOTES 要么留下，要么在省略名单里。"""
     entries = discover_standard_tasks(ROOT / "tasks", code_root=ROOT)

@@ -673,8 +673,31 @@ def _evaluate_in_process(
             if policy["speedup"] is not None:
                 rep.speedup = float(policy["speedup"])
                 rep.benchmark["best_baseline"] = policy["best_baseline"]
-        rep.roofline = backend.roofline(task, stats.median_s, backend.calibration(target_id))
+        rep.roofline = _roofline_fields(backend, task, stats.median_s, target_id, scope)
         return finish(STATUS_OK, "compiled, ABI ok, safe, correct and measured")
+
+
+def _roofline_fields(backend: Backend, task: Any, median_s: float, target_id: str, scope: str) -> dict:
+    """@brief 这次测量的 roofline 字段；混合批次不发布被抬高的达成率。
+
+    The roofline math divides the *capacity* byte/flop counts by a median that also
+    covers cheaper small batches, so a mixture median would overstate what this
+    measurement touched. Keep the measured peaks and the scope; drop the inflated
+    achieved/fraction figures.
+
+    @param backend 评测后端。
+    @param task 任务对象（提供 min_bytes/flops）。
+    @param median_s 计时中位数（秒）。
+    @param target_id 目标标识。
+    @param scope ``measured.measurement_scope``。
+    @return roofline 指标字典。
+    """
+    roofline = backend.roofline(task, median_s, backend.calibration(target_id))
+    if scope != "single_shape":
+        roofline["measurement_scope"] = scope
+        for key in ("achieved_gbps", "bandwidth_fraction", "achieved_tflops", "compute_fraction", "time_over_lower_bound"):
+            roofline[key] = None
+    return roofline
 
 
 LAUNCH_DEADLINE_S = 2.0  # a legitimate single launch is milliseconds; the watchdog is fail-closed
