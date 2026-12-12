@@ -514,6 +514,70 @@ def process_engine_with_image_identity(state_dir: Path) -> JobEngine:
     )
 
 
+class _ReapedProcess:
+    """@brief 一个 poll 必然返回退出码的进程桩（leader 已被回收）。"""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+
+    def poll(self):
+        return 0
+
+
+class _LiveProcess:
+    """@brief 一个 poll 返回 None 的进程桩（leader 仍在运行）。"""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+
+    def poll(self):
+        return None
+
+
+def _process_supervisor(calls: list, *, alive: bool):
+    """@brief 构造只记录 kill 调用的 ProcessAttemptSupervisor。
+
+    @param calls 记录 kill 调用的列表。
+    @param alive ``group_alive`` 桩的返回值。
+    @return  supervisor 实例。
+    """
+    from tcenv.remote.supervisor import ProcessAttemptSupervisor
+
+    return ProcessAttemptSupervisor(
+        spawn=lambda: None,
+        kill=lambda process: calls.append("kill"),
+        group_alive=lambda pid: alive,
+        forget=lambda process: None,
+    )
+
+
+def test_process_supervisor_never_signals_a_reaped_leader_with_an_empty_group():
+    """@brief leader 已回收且进程组已空：pgid 可能已被无关会话复用，不能再 killpg。"""
+    calls: list = []
+    supervisor = _process_supervisor(calls, alive=False)
+    handle = WorkerHandle(spec=None, kind="process", process=_ReapedProcess(424242))  # type: ignore[arg-type]
+    assert supervisor.kill(handle) == ""
+    assert calls == []
+
+
+def test_process_supervisor_still_kills_group_survivors_of_a_reaped_leader():
+    """@brief leader 已回收但组里还有存活者（占着 GPU 的子进程）：照常向全组发 SIGKILL。"""
+    calls: list = []
+    supervisor = _process_supervisor(calls, alive=True)
+    handle = WorkerHandle(spec=None, kind="process", process=_ReapedProcess(424243))  # type: ignore[arg-type]
+    assert supervisor.kill(handle) == ""
+    assert calls == ["kill"]
+
+
+def test_process_supervisor_kills_a_live_leader_regardless_of_group_probe():
+    """@brief leader 还在运行时直接按原路径 kill，不检查组存活探针。"""
+    calls: list = []
+    supervisor = _process_supervisor(calls, alive=False)
+    handle = WorkerHandle(spec=None, kind="process", process=_LiveProcess(424244))  # type: ignore[arg-type]
+    assert supervisor.kill(handle) == ""
+    assert calls == ["kill"]
+
+
 def _supervisor_config(docker: Path) -> ContainerSupervisorConfig:
     return ContainerSupervisorConfig(
         image="taic-worker-sim:local", image_digest=IMAGE_DIGEST, docker=str(docker),
