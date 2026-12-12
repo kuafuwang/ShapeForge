@@ -68,6 +68,13 @@ def _under_runs(relative: str) -> Path:
     if rel.is_absolute() or ".." in rel.parts:
         raise Refused(400, "that path is not inside runs/")
     root = detail.runs_root().resolve()
+    # 逐段拒绝符号链接：``resolve()`` 会跟随 runs/ 内部的 symlink，一个指向兄弟目录的
+    # 链接会让归档以请求的名字搬走受害目录。
+    probe = root
+    for part in rel.parts:
+        probe = probe / part
+        if probe.is_symlink():
+            raise Refused(400, "that path crosses a symbolic link inside runs/")
     try:
         path = (root / rel).resolve()
     except OSError as exc:
@@ -262,6 +269,9 @@ def _append(entry: dict) -> None:
 def _archive(paths: list[Path], stamp: str) -> str:
     """@brief 把给定目录搬到 ``deleted/<stamp>/`` 下，保留相对 ``runs/`` 的路径结构。
 
+    先搬浅层目录（嵌套目标随祖先一起搬走，之后跳过），任一搬运失败时把已搬走的
+    全部搬回，不留半个归档批次。
+
     @param paths 待搬走的目录列表。
     @param stamp 归档批次名，同时用作目录名。
     @return 归档批次目录名（``stamp``）。
@@ -269,11 +279,24 @@ def _archive(paths: list[Path], stamp: str) -> str:
     folder = archive_root() / stamp
     folder.mkdir(parents=True, exist_ok=False)
     root = detail.runs_root().resolve()
-    for path in sorted(paths, key=lambda item: len(item.parts), reverse=True):
-        relative = path.resolve().relative_to(root).as_posix()
-        dest = folder / relative
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(path), str(dest))
+    moved: list[tuple[Path, Path]] = []
+    try:
+        for path in sorted(paths, key=lambda item: len(item.parts)):
+            resolved = path.resolve()
+            if not resolved.exists():
+                # 已随某个祖先目录一起搬走了。
+                continue
+            relative = resolved.relative_to(root).as_posix()
+            dest = folder / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(resolved), str(dest))
+            moved.append((dest, resolved))
+    except BaseException:
+        for dest, source in reversed(moved):
+            source.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dest), str(source))
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return folder.name
 
 
