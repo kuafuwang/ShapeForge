@@ -42,6 +42,67 @@ def test_writing_kernels_goes_through_hmz():
     assert SearchConfig().kernel_agent == "pi"
 
 
+def _session_with_submission(tmp_path: Path) -> tuple[SessionBrief, Path]:
+    """@brief 建好一份带交卷文件的会话，返回 ``(brief, work)``。
+
+    @param tmp_path pytest 提供的临时目录。
+    @return 会话契约与工作目录。
+    """
+    brief = _brief(tmp_path)
+    work = Path(brief.work_dir)
+    work.mkdir(parents=True, exist_ok=True)
+    submit = work / submission_name(brief.task_name, brief.dtype, brief.size, brief.label, brief.file_ext)
+    submit.write_text("kernel void conv2d_kernel() {}\n", encoding="utf-8")
+    return brief, work
+
+
+def _ok_invocation():
+    """@brief 一场状态 ok 的 hmz 调用。"""
+    from taic.kernel_agent import HmzInvocation
+
+    return HmzInvocation(
+        status="ok", returncode=0, stdout="", stderr="", error="",
+        spent={"output": 10}, saw_tokens=True, cost_usd=0.01, elapsed_s=0.1, argv=("hmz",),
+    )
+
+
+def test_a_workspace_root_selfcheck_log_cannot_move_the_hang_breaker(tmp_path):
+    """@brief 工作目录根的 ``self_checks.jsonl`` 是代理可写的；没有宿主权威记录时它不计入挂死熔断。
+
+    @param tmp_path pytest 提供的临时目录。
+    """
+    from taic.kernel_agent import collect_session
+
+    brief, work = _session_with_submission(tmp_path)
+    (work / ".selfcheck").mkdir()
+    (work / ".selfcheck" / "self_checks.jsonl").write_text(json.dumps({"status": "ok"}) + "\n", encoding="utf-8")
+    (work / "self_checks.jsonl").write_text(json.dumps({"status": "timeout", "elapsed_s": 99.0}) + "\n", encoding="utf-8")
+    result = collect_session(brief, work, _ok_invocation())
+    assert result.self_checks == 1
+    assert result.self_check_timeouts == 0
+
+
+def test_a_host_authority_root_log_still_counts_toward_the_breaker(tmp_path):
+    """@brief 根目录存在宿主权威自测记录时，权威里的 timeout 照常计入。
+
+    @param tmp_path pytest 提供的临时目录。
+    """
+    import shutil
+
+    from taic.kernel_agent import collect_session
+    from tcenv.selfcheck import authority_log
+
+    brief, work = _session_with_submission(tmp_path)
+    log = authority_log(work)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(json.dumps({"status": "timeout", "elapsed_s": 1.0}) + "\n", encoding="utf-8")
+    try:
+        result = collect_session(brief, work, _ok_invocation())
+        assert result.self_check_timeouts == 1
+    finally:
+        shutil.rmtree(log.parent, ignore_errors=True)
+
+
 def test_pi_names_the_model_and_the_effort():
     """@brief 验证 agent 规格串为 pi/provider/model，带思考强度时追加 :effort。
     """

@@ -1729,7 +1729,12 @@ def collect_session(
     if len(feedback) > FILE_CAP:
         feedback = feedback[-FILE_CAP:]
     protected = _self_check_summary(_self_check_dir(brief))
-    beside = _self_check_summary(work)
+    # The workspace-root ``self_checks.jsonl`` is agent-writable and no current flow
+    # writes it; only a host-authority record for the root may move the outer hang
+    # breaker (the remote runner already refuses forged rows the same way).
+    from tcenv.selfcheck import authority_log as _authority_log
+
+    beside = _self_check_summary(work) if _authority_log(work).is_file() else (0, 0, 0.0, 0)
     checks = protected[0] + beside[0]
     timeouts = protected[1] + beside[1]
     gpu_s = protected[2] + beside[2]
