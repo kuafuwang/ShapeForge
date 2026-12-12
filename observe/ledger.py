@@ -27,5 +27,6 @@ def month_of(started_at: float | None) -> str:
         return "unknown"
     try:
         return time.strftime("%Y-%m", time.localtime(float(started_at)))
-    except (TypeError, ValueError, OSError):
+    except (TypeError, ValueError, OverflowError, OSError):
+        # 1e20 这类时间戳会让 localtime 抛 OverflowError，和非法值一样记 unknown。
         return "unknown"

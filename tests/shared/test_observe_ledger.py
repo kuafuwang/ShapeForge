@@ -227,3 +227,10 @@ def test_month_of_is_local_time():
     """
     assert month_of(None) == "unknown"
     assert month_of(1791315864.0) == month_of(1791315864.0)
+
+
+def test_month_of_survives_an_out_of_range_timestamp():
+    """@brief 1e20 这类时间戳会让 localtime 抛 OverflowError，必须记 unknown 而不是炸掉汇总。
+    """
+    assert month_of(1e20) == "unknown"
+    assert month_of(float("inf")) == "unknown"
