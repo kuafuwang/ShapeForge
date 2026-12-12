@@ -599,6 +599,7 @@ def test_prepare_session_rejects_a_tampered_rendered_sha_before_writing(tmp_path
 def _paired_result(eval_value: int, run_seed: int, speed: float) -> dict:
     return {
         "confirmed_status": "ok",
+        "dtype": "fp16",
         "confirmed_speedup": speed,
         "confirmation_source_sha256": "ab" * 32,
         "best_speedup": speed,

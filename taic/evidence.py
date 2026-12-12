@@ -40,11 +40,21 @@ PUBLICATIONS_BYTES = 2048
 # 否则 `/opt/\u79c1\u8d27` 只会替换 `/opt/` 而漏掉后面的段。
 _ABS_SEGMENT = r"(?:\\u[0-9a-fA-F]{4}|[^\s/?#\"'<>\\])+"
 # 斜杠可能是原样 `/`、JSON 的 solidus 转义 `\/`，或 Unicode 转义 `\u002f`；三种都按同一条路径规则。
+# 第一段要求更严：要么至少两个字符且含一个字母或 ``\uXXXX`` 转义，要么是三位以上的
+# 纯数字（``/123`` 是合法 POSIX 路径）；否则 C 源码里的 ``size /2;``、``a / 12;``
+# 会被当成路径抹掉。除法 ``(a + b)/b`` 仍被边界规则挡下。
+_ABS_SEGMENT_FIRST = (
+    r"(?:"
+    r"(?=(?:(?:\\u[0-9a-fA-F]{4})|[^\s/?#\"'<>\\])*(?:[A-Za-z_]|\\u[0-9a-fA-F]{4}))"
+    r"(?:\\u[0-9a-fA-F]{4}|[^\s/?#\"'<>\\]){2,}"
+    r"|[0-9]{3,}"
+    r")"
+)
 _ABS_SLASH = r"(?:/|\\/|\\u002[fF])"
 _ABS_SLASHES = _ABS_SLASH + "+"
 _ABS_BOUNDARY = r"(?:(?<![\w./\\:)\]}*+%-])|(?<=[A-Za-z]:)|(?<=file://))"
 ABS_PATH_RE = re.compile(
-    r"(?<!http:)(?<!https:)" + _ABS_BOUNDARY + _ABS_SLASHES + _ABS_SEGMENT +
+    r"(?<!http:)(?<!https:)" + _ABS_BOUNDARY + _ABS_SLASHES + _ABS_SEGMENT_FIRST +
     r"(?:" + _ABS_SLASHES + _ABS_SEGMENT + r")*"
 )
 ABS_FAST_MARKERS = (b"/Users/", b"/home/", b"/tmp/", b"/private/", b"/var/folders/")

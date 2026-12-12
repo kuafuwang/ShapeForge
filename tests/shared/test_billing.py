@@ -109,3 +109,18 @@ def test_a_non_finite_or_negative_charge_is_refused():
     ledger.charge(1.0)
     assert ledger.total_usd == 1.0
 
+
+def test_restore_refuses_a_non_finite_or_negative_total():
+    """@brief 验证恢复上一份账时，非有限或负数的累计花费被拒绝。
+
+    NaN 总额会让 ``total_usd >= budget`` 恒为 False，预算门静默失效；
+    与其带着一本坏账继续跑，不如在恢复时直接拒绝。
+    """
+    ledger = CostLedger(_cfg(), 10.0)
+    for bad in (float("nan"), float("inf"), -1.0):
+        with pytest.raises(ValueError):
+            ledger.restore([{"total_usd": bad}])
+    ledger.restore([{"total_usd": 2.5, "hit": 1, "miss": 2, "write": 3, "out": 4}])
+    assert ledger.total_usd == 2.5
+    assert (ledger.in_tokens_hit, ledger.in_tokens_miss, ledger.in_tokens_write, ledger.out_tokens) == (1, 2, 3, 4)
+

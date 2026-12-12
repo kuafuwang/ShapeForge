@@ -62,6 +62,9 @@ def _grade(spent: Any, budget: Any, stop_reason: Any, running: bool):
     @return ``(spent, budget, flags, level, known, over, used_pct, over_usd, over_pct)``。
     """
     s = _num(spent)
+    if s is not None and s < 0:
+        # 负花费是损坏数据，不是“没花钱”：直接求和会把总额对冲掉（+5 与 -5 合计 0）。
+        s = None
     b = _num(budget)
     if b is not None and b <= 0:
         b = None

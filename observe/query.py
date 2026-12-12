@@ -158,9 +158,10 @@ def budget_report(rows: list[dict] | None = None) -> dict:
     return summarize(rows) if rows is not None else _budget_summary()
 
 
+# 负花费与 Python 侧 ``_grade`` 的口径一致：损坏数据不计入合计，不能拿来对冲总花费。
 BUDGET_TOTALS_SQL = (
     "SELECT COUNT(*) AS n,"
-    " COALESCE(SUM(spent_usd), 0) AS spent,"
+    " COALESCE(SUM(CASE WHEN spent_usd >= 0 THEN spent_usd END), 0) AS spent,"
     " COALESCE(SUM(CASE WHEN granted_budget_usd > 0 THEN granted_budget_usd END), 0) AS budget,"
     " COALESCE(SUM(CASE WHEN granted_budget_usd > 0 AND spent_usd - granted_budget_usd > 1e-9"
     " THEN spent_usd - granted_budget_usd ELSE 0 END), 0) AS over"

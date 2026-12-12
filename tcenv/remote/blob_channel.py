@@ -917,14 +917,43 @@ class BlobStore:
         first = offset // descriptor["chunk_size"]
         last = (offset + length - 1) // descriptor["chunk_size"]
         collected = bytearray()
-        for index in range(first, last + 1):
-            path = self._files.chunk_path(digest, index)
-            if not self.io.exists(path):
-                raise BlobError("unavailable", "declared chunk is missing from the store")
-            chunk = self.io.read(path, descriptor["chunk_size"] + 1)
-            start_in_chunk = max(0, offset - index * descriptor["chunk_size"])
-            end_in_chunk = min(len(chunk), offset + length - index * descriptor["chunk_size"])
-            collected += chunk[start_in_chunk:end_in_chunk]
+        # ``io.read`` follows symlinks, so a post-commit swap could serve bytes from
+        # outside the store.  Read through the same O_NOFOLLOW + fstat-regular-file
+        # boundary as ``_iter_verified_files``.
+        chunks_fd = self._files.open_chunks_dir(digest)
+        try:
+            for index in range(first, last + 1):
+                name = f"{index:08d}.chunk"
+                path = self._files.chunk_path(digest, index)
+                try:
+                    chunk_fd = os.open(
+                        name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+                        dir_fd=chunks_fd,
+                    )
+                except FileNotFoundError as exc:
+                    raise BlobError("unavailable", "declared chunk is missing from the store") from exc
+                except OSError as exc:
+                    if exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EISDIR):
+                        raise BlobError(
+                            "unavailable", "declared chunk is a symbolic link or not a file",
+                        ) from exc
+                    raise BlobError("unavailable", f"chunk could not be read: {exc}") from exc
+                try:
+                    info = os.fstat(chunk_fd)
+                    if not stat.S_ISREG(info.st_mode):
+                        raise BlobError("unavailable", "declared chunk is not a regular file")
+                    chunk = self.io.read_opened(path, chunk_fd, descriptor["chunk_size"] + 1)
+                except OSError as exc:
+                    raise BlobError("unavailable", f"chunk could not be read: {exc}") from exc
+                finally:
+                    os.close(chunk_fd)
+                if len(chunk) > descriptor["chunk_size"]:
+                    raise BlobError("unavailable", "stored chunk exceeds its declared boundary")
+                start_in_chunk = max(0, offset - index * descriptor["chunk_size"])
+                end_in_chunk = min(len(chunk), offset + length - index * descriptor["chunk_size"])
+                collected += chunk[start_in_chunk:end_in_chunk]
+        finally:
+            os.close(chunks_fd)
         data = bytes(collected)
         if len(data) != length:
             raise BlobError("unavailable", "stored chunk is shorter than its declared boundary")

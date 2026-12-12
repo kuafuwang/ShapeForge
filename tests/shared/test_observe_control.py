@@ -797,6 +797,30 @@ def test_each_committee_can_keep_its_own_model(runs, tmp_path, monkeypatch):
     assert call(port, "POST", "/api/settings/model", {"committees": [{"name": "first", "provider": "deepseek", "model": "deepseek-flash"}]}, headers={actions.TOKEN_HEADER: tok})[0] == 400
 
 
+def test_committee_rewrite_accepts_single_quoted_toml(tmp_path):
+    """@brief 单引号 TOML 里的成员也要真正被替换，而不是计数后原样返回。
+
+    @param tmp_path pytest 提供的临时目录（本测试只操作内存文本）。
+    """
+    from observe import settings as observe_settings
+
+    text = (
+        "[llm]\nprovider = 'deepseek'\nmodel = 'deepseek-flash'\n"
+        "[[committees]]\nname = 'first'\n[[committees.members]]\nprovider = 'deepseek'\nmodel = 'deepseek-flash'\n"
+        "[[committees]]\nname = \"second\"\n[[committees.members]]\nprovider = \"deepseek\"\nmodel = \"deepseek-flash\"\n"
+    )
+    new, n_provider = observe_settings._replace_in_llm(text, "provider", "kimi")
+    assert n_provider and "provider = 'kimi'" in new
+    rewritten = observe_settings._replace_in_members(text, "kimi", "k3.1-pro")
+    assert rewritten.count("model = 'k3.1-pro'") + rewritten.count('model = "k3.1-pro"') == 2
+    assigned, seen = observe_settings._assign_members(text, {"first": ("kimi", "k3.1-pro")})
+    assert seen == {"first": 1}
+    assert "model = 'k3.1-pro'" in assigned and 'name = "second"' in assigned
+    first_block = assigned.split("name = 'first'")[1].split("[[committees]]")[0]
+    assert "model = 'deepseek-flash'" not in first_block
+    assert 'model = "deepseek-flash"' in assigned  # second 委员会不动
+
+
 def test_deletion_archives_the_directory_and_keeps_the_reason(runs, tmp_path, monkeypatch):
     """@brief 验证删除把运行目录归档到 deleted/、在日志里留下理由与来源 ip，仍在跑或不可删的请求被拒，账本行保留而 runs 表清空。
 
@@ -862,6 +886,85 @@ def test_delete_refuses_a_path_that_climbs_out_of_runs(tmp_path, monkeypatch):
         with pytest.raises(Refused):
             deletions._under_runs(bad)
     assert outside.is_dir()
+
+
+def test_delete_refuses_a_symlink_that_stays_inside_runs(tmp_path, monkeypatch):
+    """@brief 指向 runs/ 内部另一目录的符号链接也要拒绝：归档会以请求的名字搬走受害目录。
+
+    @param tmp_path pytest 提供的临时目录。
+    @param monkeypatch pytest 的替换工具，用来把运行根目录指到临时路径。
+    """
+    from observe import deletions, detail
+    from observe.actions import Refused
+
+    runs = tmp_path / "runs"
+    victim = runs / "victim"
+    victim.mkdir(parents=True)
+    (runs / "alias").symlink_to(victim, target_is_directory=True)
+    monkeypatch.setattr(detail, "runs_root", lambda: runs)
+    with pytest.raises(Refused):
+        deletions._under_runs("alias")
+    assert victim.is_dir()
+
+
+def test_archive_moves_nested_targets_without_corrupting_the_layout(tmp_path, monkeypatch):
+    """@brief 嵌套目标（实验目录 + 其内部运行目录）归档后相对布局不变、且没有双重搬运。
+
+    @param tmp_path pytest 提供的临时目录。
+    @param monkeypatch pytest 的替换工具，用来把运行根目录与索引库指到临时路径。
+    """
+    from observe import deletions, detail
+
+    runs = tmp_path / "runs"
+    inner = runs / "exp" / "run1"
+    inner.mkdir(parents=True)
+    (runs / "exp" / "top.txt").write_text("x")
+    (inner / "state.json").write_text("{}")
+    monkeypatch.setattr(detail, "runs_root", lambda: runs)
+    monkeypatch.setenv("OBSERVE_DB", str(tmp_path / "observe.sqlite"))
+
+    deletions._archive([runs / "exp", inner], "0001-test")
+    archived = deletions.archive_root() / "0001-test"
+    assert (archived / "exp" / "top.txt").is_file()
+    assert (archived / "exp" / "run1" / "state.json").is_file()
+    assert not (archived / "exp" / "run1" / "run1").exists()
+    assert not (runs / "exp").exists()
+
+
+def test_archive_rolls_back_when_a_move_fails(tmp_path, monkeypatch):
+    """@brief 归档中途搬运失败时，已搬走的目录要搬回 runs/，不留半个批次。
+
+    @param tmp_path pytest 提供的临时目录。
+    @param monkeypatch pytest 的替换工具，用来把运行根目录与搬运函数换成桩。
+    """
+    import shutil as _shutil
+
+    from observe import deletions, detail
+
+    runs = tmp_path / "runs"
+    first = runs / "a"
+    second = runs / "b"
+    first.mkdir(parents=True)
+    second.mkdir()
+    (first / "keep.txt").write_text("x")
+    monkeypatch.setattr(detail, "runs_root", lambda: runs)
+    monkeypatch.setenv("OBSERVE_DB", str(tmp_path / "observe.sqlite"))
+
+    real_move = _shutil.move
+    calls = {"n": 0}
+
+    def flaky(src, dst):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("disk full")
+        return real_move(src, dst)
+
+    monkeypatch.setattr(_shutil, "move", flaky)
+    with pytest.raises(OSError, match="disk full"):
+        deletions._archive([first, second], "0002-test")
+    assert (first / "keep.txt").is_file()
+    assert second.is_dir()
+    assert not list(deletions.archive_root().rglob("keep.txt"))
 
 
 def test_a_deletion_that_cannot_be_logged_is_rolled_back(tmp_path, monkeypatch):

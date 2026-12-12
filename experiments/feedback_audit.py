@@ -92,12 +92,19 @@ def main(argv: list[str] | None = None) -> int:
         section = item["section"]
         stored = item["premise"] or ""
         text = item["text"].strip()
-        empty = len(text) < 100 and (text.startswith(("无", "没有", "（空）")) or text.lower().startswith("none"))
+        # 空占位只认整段就是“无/没有/（空）/none/n/a”（允许尾随标点）；“无法……”
+        # 这类以“无”开头的真实建议绝不能被当成空占位删掉。
+        normalized = text.rstrip("。.!！ \n").lower()
+        empty = normalized in {"无", "没有", "（空）", "(空)", "none", "n/a"}
         topic_name = "algorithm_premise" if section == "被否决的前提" else topic(text)
         if empty:
             verdict, reason = "drop_empty", "empty or 'no help needed' placeholder"
         elif section == "被否决的前提":
-            if stored == "verified" or valid:
+            if (stored == "verified" or valid) and missing:
+                # 记录是 verified 但探针现在找不到：apply 不能把它写成 adopted+confirmed，
+                # 保持 pending 等人复核（probe_lost 在 apply 里落到默认 pending 分支）。
+                verdict, reason = "probe_lost", "stored as measured/verified but the named probe is gone now"
+            elif stored == "verified" or valid:
                 verdict, reason = "valid_measured", f"{valid} measured line(s) with an existing probe"
             elif stored == "downgraded" or missing:
                 verdict, reason = "missing_probe_at_capture", "stored as unverified because the named probe was missing when parsed"
@@ -124,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     topics = Counter(row["topic"] for row in rows if row["section"] != "被否决的前提")
     empty_rows = [row for row in rows if row["verdict"] == "drop_empty"]
     measured_rows = [row for row in rows if row["verdict"] == "valid_measured"]
+    probe_lost_rows = [row for row in rows if row["verdict"] == "probe_lost"]
     missing_rows = [row for row in rows if row["verdict"] == "missing_probe_at_capture"]
     unverified_rows = [row for row in rows if row["verdict"] == "open_unverified"]
     fixed_rows = [row for row in rows if row["verdict"] == "fixed_in_code"]
@@ -157,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         "duplicate_suggestion_rows": duplicate_rows,
         "groups": {
             "valid_measured": [row["id"] for row in measured_rows],
+            "probe_lost": [row["id"] for row in probe_lost_rows],
             "missing_probe_at_capture": [row["id"] for row in missing_rows],
             "open_unverified": [row["id"] for row in unverified_rows],
             "fixed_in_code": [row["id"] for row in fixed_rows],
@@ -193,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         f"- 可直接当作实测证据：**{len(measured_rows)} 条**（含 {data['line_level']['measured_valid']} 行 `[已实测]`，探针文件现在都存在）。",
         f"- 有效但还开放的系统建议：**{len(open_rows)} 条**；需要政策决定：**{len(policy_rows)} 条**；当前代码已修：**{len(fixed_rows)} 条**。",
         f"- 明确的未验证前提：**{len(unverified_rows) + len(missing_rows)} 条**（35 条 `[未验证]` + 39 条采集时探针缺失被降级）；只能当“别再试”的线索，不能当证据。",
+        f"- 记录为已实测但探针现已丢失：**{len(probe_lost_rows)} 条**（`probe_lost`）；保持 pending 等人工复核，不能被写成 adopted+confirmed。",
         f"- 不应进入待审：**{len(empty_rows)} 条空占位**（“无/没有/不需要”）；{sum(len(v) for v in by_topic_nonempty.values())} 条非空建议/求助合并为 {len(by_topic_nonempty)} 个主题，其中 **{duplicate_rows} 条是同一主题的重复**。",
         f"- 行级：{data['line_level']['measured_lines']} 行 `[已实测]`，其中 {data['line_level']['measured_valid']} 行探针存在、{data['line_level']['measured_missing']} 行缺失；{data['line_level']['unverified_lines']} 行 `[未验证]`，{data['line_level']['other_lines']} 行分析/补充。",
         "",

@@ -238,6 +238,14 @@ def test_referenced_workspaces_are_the_source_names_not_the_declaration_list():
         ),
         ("int32_t host_tiling(void){FILE *f = 0; return f != 0;}", "FILE"),
         ("int32_t host_tiling(void){return sf_native_invoke();}", "harness-internal native"),
+        ("%:include <stdio.h>\nint32_t host_tiling(void){return 0;}", "%:include"),
+        ("#include_next <stdlib.h>\nint32_t host_tiling(void){return 0;}", "#include_next"),
+        ("%:%:define CAT(a,b) a##b\nint32_t host_tiling(void){return 0;}", "token pasting"),
+        (
+            "#define CAT(a,b) a##b\nint32_t host_tiling(void){return CAT(ma,lloc)(4) != 0;}",
+            "token pasting",
+        ),
+        ("int32_t host_tiling(void){void *p = __builtin_alloca(4); return p != 0;}", "__builtin_alloca("),
     ],
 )
 def test_the_projection_precheck_refuses_escape_hatches_without_a_compiler(source, needle):
