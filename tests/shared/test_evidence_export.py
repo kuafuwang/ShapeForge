@@ -788,6 +788,10 @@ def test_division_is_not_an_absolute_path_and_double_slash_paths_are_rejected(tm
         assert match and match.group(0) == probe, probe
     for probe in ("return (a + b)/b;", "x = v[i]/n;", "return a / b;", "a/b", "1/2"):
         assert evidence.ABS_PATH_RE.search(probe) is None, probe
+    # ``size /2;`` / ``a / 12;`` are divisions with a space before the slash; a one- or
+    # two-digit segment is not an absolute path and must not be scrubbed into ``$ABS``.
+    for probe in ("size /2;", "a / 12;", "x /12;", "n /2;"):
+        assert evidence.ABS_PATH_RE.search(probe) is None, probe
 
     directory = _run(tmp_path, monkeypatch)
     kernel = directory / "candidates" / "000_r1.p0" / "kernel.metal"
