@@ -73,7 +73,9 @@ def build_plan(
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
+                    # 目录名不能带 dtype：P2-S 封存的 dry-run-plan 按无名 dtype 的名字逐字节复现，
+                    # 跨 dtype 防混淆由 _pair_reason 的 expected_dtype 检查承担。
+                    "directory": f"{arm}/{task}_{size}_rep{rep}",
                     "budget_usd": float(budget_usd),
                     "overrides": overrides,
                 })
@@ -134,7 +136,9 @@ def build_experience_plan(
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
+                    # 目录名不能带 dtype：P2-S 封存的 dry-run-plan 按无名 dtype 的名字逐字节复现，
+                    # 跨 dtype 防混淆由 _pair_reason 的 expected_dtype 检查承担。
+                    "directory": f"{arm}/{task}_{size}_rep{rep}",
                     "budget_usd": float(budget_usd),
                     "overrides": dict(CONTROL_OVERRIDES),
                     "experience_overlay_sha256": overlay_sha256 if arm == "treatment" else None,
@@ -396,7 +400,9 @@ def _expected_experience_cells(plan: dict[str, Any]) -> list[dict[str, Any]]:
                     "rep": rep,
                     "arm": arm,
                     "order": order,
-                    "directory": f"{arm}/{task}_{dtype}_{size}_rep{rep}",
+                    # 目录名不能带 dtype：P2-S 封存的 dry-run-plan 按无名 dtype 的名字逐字节复现，
+                    # 跨 dtype 防混淆由 _pair_reason 的 expected_dtype 检查承担。
+                    "directory": f"{arm}/{task}_{size}_rep{rep}",
                     "budget_usd": budget,
                     "overrides": switches,
                     "experience_overlay_sha256": overlay_sha256 if arm == "treatment" else None,
