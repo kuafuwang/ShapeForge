@@ -38,7 +38,7 @@ P0 是默认终点：写下来给人看。只有过了证据和信任的前提�
 
 | 计划 | 这一张在回答什么 | 状态 | 现在不要做的事 |
 | --- | --- | --- | --- |
-| [plan-01](plan-01-验收器抗作弊.md) | 验收器会不会被候选骗过 | 未实施。三层复验里，v2 确认只把优胜候选交给一次 `confirm_subject`（`reps=15`，`track_explore` 还要求 `confirm_batches=1`）；`confirm_batches=3` 是 v1 的遗留默认值，v2 不读；差分复验默认关；未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时派生 | 不跑 GPU，不把已有的 fresh confirmation 写成缺口，不把 holdout 写成已接入默认搜索 |
+| [plan-01](plan-01-验收器抗作弊.md) | 验收器会不会被候选骗过 | 未实施。三层复验里，v2 把优胜候选交给一次 `confirm_subject`（先搜索种子 `reps=3`，再 fresh 种子 `reps=15`；`track_explore` 还要求 `confirm_batches=1`）；`confirm_batches=3` 是 v1 的遗留默认值，v2 不读；差分复验默认关；未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时派生 | 不跑 GPU，不把已有的 fresh confirmation 写成缺口，不把 holdout 写成已接入默认搜索 |
 | [plan-02](plan-02-可证伪预测与效果实验.md) | 实验账本和配对是否算得清 | 已落地账本读法与配对（2026-11-03）。「改了是否更快」尚未验证 | 不在 `feedback.jsonl` 里双写 `cost_usd`，不付费，不用 GPU |
 | [plan-03](plan-03-信任与权限治理.md) | 信任能不能被说清楚，会不会自动扩权 | 未实施。计划正文写了指纹边界；只读 `--explain` 仍不存在。现有 grant 只覆盖 conv2d | 不做模型别名，不重签，不放宽题目或硬件，不把 `experience.md` 移出指纹 |
 | [plan-04](plan-04-证据链与可信执行记录.md) | 前提证据要不要换成新框架 | 新框架仍冻结；2026-11-20 已出现首条 `trusted_record=true`，满足先做该链只读审计的条件 | 两条以上不同来源的证据链出现前，不重开分级与绑定设计，不自动 active |
@@ -77,7 +77,7 @@ P0 是默认终点：写下来给人看。只有过了证据和信任的前提�
 | quorum 从未成立 | 单来源 review 已只作 advisory，不再生成新的 `reviewed_active`。盘上仍有 b413 的历史 `shadow=false` overlay 行；试点后续 TASK 没有观测到这段文本被送达 |
 | second 配置与 `AGENTS.md` 都是 `kimi-code` / `k3.1-pro`；grant 仍是 `moonshot/kimi-k3.1-pro`、`moonshot/kimi-k3`，外加 `deepseek/deepseek-flash`；三条 grant 全是 `conv2d` | 配置名与 grant 名不得自动别名；P1 当前只是 conv2d 实验，放宽 task/target 需具名批准 |
 | `experience.md` / `device.md` / 技能文档留在 grant 指纹内 | 是否移出是独立扩权，本次不碰。每场 peer_tips、overlay 行、远程 TASK 字节不进 grant 指纹，进每场 `prompt_surface_digest` 与 delivery receipt |
-| 复验是三层，不是一个缺口 | ① `differential_recheck` 默认关 ② v2 确认就是一次 fresh `confirm_subject`（`reps=15`；`confirm_batches` 是遗留字段，不读） ③ 未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时经 `ValidationPlan` 派生 |
+| 复验是三层，不是一个缺口 | ① `differential_recheck` 默认关 ② v2 确认是一次 `confirm_subject`（搜索种子 `reps=3`，再 fresh 种子 `reps=15`；`confirm_batches` 是遗留字段，不读） ③ 未见实例与 fresh seed 由已跟踪的 `tcenv/portfolio_validation/` 在 v2 确认时经 `ValidationPlan` 派生 |
 | `collect_arm` 曾向 `feedback.jsonl` 要 `cost_usd` | 真实记录没有该字段，所以未改之前任何真实 run 的 collect-experiment 都会失败。第 3 节第 4 行已改为读 `transcript.jsonl` / `ledger.json`，不双写 |
 | `pytest.mark.llm` | 保留该 marker。2026-11-03 检索 `tests/` 下 0 处 live 用例；现在 `tests/shared/test_feedback_paid.py` 有 3 个 `pytest.mark.llm` 用例（没有 API key 时整体 skip）。不加「必须 >0」的结构检查 |
 | 201 条人工 claim 中 rejected/refuted 为 0；adopted 多表示测量有效 | 自动暂停没有当前输入，人工采纳率也不能解释为建议质量。本行沿用既有盘点，本轮未重数 |
@@ -145,7 +145,7 @@ plan-01～plan-09 是这一批计划。下表按行区分已经落地的行为�
 
 ### 2. 复验审查与离线 fixture
 
-- **当前缺口（已只读核对）**：三层：① `SearchConfig.differential_recheck`（`taic/llm.py` 的字段，默认 `False`）② v2 确认只跑一次 fresh `confirm_subject`（`reps=15`），`timing_uncertain` 不发布；`confirm_batches=3` 是 v1 遗留默认值，v2 确认路径不读 ③ `tcenv/portfolio_validation/` 已跟踪，v2 确认经 `ValidationPlan` 派生未见实例与 fresh seed。
+- **当前缺口（已只读核对）**：三层：① `SearchConfig.differential_recheck`（`taic/llm.py` 的字段，默认 `False`）② v2 确认先按搜索种子 `reps=3` 复核，再按 fresh 种子 `reps=15` 复测，`timing_uncertain` 不发布；`confirm_batches=3` 是 v1 遗留默认值，v2 确认路径不读 ③ `tcenv/portfolio_validation/` 已跟踪，v2 确认经 `ValidationPlan` 派生未见实例与 fresh seed。
 - **计划中的最小修改与离线验收**：核对①②与 `tests/shared/test_differential_recheck.py`（该文件已存在）。tail/shape、no-op/回退、退化题只作为计划新增的离线 CPU fixture 规格。
 - **本批明确不做**：不改 v2 的一次性确认语义，不打开 differential_recheck，不实现单次 bench 内换输入，不接入 holdout，不跑 GPU。不引用四个从未存在的攻击测试文件。
 

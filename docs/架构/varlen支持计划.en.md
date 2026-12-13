@@ -265,9 +265,10 @@ To avoid putting the most expensive Runtime/toolchain change before correctness 
   returns crash. Runaway is killed by an external deadline.
 - Metal evidence is `tcenv.hostprogram.run.2`. It records the native digest/wall time. NPU simulation reuses the same
   native C99, and continues `simulated=true/publication_allowed=false`.
-- The old Wasm runtime/toolchain/probe, the Wasm32 renderer, and the `wasmtime` dependency have been deleted. `code_import_closure` is now
-  **78 files** (70 `.py` and 8 `schema/*.json`, including `native_abi.py` and
-  `taskcontract/runtime_shape.py`, digest `99acb3a6…`). Every task pack digest moves forward.
+- The old Wasm runtime/toolchain/probe, the Wasm32 renderer, and the `wasmtime` dependency have been deleted.
+  `native_abi.py` and `taskcontract/runtime_shape.py` are still in the task-pack closure.
+  File count and digest come from `tests/support/live_anchors.json` (a later mention of 78 files
+  or `99acb3a6…` is that moment's snapshot). Every task pack digest moves forward.
   The final P2 re-record is in P2-F. An old freeze cannot be passed off as the current identity.
 - **Real Metal correctness/timing has passed**: native Host 10/10, V1 11/11, V2 19/19; CPU/protocol
   128 passed. The Host wall median of three independent uninstrumented full evaluations is **7.583 µs**, native Host
@@ -664,7 +665,7 @@ The Metal and NPU simulator reuse the same native C99 semantics: the same target
 A different target compares the full item set, unique claims, and semantic dependence edges. core/grid may differ. The NPU continues
 `simulated=true/publication_allowed=false`. It does not constitute real-device evidence.
 
-The current CPU/protocol/NPU simulation and the real Metal recheck have all passed. The pack closure is now **78 files** (digest `99acb3a6…`).
+The current CPU/protocol/NPU simulation and the real Metal recheck have all passed. The pack closure's file count and digest come from `tests/support/live_anchors.json`.
 `native_abi.py` and V5's `taskcontract/runtime_shape.py` are both in it. P2-F is finished. The historical start-surface
 anchor still refuses drift. The old Wasm
 runtime/toolchain/probe, the Wasm32 renderer, and the `wasmtime` dependency have been deleted. The Wasm content under the later V3 heading
