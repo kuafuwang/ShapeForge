@@ -15,7 +15,7 @@ A candidate is the kernel implementation being changed. The harness is the indep
 | Work | What you change | Who accepts it |
 | --- | --- | --- |
 | Candidate work | Algorithm, fusion, tiling, Host Tiling, execution geometry, candidate source | The task contract, ABI, and the safety and measurement boundary |
-| Harness work | Task loading, evaluation, dispatch, evidence, the index, the publication gate, docs, and tests | The repository's fixed tests, historical evidence, and a human authorization |
+| Harness work | Task loading, evaluation, dispatch, evidence, the index, whether a speedup may be stated externally, docs, and tests | The repository's fixed tests, historical evidence, and a human authorization |
 
 ### Words you will meet immediately
 
@@ -48,7 +48,7 @@ Before editing, write five sentences:
 
 1. **Whether this belongs to the candidate or the harness.**
 2. **Which file is authoritative.** Do not guess the implementation from a retelling in another document.
-3. **Which identities will move.** That includes the candidate SHA, geometry, artifacts, digests, the prompt fingerprint, and the task-pack closure.
+3. **Which identities will move.** That includes the candidate SHA, geometry, build products (artifacts), content digests, the prompt fingerprint, and the task-file list locked when the run starts (the task-pack closure).
 4. **Which checks are allowed.** CPU tests are allowed. GPU, paid search, and a real device need a separate authorization.
 5. **What will prove success.** A test node, a diff, a report field, or a judgment explicitly marked unverified.
 
@@ -120,7 +120,7 @@ Read the failure report at `logs/pytest/triage/triage_summary.md` first. The JSO
 | Do not say | Say this instead |
 | --- | --- |
 | Triton→Metal is still the current comparison path | That comparison baseline is retired; Triton survives only in historical text |
-| The search best is the confirmed speedup | Only a fresh confirmation bound to the same candidate can enter a confirmation conclusion |
+| The search best is the confirmed speedup | Only a new-seed remeasurement after search, still on the same candidate, can enter a confirmation conclusion |
 | A CPU or protocol pass is a GPU pass | Write CPU, real Metal, simulation, and unauthorized separately |
 | NPU simulation means the real device works | Qingwei NPU currently has only offline simulation; it cannot support real-device correctness or performance |
 | This test used to have 126 cases, so it still does | A historical test count holds only for that time; collect again today or cite a new epoch |

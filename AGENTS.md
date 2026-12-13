@@ -54,9 +54,9 @@ Phase labels such as R0, G0, A1, P2, V0 and MT6 name work packages; they are not
 - **今天仍然成立的**（2026-11-26 核对，以代码为准）：
   - 生产路径只有 v2。v1 任务入口、`tcenv eval` / `naive` / `triton-baseline`、Triton→Metal 比较基线都已退役，`MetalBackend.compiler_baseline()` 恒返回 `{}`。
   - 可用 Track：`msl-single/1`、`msl-bundle/1`、`tilelang-pipeline/2`、`tilelang-pipeline/3`；`tilelang-pipeline/1` 仍是 `interface_only`。默认搜索交付仍是 `msl-single`。
-  - 发布：`publication_allowed=false` 是唯一对外口径；只有 fresh confirmation 能发布，search best 不算。付费搜索与真实 GPU 实验都要具名授权。
-  - 确认：一次 fresh `confirm_subject`（先搜索种子 `reps=3`、再 fresh 种子 `reps=15`）；`confirm_batches`/`confirm_top` 是遗留字段。
-  - harness 默认：`harness_auto=false`、`harness_shadow=true`、`harness_review=false`。
+  - 发布：仓库开关 `publication_allowed=false` 是唯一对外口径，意思是不允许把加速比说成已发布成绩。只有搜索结束后的换种子确认（fresh confirmation）能进入发布判定；搜索过程中的最好值（search best）不算。付费搜索与真实 GPU 实验都要具名授权。
+  - 确认：搜索结束后走一次确认例程 `confirm_subject`（先用搜索时的输入种子重复测 3 次，再用没参与调参的新种子重复测 15 次）。配置里的旧字段 `confirm_batches`/`confirm_top` 现行路径不读。
+  - 反馈默认写在 `taic.toml`：`harness_auto=false`（结构化建议不自动写进本次运行的提示层）、`harness_shadow=true`（达到票数的条目先留在影子层，不激活）、`harness_review=false`（不自动再叫一个模型做只供参考的审阅）。
   - 设备：生产只有 Apple GPU / `metal`；清微 NPU 只有离线模拟，NPU-P0 仍 blocked。
 - **历史账本**：[docs/架构/阶段状态账本.md](docs/架构/阶段状态账本.md)（P2-I…P2-V、G10 / G10 follow-up、H0–H3、varlen V0–V6、MT2/MT4/MT6/MT7、P2-F 等，按阶段与日期混记）。新阶段往下追加，不回填旧条目。
 

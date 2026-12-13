@@ -22,7 +22,7 @@ Read in this order. Do not start with someone else's final kernel:
 
 If you are at the repository root and not inside a task working directory, you may also read `tasks/<op>/opspec.json` and `tasks/<op>/reference.py` to understand the problem. Inside a kernel-writing session, the authoritative input is still this session's `TASK.md`.
 
-## What an OpSpec is saying
+## What the task contract (OpSpec) is saying
 
 Use `tasks/relu/opspec.json` as a minimal task:
 
@@ -104,7 +104,7 @@ Copy the concrete commands and absolute paths from this session's `TASK.md`. The
 | `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | Compilation, ABI, safety, and correctness on the current inputs; no benchmark timing | That it is faster, or that it is also correct on fresh inputs |
 | `--timed` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --timed` | Correctness and the timing inside this self-check window | That search or publication will accept it |
 | `ab` | `uv run python -m tcenv.cli ab A.metal B.metal --task OP --dtype fp16 --size small` | Which correct versions are faster inside one interleaved Metal window, using its paired ratios | It is not publication evidence; check `timed_by` because a window can fall back to wall clock |
-| fresh confirmation | The search's `confirm_subject` path, not a kernel-session shortcut | A search-seed recheck at `reps=3` followed by a fresh-seed remeasurement at `reps=15` for the same winner | It is not an unconditional production authorization |
+| New-seed confirmation remeasurement | The search orchestrator's two-step confirmation, not a kernel-session shortcut | The same winner is repeated 3 times on the search seed, then 15 times on a new seed | It is not an unconditional production authorization |
 
 The first three commands execute on the real Metal GPU and need authorization. For `ab`, compare GPU-derived fields only when the report says `timed_by=gpu_timestamp`; a wall-clock fallback is a different measurement boundary. `eval-v2 --json` prints the schema-4 EvalReport as JSON on stdout; when `TASK.md` asks for `report.json`, use its printed absolute path, for example `... --json > /absolute/path/report.json`. Read `status` and `stage` before interpreting the rest.
 

@@ -22,7 +22,7 @@
 
 如果你人在仓库根目录，不身处任务工作目录，可以另读 `tasks/<op>/opspec.json` 和 `tasks/<op>/reference.py` 理解题目。写核会话里，权威输入仍是本场 `TASK.md`。
 
-## OpSpec 在说什么
+## 题目合同（OpSpec）在说什么
 
 用 `tasks/relu/opspec.json` 看一个最小任务：
 
@@ -104,7 +104,7 @@ flowchart TD
 | `--quick` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --quick` | 当前输入上的编译、ABI、安全和正确性；不含 benchmark 计时 | 它更快，或它在 fresh 输入上也对 |
 | `--timed` | `uv run python -m tcenv.cli eval-v2 OP KERNEL --timed` | 正确性和这一次自测窗口里的计时 | 搜索或发布一定接受它 |
 | `ab` | `uv run python -m tcenv.cli ab A.metal B.metal --task OP --dtype fp16 --size small` | 正确版本在同一个 Metal 交错窗口里按逐轮配对比谁更快 | 它不是发布证据；窗口可能回退 wall clock，必须检查 `timed_by` |
-| fresh confirmation | 搜索的 `confirm_subject` 路径，不是写核会话里的快捷命令 | 同一优胜候选先按搜索种子 `reps=3` 复核，再按 fresh 种子 `reps=15` 复测 | 它不是无条件生产授权 |
+| 换种子确认复测 | 搜索编排里的两步确认，不是写核会话里的快捷命令 | 同一优胜候选先按搜索种子重复测 3 次，再按新种子重复测 15 次 | 它不是无条件生产授权 |
 
 前三条命令都在真实 Metal GPU 上执行，需要授权。`ab` 报告写 `timed_by=gpu_timestamp` 时才与 GPU 派生字段比较；wall-clock 回退是另一种测量边界。`eval-v2 --json` 把 schema-4 EvalReport 以 JSON 打到 stdout；`TASK.md` 要求 `report.json` 时，使用它印出的绝对路径，例如 `... --json > /absolute/path/report.json`。先读 `status` 和 `stage`，再解释其余字段。
 
