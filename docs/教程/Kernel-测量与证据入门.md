@@ -104,8 +104,8 @@ roofline 先用任务的 `work_accounting`，看**声明的参考算法**给这�
 | 构建证据 | `build` / `BuildProvenance` 固定了候选字节、产物和工具链身份 | **构建证据不是评测证据**；还须实际执行，才能谈正确性或速度 |
 | `quick` 自测 | 本模式要求的编译、ABI、安全和差分通过；没有计时 | 没有性能数字，只能决定是否值得继续 |
 | `timed` 自测 | 这一 SHA 在本窗口里的正确性与计时观察 | 只指导下一版；不等于 search best、fresh confirmation 或发布 |
-| 搜索期 search best | 外层 `full` 复评且过晋升门后，`best_speedup` 可用于选种子 | 有选择偏差，不是确认或发布值；搜索/探索不可发布时保持 `publication_allowed=false` |
-| `confirm_subject` 第一段 | 当前优胜者已按搜索种子 7、`reps=3` 重新构建、执行并通过复核 | 只准进入 fresh 段；第一段不是完整确认 |
+| 搜索期最好倍数（search best） | 外层完整复评通过内部晋级检查后，`best_speedup` 可用于选下一轮继续改的种子 | 有选择偏差，不是确认或发布值；搜索/探索不可发布时保持 `publication_allowed=false` |
+| 确认流程第一段 | 当前优胜者已按搜索用的种子 7、重复测 3 次，重新构建、执行并通过复核 | 只准进入换新种子的第二段；第一段不是完整确认 |
 | `confirm_subject` fresh 段 | 按不同于 7 的 fresh 种子、`reps=15` 复测；两报告、expected、身份和安静计时都通过后，sidecar 才为 `status=confirmed`，确认值只取 fresh 报告 | **fresh confirmation 不自动等于发布**；不能用 `best_speedup` 递补 |
 | 唯一发布谓词 | `conclusion_of_run → conclusion_verdict`（v2 为 `_v2_conclusion_verdict`）全部通过后，才可形成从 fresh 报告重算的发布加速比 | sidecar、源码/Track、重算或结果数值对账任一失败都不发布；这里不声明任何现有 run 已发布 |
 | 停止 / 不可发布 | 只能陈述停止、失败、unknown 或不可发布及其原因 | 无基线、无优胜者、评测不可用、确认最终拒绝或谓词失败时发布值为空，对外保持 `publication_allowed=false`；不得回退 `best_speedup` |
