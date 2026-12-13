@@ -6,7 +6,7 @@ P2-R fixes one thing: when `msl-bundle` carries a Host Program and the geometry 
 
 `publication_allowed=false`. NPU remains simulation-only. The prompt surface and trust were not changed.
 
-> **Historical snapshot:** P2-R was the phase that fixed worker geometry reconstruction for bundle + Host Program + non-empty scratch; P2-Q was the preceding scratch/SEQ acceptance phase. The 79 files, digests, test counts, and old-verifier behavior in this page apply only to that time. Old evidence was not rewritten. The current task-pack closure is **78 files**; see [live_anchors.json](../../tests/support/live_anchors.json) for the current digest and prompt identity.
+> **Historical snapshot:** P2-R was the phase that fixed worker geometry reconstruction for bundle + Host Program + non-empty scratch; P2-Q was the preceding scratch/SEQ acceptance phase. The 79 files, digests, test counts, and old-verifier behavior in this page apply only to that time. Old evidence was not rewritten. Today's file count, digest, and prompt identity are only in [live_anchors.json](../../tests/support/live_anchors.json).
 
 ## Where the identity broke
 

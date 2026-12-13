@@ -38,7 +38,7 @@ The word "safe" below means no candidate kernel on the GPU and no paid-model cal
 | Check entry-document links and the offline reader index | `uv run pytest -q -n 0 tests/shared/test_docs_integrity.py tests/shared/test_doc_visual.py` | CPU only; no model or GPU |
 | Reproduce one failure | `uv run pytest -q -n 0 <nodeid>` | Use the single-process command from the failure handoff |
 | Run GPU-marked tests | `uv run pytest -q -n 0 -m gpu` | Real GPU; only after explicit user authorization |
-| Start or resume search | `taic run` / `taic resume` | Can spend money and execute on the GPU; never part of the default checklist |
+| Start or resume search | `uv run taic run` / `uv run taic resume` | Can spend money and execute on the GPU; never part of the default checklist |
 
 For a documentation change, rebuild the offline reader with `uv run python scripts/build_doc_visual.py` before running its freshness test. For a code change, read the failure handoff rather than hiding a failure with `skip`, `xfail`, or a weaker assertion.
 

@@ -660,7 +660,7 @@ def _probe_roots(work: Path | None, repo: Path | None) -> list[Path]:
 def _probe_exists(token: str, *, work: Path | None, repo: Path | None) -> bool:
     """@brief 判断提到的某个探针文件是否真的可读。
 
-    在工作目录、仓库或兄弟会话目录下任一根里能找到就算。
+    在工作目录或同一 ``agent_work`` 下的兄弟会话目录里能找到就算。仓库根不算。
 
     @param token 正文里提到的探针片段，可以是一句带路径的话。
     @param work 会话工作目录。
