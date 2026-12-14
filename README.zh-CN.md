@@ -229,13 +229,13 @@ uv run python -m taic.cli run softmax --budget 1.0
 | `msl-single` / `msl-bundle` | 原有的 MSL 路线。`affine_ramp` 的 fresh confirmation 已通过 |
 | `tilelang-pipeline/1` | 只保留接口（interface_only），并且只重放源码（source-only replay）。这条不能被选中 |
 | `tilelang-pipeline/2` | 固定的人工 TileLang，在 Metal 上的机制已完成。只做正确性（correctness-only）的生成和 replay 已完成 |
-| `tilelang-pipeline/3` | 固定 ReLU 已登记。激活和断点恢复（activation/resume）已接上。它是 `affine_ramp` 的探索胜出条目（exploration winner）。`track_explore_reviewer_done=true` |
+| `tilelang-pipeline/3` | 固定 ReLU 已登记。激活和断点恢复（activation/resume）已接上。它是 `affine_ramp` 的探索胜出条目（exploration winner）。复核记录里 `track_explore_reviewer_done=true`，表示这次探索的复核已写完 |
 
 `taic run --track` 只接受当前可选的 track id。新的一次 run 取该 id 目前最高的可选版本。因此 `--track tilelang-pipeline` 落到 `/3`。`/1` 不能被选中。命令里没有写 track 时，搜索使用 `msl-single`。
 
-r15 覆盖三条路线。每条路线有自己的运行目录（run_dir），也有自己的 fresh confirmation。TileLang `/3` 的 latency ratio 是 0.074707，三条里最低。这个数来自探索（exploration）。三条路线的 fresh 输入对不上同一批数据。这里没有跨 Track 的运行时组合（runtime portfolio）。这里也没有 speedup 发布。
+`track-explore-r15` 这一轮多路线探索覆盖三条路线。每条路线有自己的运行目录（run_dir），也有自己的换种子确认（fresh confirmation）。TileLang `/3` 的耗时比（latency ratio，候选耗时除以基线耗时）是 0.074707，三条里最低。这个数来自探索（exploration），不是发布成绩。三条路线的 fresh 输入对不上同一批数据。这里没有把多条路线合成一次运行的组合（runtime portfolio）。这里也没有加速比发布。
 
-MT6 已按独立复核后的范围完成。范围是 MSL + TileLang。`full_mt6_done=true`。`additional_dsl_not_required=true`。`publication_allowed=false`。MT7 的最终独立终审已完成。speedup publication 仍然关闭。今天的证据在 `tests/support/golden/shared/acceptance-epochs/fixtures/mt6/evidence/track-explore-r15/`；MT6 包本身已移出工作区，恢复命令在 `tests/support/golden/shared/retired.json`。看板 observe 提供只读入口 `/api/v2/track-explore`。
+工作包 MT6（只含 MSL 与 TileLang 这两条交付路线）已按独立复核做完。验收记录里 `full_mt6_done=true` 表示这一包做完，`additional_dsl_not_required=true` 表示不要求再加一条语言。仓库对外仍是 `publication_allowed=false`：不把加速比当已发布成绩。工作包 MT7 的最终独立终审已完成。加速比发布仍然关闭。今天的证据在 `tests/support/golden/shared/acceptance-epochs/fixtures/mt6/evidence/track-explore-r15/`；MT6 包本身已移出工作区，恢复命令在 `tests/support/golden/shared/retired.json`。看板 observe 提供只读入口 `/api/v2/track-explore`。
 
 ## 验收框架管什么
 
@@ -283,9 +283,9 @@ shape portfolio 使用两本账：
 | `msl-single` / `msl-bundle` 上，`affine_ramp` 的 fresh confirmation 已通过。未指定 track 时搜索使用 `msl-single` | 未指定 track 的搜索默认走 `tilelang-pipeline` |
 | `tilelang-pipeline/1` 是 `interface_only` 的 source-only replay，不能被选中 | `--track tilelang-pipeline` 会落到 `/1` |
 | `tilelang-pipeline/2` 的固定人工 TileLang Metal 机制，以及 correctness-only 生成和 replay，已完成 | `/2` 的这项完成已经是可发布加速比 |
-| `tilelang-pipeline/3` 完成了固定 ReLU 登记和 activation/resume，并且是 `affine_ramp` 的 exploration winner；`track_explore_reviewer_done=true` | `/3` 的 exploration winner 已经是 speedup 发布 |
-| r15 覆盖三条路线，各自有独立 `run_dir` 和 fresh confirmation。TileLang `/3` 的 latency ratio 0.074707 最低 | 这是同一批 fresh 输入上的比较、跨 Track 的 runtime portfolio，或已发布的 speedup |
-| MT6 已在独立复核后的 MSL + TileLang 范围内完成；`full_mt6_done=true`；`additional_dsl_not_required=true`；`publication_allowed=false` | `publication_allowed=true`，或 MT6 还要求再加一条 DSL 才算完成 |
+| `tilelang-pipeline/3` 完成了固定 ReLU 登记和激活/断点恢复，并且是 `affine_ramp` 的探索胜出条目；复核记录 `track_explore_reviewer_done=true` 表示这次复核已写完 | 这条探索胜出已经是加速比发布 |
+| `track-explore-r15` 这一轮多路线探索覆盖三条路线，各自有独立运行目录和换种子确认。TileLang `/3` 的耗时比 0.074707 最低 | 这是同一批新输入上的比较、把多条路线合成一次运行，或已发布的加速比 |
+| 工作包 MT6（只含 MSL 与 TileLang）已按独立复核做完；`full_mt6_done=true` 表示这一包做完；`additional_dsl_not_required=true` 表示不要求再加一条语言；对外仍是 `publication_allowed=false` | `publication_allowed=true`，或 MT6 还要求再加一条语言才算完成 |
 | MT7 最终独立终审已完成 | 这次终审开放了 speedup publication |
 | 搜索期最快观察可以单独列出 | 把搜索期最快观察直接写成发布数字 |
 | 可发布加速比要同时满足：重新测量、源码与评测身份匹配、计时安静、通过唯一发布门 | 缺任何一条时仍写成已发布加速比 |
