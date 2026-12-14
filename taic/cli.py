@@ -1292,6 +1292,41 @@ def cmd_evidence_export(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_otel(a: argparse.Namespace) -> int:
+    """@brief ``taic otel RUN_DIR [--out FILE]``：把一份转录投影成 OTLP JSON。
+
+    搜索、续跑和看板不会走到这里。不带 ``--out`` 时标准输出只有 OTLP 文档，计数写到标准错误。
+    ``--out`` 必须在运行目录外面；投影不回写 ``transcript.jsonl``。
+
+    @param a argparse 命名空间：``run_dir`` / ``out``。
+    @return 成功为 0；目录、转录或输出路径不合法为 5。
+    """
+    from .otel_export import OtelExportError, export_run, refuse_output_inside_run
+
+    run_dir = Path(a.run_dir)
+    try:
+        if a.out:
+            refuse_output_inside_run(run_dir, Path(a.out))
+        document, summary = export_run(run_dir)
+    except OtelExportError as exc:
+        print(f"otel export failed: {exc}", file=sys.stderr)
+        return 5
+    text = json.dumps(document, ensure_ascii=False, separators=(",", ":"))
+    if a.out:
+        out = Path(a.out)
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"otel export failed: {exc}", file=sys.stderr)
+            return 5
+        print(json.dumps(summary, ensure_ascii=False))
+    else:
+        print(text)
+        print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
+    return 0
+
+
 def cmd_evidence_verify(a: argparse.Namespace) -> int:
     """@brief ``taic evidence verify x.tar.gz [--against RUN_DIR]``：纯标准库校验。
 
@@ -2243,6 +2278,13 @@ def main(argv: list[str] | None = None) -> int:
     evv.add_argument("package")
     evv.add_argument("--against", default=None, help="recompute the source inventory and compare")
     evv.set_defaults(fn=cmd_evidence_verify)
+    otel = sub.add_parser(
+        "otel",
+        help="read-only OTLP projection of one run's transcript; runs only when invoked (no model call, no GPU)",
+    )
+    otel.add_argument("run_dir")
+    otel.add_argument("--out", default=None, help="write OTLP JSON here; must be outside the run directory. Default: stdout")
+    otel.set_defaults(fn=cmd_otel)
     b = sub.add_parser("brief", help="read-only orientation, or JSON facts for one run directory (no model call, no GPU)")
     b.add_argument("run_dir", nargs="?", default=None, help="run directory; omit for a repo orientation")
     b.add_argument("--kernels", action="store_true", help="list confirmed kernels; optional --target filters one profile")
